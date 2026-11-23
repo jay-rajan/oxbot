@@ -444,7 +444,11 @@ on: boolean, } | { "type": "set_usage_alerts",
 /**
  * On or off.
  */
-on: boolean, } | { "type": "set_keep_awake", 
+on: boolean, } | { "type": "set_fresh_after", 
+/**
+ * Hours.
+ */
+hours: number, } | { "type": "set_keep_awake", 
 /**
  * On or off.
  */

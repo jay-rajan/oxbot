@@ -129,6 +129,36 @@ impl Store {
         Ok(())
     }
 
+    /// When `bot`'s saved session last saved what it learned to its notes
+    /// (ms since the Unix epoch), if ever (see `hub::fresh`).
+    ///
+    /// # Errors
+    /// Fails if SQLite fails.
+    pub fn session_wrapped_up(&self, bot: &BotId) -> Result<Option<i64>, StoreError> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT wrapped_up_ms FROM sessions WHERE bot = ?1",
+                params![bot.as_str()],
+                |r| r.get(0),
+            )
+            .optional()?
+            .flatten())
+    }
+
+    /// Records that `bot`'s saved session saved what it learned at `ms`.
+    /// Does nothing if no session is saved.
+    ///
+    /// # Errors
+    /// Fails if SQLite fails.
+    pub fn set_session_wrapped_up(&self, bot: &BotId, ms: i64) -> Result<(), StoreError> {
+        self.conn().execute(
+            "UPDATE sessions SET wrapped_up_ms = ?2 WHERE bot = ?1",
+            params![bot.as_str(), ms],
+        )?;
+        Ok(())
+    }
+
     /// Notes that `bot` moved from engine `from` to `to` and, the first
     /// time only, adds `note` to its chat, in one transaction: a crash
     /// leaves neither, and a second call (oxbot started again before the

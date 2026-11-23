@@ -48,6 +48,9 @@ pub(crate) struct SessionOverrides {
     pub gate_mode: GateMode,
     /// A throwaway session: always new, never saved as the bot's.
     pub ephemeral: bool,
+    /// A new conversation even though one is saved (the bot was quiet
+    /// for a long time, see `hub::fresh`); the chat so far comes along.
+    pub fresh: bool,
 }
 
 /// Events read back for the chat so far, the messages kept of them, and
@@ -66,9 +69,11 @@ impl Hub {
         self: &Arc<Self>,
         bot: &Bot,
         first_message: u64,
+        fresh: bool,
     ) -> Result<Runtime, HubError> {
         let overrides = SessionOverrides {
             first_message: Some(first_message),
+            fresh,
             ..SessionOverrides::default()
         };
         self.start_session_with(bot, overrides).await
@@ -95,7 +100,12 @@ impl Hub {
         let mut prompt = system_prompt(bot, caps);
         // Codex runs oxbot's tools: oxbot's rules, not Codex's own.
         prompt.push_str(&crate::prompt::codex_rules(caps));
-        let resume = self.resume_for(bot, kind, &prompt, overrides.ephemeral)?;
+        let resume = if overrides.fresh && !overrides.ephemeral {
+            tracing::info!(bot = %bot.id, "quiet for a long time; starting a new conversation");
+            Resume::New(uuid::Uuid::new_v4().to_string())
+        } else {
+            self.resume_for(bot, kind, &prompt, overrides.ephemeral)?
+        };
         // A resumed session still remembers what it read and opened.
         let (taint, visited) = match &resume {
             Resume::Resume(_) => (
@@ -342,12 +352,17 @@ impl Hub {
         self.run_queued(&bot);
     }
 
-    async fn handle(
+    #[allow(clippy::too_many_lines, reason = "one arm per engine event")]
+    pub(super) async fn handle(
         self: &Arc<Self>,
         bot: &BotId,
         event: EngineEvent,
         started: &mut bool,
     ) -> Result<(), HubError> {
+        // A quiet turn (see `hub::fresh`) leaves nothing in the chat.
+        let Some(event) = self.quiet_event(bot, event).await else {
+            return Ok(());
+        };
         match event {
             EngineEvent::Started { .. } => *started = true,
             EngineEvent::Note(text) => {
@@ -455,7 +470,7 @@ impl Hub {
     /// Notes the tools the bot just called, so their results can be read,
     /// and marks the session for an untrusted one as soon as it's called,
     /// so a team tool called meanwhile sees it.
-    async fn tools_called(&self, bot: &BotId, tool_uses: &[ToolUse]) {
+    pub(super) async fn tools_called(&self, bot: &BotId, tool_uses: &[ToolUse]) {
         let mut untrusted = None;
         if let Some(r) = self.runtimes.lock().await.get_mut(bot) {
             for tool in tool_uses {
@@ -470,7 +485,7 @@ impl Hub {
 
     /// Reads a tool's result: what the browser reported, and whether the
     /// session may no longer trust what it has read.
-    async fn tool_result(&self, bot: &BotId, tool_use_id: &str, text: &str) {
+    pub(super) async fn tool_result(&self, bot: &BotId, tool_use_id: &str, text: &str) {
         let mut untrusted = None;
         let mut files = Vec::new();
         let mut visit = None;
@@ -546,7 +561,7 @@ fn model_of(bot: &Bot) -> ModelChoice {
 /// A just-started session's runtime. A resumed session keeps what it had
 /// read (`taint`) and the pages it opened (`visited`); a new one starts
 /// trusted, with none.
-fn new_runtime(
+pub(super) fn new_runtime(
     session: Box<dyn Session>,
     browser: Option<Arc<Shared>>,
     resume: &Resume,
@@ -568,6 +583,7 @@ fn new_runtime(
         origin: super::ChainOrigin::default(),
         taint: None,
         turn_taint: None,
+        quiet: None,
         question: None,
         visited,
         meter: super::looped::TurnMeter::default(),

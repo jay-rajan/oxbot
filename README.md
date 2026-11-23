@@ -349,6 +349,16 @@ notes after its instructions (the relay adds them, read fresh each time, before 
 are swapped out). Everyone who can open the bot sees its notes in Bot settings → Notes; its maker
 and the home's administrators add, edit and remove them.
 
+**Fresh starts.** Before a bot's session stops for being idle (15 minutes), it gets one quiet turn
+to save what it learned to its notes; only the "Saved to bot notes" lines show in the chat, and in
+that turn it may only use `remember` and `forget` (no browsing). A bot whose next message comes
+after a long quiet gap (Settings → General → Bots: 6 hours unless changed; 1 hour to 2 days, or
+never) starts a new conversation instead of resending the old one: its instructions, its notes
+and a short recap of the chat. Scheduled runs a day apart therefore always start fresh. If the
+quiet turn didn't happen (oxbot was closed, the Mac slept), it runs first. The browser keeps its
+sign-ins, and the new conversation is told to list the open pages and look again before using
+one.
+
 ## AI models
 
 Every bot answers with OpenRouter's models, using your home's OpenRouter key: free models first,

@@ -44,6 +44,11 @@ home_area: string,
  */
 usage_alerts: boolean, 
 /**
+ * After how many hours of quiet a bot's next turn starts a new
+ * conversation (0: never; see [`ClientMsg::SetFreshAfter`]).
+ */
+fresh_after_hours: number, 
+/**
  * Whether this client may dictate with the Mac's microphone: the home computer
  * only, and only where the Mac can recognize speech on-device.
  */

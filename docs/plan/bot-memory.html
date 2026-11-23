@@ -153,11 +153,12 @@ sequenceDiagram
         <li>Bot settings: view, edit, delete items.</li>
         <li>Saved automatically with a lasting chat line; marked when learned after untrusted reading; bots can suggest items for a person's remember list.</li>
       </ul></div>
-    <div class="card"><span class="tag">PR 3 · fresh starts</span><h3>Lessons, Start fresh, scheduled runs</h3>
+    <div class="card"><span class="tag">PR 3 · fresh starts · done</span><h3>Start fresh by itself</h3>
       <ul>
-        <li>Before compaction: up to 3 proposed lessons in one card.</li>
-        <li>"Start fresh" in Bot settings: new conversation, same instructions and notebook.</li>
-        <li>Scheduled runs start fresh each time, with the notebook and the last run's result. After a day, the cache is cold anyway.</li>
+        <li>No button. Before an idle bot stops (15 min), a quiet turn saves what it learned to its notes; only the "Saved to bot notes" lines show.</li>
+        <li>The next message after the household's gap (Settings → General → Bots, 6 hours by default) starts a new conversation: instructions, notes, a short recap. Scheduled runs a day apart always start fresh.</li>
+        <li>A missed wrap-up runs first. The browser keeps sign-ins; the bot is told to list pages and look again before using one.</li>
+        <li>Lessons before compaction: dropped (notes are saved as the bot works).</li>
       </ul></div>
   </div>
 </section>

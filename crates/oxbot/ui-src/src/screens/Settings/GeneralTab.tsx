@@ -2,7 +2,7 @@
 // the home's AI account, startup, and about.
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Banner, Button, cx, Field, Hint, Input, pct, Section, Switch, vars } from "../../components/ui";
+import { Banner, Button, cx, Field, Hint, Input, pct, Section, Select, Switch, vars } from "../../components/ui";
 import { local } from "../../state/store";
 import { isOwner } from "../Compare/devTools";
 import { fixParts, missingChecks, money, setupReady } from "./format";
@@ -15,6 +15,7 @@ export function GeneralTab({ hidden }: { hidden: boolean }) {
       <SetupSection />
       <HomeSection />
       <NotifySection />
+      <BotsSection />
       <AiSection />
       <LoginSection />
       <AboutSection />
@@ -92,6 +93,45 @@ function HomeSection() {
       ) : (
         <Hint id="homeAreaView">{area ? `Home area: ${area}. Set by the home's administrators.` : "No home area yet. The home's administrators set it."}</Hint>
       )}
+    </Section>
+  );
+}
+
+/** The quiet gaps offered, in hours (0: never), as the server takes them. */
+export const FRESH_CHOICES: [number, string][] = [
+  [1, "1 hour"],
+  [3, "3 hours"],
+  [6, "6 hours"],
+  [12, "12 hours"],
+  [24, "1 day"],
+  [48, "2 days"],
+  [0, "Never"],
+];
+
+// When a bot starts a new conversation: everyone sees it; administrators change it.
+function BotsSection() {
+  const { send } = useApp();
+  const settings = useSel((s) => s.connection.settings);
+  if (!settings) return null;
+  return (
+    <Section id="botsSection" title="Bots">
+      <Field
+        label="Start a new conversation after a bot is quiet for"
+        hint="Faster and cheaper: the bot keeps its instructions and notes, and saves what it learned before it goes quiet."
+      >
+        <Select
+          id="freshAfter"
+          value={String(settings.fresh_after_hours ?? 6)}
+          disabled={!settings.admin}
+          onChange={(e) => send({ type: "set_fresh_after", hours: Number(e.target.value) })}
+        >
+          {FRESH_CHOICES.map(([h, label]) => (
+            <option key={h} value={String(h)}>
+              {label}
+            </option>
+          ))}
+        </Select>
+      </Field>
     </Section>
   );
 }

@@ -32,6 +32,7 @@ mod compare;
 mod elements;
 mod engine_prefs;
 mod engines;
+mod fresh;
 mod home;
 mod idle;
 mod looped;
@@ -64,6 +65,7 @@ pub use codex::CodexParts;
 pub use compare::{CaseKnowledge, NoKnowledge};
 pub use engine_prefs::{ENGINES_NOTICE, MAX_BOT_MODELS, checked_models};
 pub use engines::{ChainOrigin, Entry, MOVED_FROM_CLAUDE, MOVED_FROM_LOOP};
+pub use fresh::{DEFAULT_FRESH_AFTER_HOURS, FRESH_AFTER_CHOICES, PREF_FRESH_AFTER};
 pub use looped::LoopParts;
 pub use net_log::{CONNECTED, DeviceVisit, OxbotCall};
 pub use oxbot_loop::DATA_POLICY_HELP;
@@ -273,6 +275,9 @@ struct Runtime {
     /// What this turn has read that oxbot doesn't trust (the latest), so
     /// a note saved now says where it was learned.
     turn_taint: Option<String>,
+    /// The running turn is a quiet one (see [`fresh`]): told here when it
+    /// ends, whether it went well.
+    quiet: Option<tokio::sync::oneshot::Sender<bool>>,
     /// What this turn was asked, as the chat shows it (a report keeps it).
     question: Option<String>,
     /// The web pages this session has opened (normalized address →

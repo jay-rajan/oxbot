@@ -588,6 +588,13 @@ pub enum ClientMsg {
         /// On or off.
         on: bool,
     },
+    /// Administrators: after how many hours of quiet a bot's next turn
+    /// starts a new conversation (one of 1, 3, 6, 12, 24, 48; 0: never).
+    /// The asker gets the new [`ServerMsg::Settings`].
+    SetFreshAfter {
+        /// Hours.
+        hours: u32,
+    },
     /// Home computer only: turn "Keep the Mac awake while plugged in" on or
     /// off ([`AppSettings::keep_awake`]). The asker gets the new
     /// [`ServerMsg::Settings`].
@@ -1655,6 +1662,10 @@ pub struct AppSettings {
     /// household's `OpenRouter` limits.
     #[serde(default = "yes")]
     pub usage_alerts: bool,
+    /// After how many hours of quiet a bot's next turn starts a new
+    /// conversation (0: never; see [`ClientMsg::SetFreshAfter`]).
+    #[serde(default = "six")]
+    pub fresh_after_hours: u32,
     /// Whether this client may dictate with the Mac's microphone: the home computer
     /// only, and only where the Mac can recognize speech on-device.
     #[serde(default)]
@@ -1730,6 +1741,10 @@ pub struct AppUpdate {
 
 fn yes() -> bool {
     true
+}
+
+fn six() -> u32 {
+    6
 }
 
 /// What the person does on a sign-in page from their device
@@ -3460,6 +3475,7 @@ mod tests {
             admin: true,
             home_area: String::new(),
             usage_alerts: true,
+            fresh_after_hours: 6,
             dictation: false,
             owner: true,
             dev_tools: false,

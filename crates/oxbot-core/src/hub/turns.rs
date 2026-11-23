@@ -292,7 +292,7 @@ impl Hub {
             let mut runtimes = self.runtimes.lock().await;
             runtimes
                 .get_mut(&bot.id)
-                .filter(|r| r.busy && r.origin.asker() == sent.origin.asker())
+                .filter(|r| r.busy && r.quiet.is_none() && r.origin.asker() == sent.origin.asker())
                 .map(|r| {
                     r.last_active = Instant::now();
                     r.session.steer(message)
@@ -437,6 +437,10 @@ impl Hub {
         Ok(())
     }
 
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one turn's steps in order: record, start or go on, mark, send"
+    )]
     async fn deliver(
         self: &Arc<Self>,
         bot: &Bot,
@@ -471,9 +475,11 @@ impl Hub {
         }
 
         let running = self.runtimes.lock().await.contains_key(&bot.id);
+        // Quiet for a long time: a new conversation (see `fresh`).
+        let fresh = self.fresh_start(bot, running).await;
         if !running {
             // Started outside the lock: the first start can take a while.
-            let runtime = match self.start_session(bot, user_seq).await {
+            let runtime = match self.start_session(bot, user_seq, fresh.is_some()).await {
                 Ok(r) => r,
                 Err(err) => {
                     self.turn_failed(&bot.id, &err.to_string())?;
@@ -514,6 +520,13 @@ impl Hub {
         if let Some(line) = origin.asker().and_then(|p| self.about_line(p)) {
             message.push_str("\n\n");
             message.push_str(&line);
+        }
+        if let Some(quiet) = fresh {
+            message.push_str("\n\n");
+            message.push_str(&super::fresh::fresh_line(
+                quiet,
+                self.browser_of(bot).is_some(),
+            ));
         }
         let turn = TurnInput {
             text: message,
@@ -636,7 +649,7 @@ impl Hub {
 
     /// Stops bots that have been idle for `idle_stop`, and the browser once
     /// nobody has used it for that long.
-    async fn stop_idle(&self) {
+    async fn stop_idle(self: &Arc<Self>) {
         let waiting: HashSet<String> = self
             .pending_approvals()
             .into_iter()
@@ -656,8 +669,16 @@ impl Hub {
             .map(|(id, _)| id.clone())
             .collect();
         for id in idle {
-            tracing::info!(bot = %id, "idle; stopping its session until the next message");
-            self.stop_session(&id).await;
+            if lock(&self.starting).contains(&id) {
+                continue;
+            }
+            if self.needs_wrap_up(&id) {
+                // It saves what it learned first (a quiet turn), then stops.
+                tokio::spawn(Arc::clone(self).wrap_up_then_stop(id));
+            } else {
+                tracing::info!(bot = %id, "idle; stopping its session until the next message");
+                self.stop_session(&id).await;
+            }
         }
         self.sweep_uploads();
         self.sweep_context();

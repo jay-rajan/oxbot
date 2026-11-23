@@ -13,6 +13,7 @@ const settings: AppSettings = {
   home_computer: true,
   admin: true,
   usage_alerts: true,
+  fresh_after_hours: 6,
   dictation: false,
   owner: true,
   dev_tools: false,

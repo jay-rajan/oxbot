@@ -51,14 +51,18 @@ impl Hub {
         let name = name
             .strip_prefix(&format!("mcp__{TOOL_SERVER_NAME}__"))
             .map_or(name.clone(), str::to_owned);
-        let (ok, text) = match tools::check_call(&name, &args, set) {
-            Ok(()) => {
-                Arc::clone(&self)
-                    .run_tool(bot.clone(), name.clone(), args.clone())
-                    .await
-            }
-            Err(message) => (false, message),
-        };
+        let quiet_refusal = (self.is_quiet(&bot).await
+            && !tools::BOT_NOTES_TOOLS.contains(&name.as_str()))
+        .then(|| "Not now: only remember and forget while this conversation closes.".to_owned());
+        let (ok, text) =
+            match quiet_refusal.map_or_else(|| tools::check_call(&name, &args, set), Err) {
+                Ok(()) => {
+                    Arc::clone(&self)
+                        .run_tool(bot.clone(), name.clone(), args.clone())
+                        .await
+                }
+                Err(message) => (false, message),
+            };
         // The Assistant's team tools are kept with the turn, for test cases.
         self.keep_turn_tool(&bot, &name, &args, ok, &text);
         reply.send(ToolReply { ok, text });

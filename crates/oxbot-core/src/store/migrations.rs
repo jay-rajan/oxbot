@@ -608,6 +608,9 @@ pub(super) const MIGRATIONS: &[Step] = &[
             added_ms INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS bot_notes_bot ON bot_notes (bot);",
     ),
+    // 37: when a bot's session last saved what it learned to its notes
+    // before going quiet (see `hub::fresh`).
+    Step::Rust(sessions_wrapped_up),
 ];
 
 /// Migration 29. Skipped if the column is already there (a database
@@ -875,6 +878,19 @@ pub(super) fn sessions_remember_taint(tx: &Transaction<'_>) -> Result<(), StoreE
     )?;
     if !has {
         tx.execute_batch("ALTER TABLE sessions ADD COLUMN tainted_by TEXT")?;
+    }
+    Ok(())
+}
+
+/// Migration 37. Skipped if the column is already there.
+fn sessions_wrapped_up(tx: &Transaction<'_>) -> Result<(), StoreError> {
+    let has: bool = tx.query_row(
+        "SELECT COUNT(*) > 0 FROM pragma_table_info('sessions') WHERE name = 'wrapped_up_ms'",
+        [],
+        |r| r.get(0),
+    )?;
+    if !has {
+        tx.execute_batch("ALTER TABLE sessions ADD COLUMN wrapped_up_ms INTEGER")?;
     }
     Ok(())
 }
