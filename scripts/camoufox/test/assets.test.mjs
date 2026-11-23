@@ -137,6 +137,38 @@ test("a full font bundle cannot slip into the reduced native package", async (t)
   );
 });
 
+test("a bundle naming its own paths is checked there, without Camoufox's fonts", async (t) => {
+  const root = await temporary(t);
+  await mkdir(resolve(root, "browser/addons/UBO"), { recursive: true });
+  await writeFile(resolve(root, "browser/addons/UBO/manifest.json"), "{}");
+  const executable = resolve(root, "browser/camoufox");
+  await writeFile(executable, "browser");
+  await writeFile(
+    resolve(root, "bundle.json"),
+    JSON.stringify({
+      schema: 1,
+      configuration: "native",
+      platform: "darwin",
+      arch: "x64",
+      executable: "browser/camoufox",
+      executableSha256: await sha256(executable),
+      fontsPath: "browser/fonts",
+      addonsPath: "browser/addons",
+    }),
+  );
+  const found = await verifyBundle(root, { platform: "darwin", arch: "x64" });
+  assert.equal(found.addon, resolve(root, "browser/addons/UBO"));
+  await assert.rejects(
+    verifyBundle(root, { platform: "darwin", arch: "arm64" }),
+    /platform\/architecture/,
+  );
+  await mkdir(resolve(root, "browser/fonts"));
+  await assert.rejects(
+    verifyBundle(root, { platform: "darwin", arch: "x64" }),
+    /Unexpected full font bundle/,
+  );
+});
+
 test("a browser kept as its own pack is found and checked there", async (t) => {
   const root = await temporary(t),
     driver = resolve(root, "driver"),

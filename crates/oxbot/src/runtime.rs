@@ -42,6 +42,12 @@ pub struct ServerOptions {
     /// or its old name `OXBOT_GATE_PORT`, or 7879). `None` leaves the door
     /// out: `OXBOT_DEVICE_PORT=off`.
     pub device_port: Option<u16>,
+    /// Where bots' programs run; `None`: the Mac's sandbox. A home on
+    /// another system brings its own, held to the same rules.
+    pub sandbox: Option<Arc<dyn oxbot_core::ProgramSandbox>>,
+    /// Where the household's model key is kept; `None`: the Keychain (a
+    /// test copy's key file, or test mode's stand-in).
+    pub secrets: Option<Arc<dyn oxbot_llm::SecretStore>>,
 }
 
 impl ServerOptions {
@@ -58,6 +64,8 @@ impl ServerOptions {
             app: None,
             notifier: None,
             device_port: device_port(device_port_setting().as_deref()),
+            sandbox: None,
+            secrets: None,
         }
     }
 }
@@ -180,7 +188,10 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
     let openrouter = Arc::new(
         crate::openrouter_auth::OpenRouter::new(
             crate::openrouter_auth::endpoint(e2e).context("OXBOT_OPENROUTER_URL isn't usable")?,
-            crate::keychain::secret_store(home.root(), e2e),
+            options
+                .secrets
+                .clone()
+                .unwrap_or_else(|| crate::keychain::secret_store(home.root(), e2e)),
             format!("oxbot on {computer_name}"),
             !e2e,
         )
@@ -213,10 +224,10 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
         plan_first: !e2e,
         // Codex bots' tools, routing and meter (oxbot-loop), with the
         // household's key.
-        openrouter: Some(oxbot_core::LoopParts::openrouter(
-            openrouter.client(),
-            openrouter.key_cell(),
-        )),
+        openrouter: Some(oxbot_core::LoopParts {
+            sandbox: options.sandbox.clone(),
+            ..oxbot_core::LoopParts::openrouter(openrouter.client(), openrouter.key_cell())
+        }),
         // Codex bots: their requests reach OpenRouter's Responses API
         // through oxbot's relay, on the same client and key.
         codex: Some(oxbot_core::CodexParts {

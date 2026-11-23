@@ -42,8 +42,6 @@ export async function verifyBundle(
     throw new Error(
       "Camoufox bundle does not match this platform/architecture",
     );
-  if (platform !== "darwin")
-    throw new Error("This Camoufox package is tested only for macOS");
   if (manifest.configuration !== "native")
     throw new Error("Camoufox bundle is not configured for native operation");
   const executable = asset(manifest.executable);
@@ -52,14 +50,19 @@ export async function verifyBundle(
     (await sha256(executable)) !== manifest.executableSha256
   )
     throw new Error("Bundled Camoufox executable is missing or damaged");
-  const fonts = asset("browser/Camoufox.app/Contents/Resources/fonts");
+  // Older bundles name no paths: the Mac app's.
+  const fonts = asset(
+    manifest.fontsPath ?? "browser/Camoufox.app/Contents/Resources/fonts",
+  );
   try {
     await stat(fonts);
     throw new Error("Unexpected full font bundle in native package");
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
   }
-  const addon = asset("browser/Camoufox.app/Contents/Resources/addons/UBO");
+  const addons =
+    manifest.addonsPath ?? "browser/Camoufox.app/Contents/Resources/addons";
+  const addon = asset(`${addons}/UBO`);
   await readFile(resolve(addon, "manifest.json"), "utf8");
   return { manifest, executable, addon };
 }

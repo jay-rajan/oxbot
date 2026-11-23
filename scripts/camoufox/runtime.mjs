@@ -165,7 +165,10 @@ export async function launchNative({
     });
     await rename(profileFile + ".part", profileFile);
     const addons = [addon];
-    if (!headless) {
+    // The window is kept minimized while bots use it, unless the computer
+    // has no one at its screen (OXBOT_BROWSER_WINDOW=open): then it stays
+    // open, filling the screen.
+    if (!headless && process.env.OXBOT_BROWSER_WINDOW !== "open") {
       bridge = await windowBridge();
       addonRoot = await mkdtemp(resolve(tmpdir(), "oxbot-window-"));
       const windowAddon = resolve(addonRoot, "addon");
@@ -204,7 +207,7 @@ export async function launchNative({
     // link opens a blank tab in the same window. Only oxbot writes this
     // about:blank page; no website runs in it.
     let launcher;
-    if (bridge) {
+    if (!headless) {
       launcher = context.pages()[0];
       await launcher.setContent(
         '<title>oxbot</title><a id="oxbot-new-tab" href="about:blank" target="_blank" rel="noopener">oxbot</a>',

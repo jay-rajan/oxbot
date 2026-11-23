@@ -120,6 +120,9 @@ pub struct LoopSetup {
     /// the gate's own measure. A page snapshot naming one uid twice keeps
     /// the strictest label.
     pub strictness: Arc<Strictness>,
+    /// Where `run_program` runs programs: the Mac's sandbox unless the
+    /// host brings its own.
+    pub sandbox: Arc<dyn crate::tools::program::ProgramSandbox>,
 }
 
 /// How strict an element label (`button "Pay now"`) is.
@@ -142,6 +145,7 @@ impl LoopSetup {
             browser_allow: Vec::new(),
             key: None,
             strictness: Arc::new(|_: &str| 0),
+            sandbox: crate::tools::program::default_sandbox(),
         }
     }
 }

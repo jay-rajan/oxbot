@@ -507,6 +507,19 @@ cargo test --workspace
 Lints live in `[workspace.lints]` in `Cargo.toml`: no `unsafe`, clippy pedantic, no `unwrap`/`expect`
 outside tests. Libraries use `thiserror`; only the binary uses `anyhow`.
 
+### Running the home outside a Mac (not tested)
+oxbot is built and tested on macOS only. A program embedding the server can swap in its own parts
+through `ServerOptions`:
+
+- `sandbox`: where bots' programs run (`ProgramSandbox`; default `MacSandbox`, macOS's
+  `sandbox-exec`). Another one must hold programs to the same rules: only the bot's folder, no
+  network, the CPU and process caps.
+- `secrets`: where the model key is kept (`SecretStore`; default the Keychain).
+
+The browser scripts take their own pin (`node scripts/camoufox/build.mjs --pin <file>`), read
+the browser's paths from the bundle's manifest, and keep the window open instead of minimizing it
+when `OXBOT_BROWSER_WINDOW=open`. None of this is tested on any system but the Mac.
+
 ## End-to-end tests (`/pr_test`)
 `e2e/` holds tests a person can read (`e2e/tests/*.toml`: open, click, type, send, expect…; a test can
 set `viewport = { width = 390, height = 844 }` to run at a phone's size), seed data

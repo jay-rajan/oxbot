@@ -3,6 +3,7 @@
 import { createWriteStream } from "node:fs";
 import { randomUUID } from "node:crypto";
 import {
+  chmod,
   cp,
   mkdir,
   mkdtemp,
@@ -21,9 +22,13 @@ import { Readable } from "node:stream";
 import { sha256, verifyBundle } from "./assets.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const pin = JSON.parse(
-  await readFile(resolve(here, "browser-pin.json"), "utf8"),
-);
+// The pin: which Camoufox release, per system and chip, and where its parts
+// sit in the archive. oxbot's own is browser-pin.json; a build for another
+// system passes its own (--pin).
+async function readPin(file = resolve(here, "browser-pin.json")) {
+  return JSON.parse(await readFile(file, "utf8"));
+}
+export const pin = await readPin();
 
 async function run(program, args) {
   await new Promise((done, fail) => {
@@ -37,7 +42,11 @@ async function run(program, args) {
   });
 }
 
-export async function verifiedArchive(file, variant, { download = true } = {}) {
+export async function verifiedArchive(
+  file,
+  variant,
+  { download = true, version = pin.version } = {},
+) {
   try {
     if ((await sha256(file)) === variant.sha256) return file;
   } catch (error) {
@@ -48,7 +57,7 @@ export async function verifiedArchive(file, variant, { download = true } = {}) {
   await mkdir(dirname(file), { recursive: true });
   const part = `${file}.part-${process.pid}`;
   try {
-    const url = `https://github.com/daijro/camoufox/releases/download/v${pin.version}/${variant.asset}`;
+    const url = `https://github.com/daijro/camoufox/releases/download/v${version}/${variant.asset}`;
     const response = await fetch(url);
     if (!response.ok || !response.body)
       throw new Error(`Camoufox download failed (${response.status})`);
@@ -79,14 +88,18 @@ export async function build({
   arch = process.arch,
   output = resolve(here, "../../target/camoufox-bundle"),
   archive,
+  pinFile,
 } = {}) {
-  if (process.platform !== "darwin" || !pin.variants[arch])
-    throw new Error("Build on macOS for arm64 or x64");
+  const pin = await readPin(pinFile);
+  const platform = process.platform;
+  const target = pin.platforms[platform];
+  if (!target || !target.variants[arch])
+    throw new Error(`The pin has no Camoufox for ${platform} ${arch}`);
   if (arch !== process.arch)
     throw new Error(
       "Build on the target architecture; native npm dependencies cannot be cross-copied",
     );
-  const variant = pin.variants[arch];
+  const variant = target.variants[arch];
   // Refuse to replace an arbitrary caller-supplied directory. Only an output
   // from this builder can be upgraded in place.
   try {
@@ -107,13 +120,20 @@ export async function build({
   }
   const file =
     archive ?? resolve(here, "../../target/tools-cache", variant.asset);
-  await verifiedArchive(file, variant, { download: !archive });
+  await verifiedArchive(file, variant, {
+    download: !archive,
+    version: pin.version,
+  });
   await mkdir(dirname(output), { recursive: true });
   const stage = await mkdtemp(resolve(dirname(output), ".camoufox-stage-"));
   try {
     await mkdir(resolve(stage, "browser"));
-    await run("/usr/bin/ditto", ["-x", "-k", file, resolve(stage, "browser")]);
-    await rm(resolve(stage, "browser", pin.omit), {
+    if (platform === "darwin")
+      await run("/usr/bin/ditto", ["-x", "-k", file, resolve(stage, "browser")]);
+    else await run("unzip", ["-q", file, "-d", resolve(stage, "browser")]);
+    // Camoufox's own fonts (for passing as another system): the computer's
+    // fonts are used instead.
+    await rm(resolve(stage, "browser", target.omit), {
       recursive: true,
       force: true,
     });
@@ -147,16 +167,18 @@ export async function build({
       "--no-audit",
       "--no-fund",
     ]);
-    const executable = resolve(stage, pin.executable);
+    const executable = resolve(stage, target.executable);
     const manifest = {
       schema: 1,
-      platform: "darwin",
+      platform,
       arch,
       version: pin.version,
       source: pin.source,
       sourceArchiveSha256: variant.sha256,
-      executable: pin.executable,
+      executable: target.executable,
       executableSha256: await sha256(executable),
+      fontsPath: target.fonts,
+      addonsPath: target.addons,
       fonts: "native-system",
       configuration: "native",
       releaseReady: false,
@@ -165,7 +187,7 @@ export async function build({
       resolve(stage, "bundle.json"),
       JSON.stringify(manifest, null, 2) + "\n",
     );
-    await verifyBundle(stage, { platform: "darwin", arch });
+    await verifyBundle(stage, { platform, arch });
     const sizes = {
       browser: await treeBytes(resolve(stage, "browser")),
       dependencies: await treeBytes(resolve(stage, "node_modules")),
@@ -175,6 +197,9 @@ export async function build({
       resolve(stage, "sizes.json"),
       JSON.stringify(sizes, null, 2) + "\n",
     );
+    // The staging folder is private (mkdtemp); the bundle is read by
+    // whoever runs oxbot, which may be a user of its own.
+    await chmod(stage, 0o755);
     // Replace only generated output. A staging failure leaves a previous build intact.
     const old = resolve(dirname(output), `.camoufox-previous-${randomUUID()}`);
     try {
@@ -205,12 +230,15 @@ if (
   const args = process.argv.slice(2),
     options = {};
   for (let i = 0; i < args.length; i += 2) {
-    const key = { "--arch": "arch", "--out": "output", "--archive": "archive" }[
-      args[i]
-    ];
+    const key = {
+      "--arch": "arch",
+      "--out": "output",
+      "--archive": "archive",
+      "--pin": "pinFile",
+    }[args[i]];
     if (!key || !args[i + 1])
       throw new Error(
-        "Usage: node build.mjs [--arch arm64|x64] [--out DIR] [--archive PINNED_ZIP]",
+        "Usage: node build.mjs [--arch arm64|x64] [--out DIR] [--archive PINNED_ZIP] [--pin PIN_JSON]",
       );
     options[key] = key === "arch" ? args[i + 1] : resolve(args[i + 1]);
   }

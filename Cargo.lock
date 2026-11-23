@@ -3438,6 +3438,7 @@ dependencies = [
  "oxbot-loop",
  "regex",
  "rmcp",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
