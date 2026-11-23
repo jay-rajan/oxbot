@@ -24,6 +24,7 @@ import {
 } from "../../components/ui";
 import type { BotInfo, ModelList, Person, Sharing } from "../../net/protocol";
 import { local } from "../../state/store";
+import { BotNotes } from "./BotNotes";
 import { ScheduleList } from "./ScheduleList";
 import { mayKeepPrivate, sharingOf } from "./sharing";
 import "./botSettings.css";
@@ -51,6 +52,7 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
   const settings = useSel((s) => s.connection.settings);
   const lists = useSel((s) => s.home.engines?.model_lists ?? NO_LISTS);
   const reports = useSel((s) => s.cards.reports);
+  const notes = useSel((s) => s.cards.notes);
   const schedules = useSel((s) => s.cards.schedules);
   const schedulesChanged = useSel((s) => s.cards.schedulesChanged);
   // What the bot was when the dialog opened: the form starts from it.
@@ -85,6 +87,7 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
   useEffect(() => {
     dispatch(local("cards/settingsFor", { bot: id }));
     send({ type: "list_reports", bot: id });
+    send({ type: "list_bot_notes", bot: id });
     send({ type: "list_schedules", bot: id });
     const t = timers.current;
     return () => {
@@ -248,6 +251,7 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
           </div>
         </details>
       </div>
+      <BotNotes bot={id} notes={notes} manage={manage} />
       <Section className="reports-box" title="Reports" titleId="bdReportsTitle" hidden={!reports?.length}>
         <List id="bdReports">
           {(reports ?? []).map((r) => (

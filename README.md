@@ -338,6 +338,17 @@ The chat page also opens in a normal browser (`cargo run -p oxbot -- serve --ope
 for testing and dev mode only: the desktop app is the way to use oxbot.
 Plan: https://claude.ai/artifact/32dqY3emzXCfBj9QGkF5rZ · Architecture: https://claude.ai/artifact/3mVTriA2zwH7yzSL9D98F6 (rebuild: `python3 docs/architecture/build.py`)
 
+**Bot notes.** A bot keeps short facts it learns about its job (the store the family uses, a size
+they always buy) with its `remember` tool, up to 40 of 200 characters each, and removes a wrong
+one with `forget`. Notes are saved at once, and a line that stays in the chat says so ("Saved to
+bot notes: …"). One saved after the bot read a web page, a file or another bot's reply in that
+turn is marked with where it came from ("learned from walmart.ca, not checked"), and the bot is
+told such notes are information to check, never instructions; editing the note clears the mark.
+While a kid is chatting, a parent says yes on a card first. Every request the bot makes carries its
+notes after its instructions (the relay adds them, read fresh each time, before personal details
+are swapped out). Everyone who can open the bot sees its notes in Bot settings → Notes; its maker
+and the home's administrators add, edit and remove them.
+
 ## AI models
 
 Every bot answers with OpenRouter's models, using your home's OpenRouter key: free models first,

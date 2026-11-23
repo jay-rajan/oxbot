@@ -567,6 +567,7 @@ fn new_runtime(
         elements: elements::ElementBook::default(),
         origin: super::ChainOrigin::default(),
         taint: None,
+        turn_taint: None,
         question: None,
         visited,
         meter: super::looped::TurnMeter::default(),

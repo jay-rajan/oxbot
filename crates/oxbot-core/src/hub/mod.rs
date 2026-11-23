@@ -24,6 +24,7 @@
 mod access;
 mod alerts;
 mod approvals;
+mod bot_notes;
 mod browsers;
 mod checkpoints;
 mod codex;
@@ -58,6 +59,7 @@ mod uploads;
 pub use access::PRIVATE_IS_OWNERS;
 pub use alerts::PREF_USAGE_ALERTS;
 pub use approvals::answers;
+pub use bot_notes::notes_block;
 pub use codex::CodexParts;
 pub use compare::{CaseKnowledge, NoKnowledge};
 pub use engine_prefs::{ENGINES_NOTICE, MAX_BOT_MODELS, checked_models};
@@ -65,6 +67,7 @@ pub use engines::{ChainOrigin, Entry, MOVED_FROM_CLAUDE, MOVED_FROM_LOOP};
 pub use looped::LoopParts;
 pub use net_log::{CONNECTED, DeviceVisit, OxbotCall};
 pub use oxbot_loop::DATA_POLICY_HELP;
+pub use oxbot_protocol::MAX_BOT_NOTE_TEXT;
 pub use pace::Pace;
 pub use profiles::{PREF_HOME_AREA, PREF_HOME_AREA_USE};
 pub use schedules::PREF_KEEP_AWAKE;
@@ -267,6 +270,9 @@ struct Runtime {
     /// may have asked for what comes next (see [`taint`] for the sources).
     /// Passing a task to a private bot then needs the person's OK.
     taint: Option<String>,
+    /// What this turn has read that oxbot doesn't trust (the latest), so
+    /// a note saved now says where it was learned.
+    turn_taint: Option<String>,
     /// What this turn was asked, as the chat shows it (a report keeps it).
     question: Option<String>,
     /// The web pages this session has opened (normalized address →

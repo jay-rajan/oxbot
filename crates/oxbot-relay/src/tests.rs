@@ -106,6 +106,14 @@ async fn harness_knowing(names: Vec<personal::Known>) -> Harness {
 }
 
 async fn harness_with(names: Vec<personal::Known>, log: Arc<dyn RelayLog>) -> Harness {
+    harness_full(names, log, Arc::new(NoNotes)).await
+}
+
+async fn harness_full(
+    names: Vec<personal::Known>,
+    log: Arc<dyn RelayLog>,
+    notes: Arc<dyn BotNotesSource>,
+) -> Harness {
     let store = Arc::new(MemoryLoopStore::new());
     let mut setup = LoopSetup::new(Arc::new(ScriptedModel::new()), Arc::clone(&store) as _);
     setup.catalog = Arc::new(CatalogCache::new(Catalog {
@@ -118,6 +126,7 @@ async fn harness_with(names: Vec<personal::Known>, log: Arc<dyn RelayLog>) -> Ha
         upstream: Arc::clone(&upstream) as _,
         log,
         names: Arc::new(Names(names)),
+        notes,
     })
     .await
     .unwrap();
@@ -371,6 +380,40 @@ fn answer_with_stand_ins() -> String {
         let _ = write!(out, "event: {}\ndata: {e}\n\n", e["type"].as_str().unwrap());
         out
     })
+}
+
+/// One bot's notes, as the store would give them.
+struct Notes(&'static str);
+
+impl BotNotesSource for Notes {
+    fn notes(&self, bot: &str) -> Option<String> {
+        (bot == "scout").then(|| self.0.to_owned())
+    }
+}
+
+#[tokio::test]
+async fn the_bots_notes_go_after_its_instructions_with_names_swapped() {
+    let h = harness_full(
+        vec![personal::Known::person("Ann Lee")],
+        Arc::new(NoLog),
+        Arc::new(Notes(
+            "\n\n<bot_notes>\n1. Ann Lee buys 2% milk\n</bot_notes>",
+        )),
+    )
+    .await;
+    let (client, token) = h.relay.register(info(h.dir.path())).unwrap();
+    client.begin_turn(start(None));
+    for _ in 0..2 {
+        let (status, _) = post(h.relay.addr(), "/v1/responses", Some(&token), PERSONAL).await;
+        assert_eq!(status, 200);
+    }
+    let bodies = h.upstream.bodies.lock().unwrap().clone();
+    assert_eq!(
+        bodies[0]["instructions"],
+        "You help [person 1].\n\n<bot_notes>\n1. [person 1] buys 2% milk\n</bot_notes>"
+    );
+    // Every request carries them, the same way (the cache needs it).
+    assert_eq!(bodies[1]["instructions"], bodies[0]["instructions"]);
 }
 
 #[tokio::test]

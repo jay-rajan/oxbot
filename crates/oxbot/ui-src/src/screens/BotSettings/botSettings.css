@@ -26,3 +26,8 @@
 .report-open:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
 
 .sched-row.paused .list-title { color: var(--muted); }
+
+.note-row .list-title { overflow-wrap: anywhere; }
+.note-row .list-title > input { width: 100%; }
+.note-add { display: flex; gap: var(--s-2); align-items: center; min-width: 0; }
+.note-add > input { flex: 1; min-width: 0; }

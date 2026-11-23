@@ -533,6 +533,39 @@ pub enum ClientMsg {
         /// Bot id.
         bot: String,
     },
+    /// A bot's notes, answered with [`ServerMsg::BotNotes`], for anyone who
+    /// may open the bot.
+    ListBotNotes {
+        /// Bot id.
+        bot: String,
+    },
+    /// Add a note to a bot's notes. Only for those who may manage the bot;
+    /// everyone who sees the bot gets the new [`ServerMsg::BotNotes`].
+    AddBotNote {
+        /// Bot id.
+        bot: String,
+        /// The fact, one line.
+        text: String,
+    },
+    /// Rewrite one of a bot's notes (it then no longer says where it was
+    /// learned). Only for those who may manage the bot.
+    EditBotNote {
+        /// Bot id.
+        bot: String,
+        /// The note's id.
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        id: i64,
+        /// The new text.
+        text: String,
+    },
+    /// Remove one of a bot's notes. Only for those who may manage the bot.
+    RemoveBotNote {
+        /// Bot id.
+        bot: String,
+        /// The note's id.
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        id: i64,
+    },
     /// Delete one of a bot's reports (its card stays in the chat and says
     /// it was deleted). Only for those who may manage the bot; the answer
     /// is a new [`ServerMsg::Reports`].
@@ -1340,6 +1373,15 @@ pub enum ServerMsg {
         bot: String,
         /// Newest first.
         reports: Vec<ReportInfo>,
+    },
+    /// A bot's notes, oldest first: the answer to
+    /// [`ClientMsg::ListBotNotes`], and sent to everyone who sees the bot
+    /// when they change.
+    BotNotes {
+        /// Bot id.
+        bot: String,
+        /// The notes.
+        notes: Vec<BotNoteInfo>,
     },
     /// Use passed 50% or 80% (or all) of one of the household's
     /// `OpenRouter` limits. Sent to everyone once per level per window, and
@@ -2304,11 +2346,38 @@ pub enum ApprovalKind {
     /// [`Approval::target`]) for every bot in the home. Only the owner
     /// answers it.
     HomeArea,
+    /// A bot wants to save a note ([`Approval::target`]) while a kid is
+    /// chatting with it: a parent answers.
+    BotNote,
     /// A long task checking in: the bot took [`Approval::target`]
     /// ("50 steps") and wrote where it is in the chat. It keeps going
     /// unless the person presses Stop (a deny) within the seconds in
     /// [`Approval::detail`] ("60").
     Checkpoint,
+}
+
+/// Maximum notes a bot keeps.
+pub const MAX_BOT_NOTES: usize = 40;
+/// Maximum characters in one bot note.
+pub const MAX_BOT_NOTE_TEXT: usize = 200;
+
+/// One of a bot's notes, as Bot settings shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct BotNoteInfo {
+    /// Its id.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub id: i64,
+    /// The fact.
+    pub text: String,
+    /// Where the bot had been reading when it saved this (e.g.
+    /// `walmart.ca`): not checked by anyone yet. `None`: from the chat, or
+    /// edited by a person since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// When it was saved or last edited (ms since the Unix epoch).
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub added_ms: i64,
 }
 
 /// Something a bot wants to do that needs the user's yes.

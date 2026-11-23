@@ -68,6 +68,7 @@ impl Hub {
             upstream: parts.upstream,
             log: Arc::clone(&self.store) as _,
             names: Arc::clone(&self.store) as _,
+            notes: Arc::clone(&self.store) as _,
         })
         .await
         {

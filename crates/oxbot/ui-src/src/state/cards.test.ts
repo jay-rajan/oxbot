@@ -95,6 +95,18 @@ describe("cards", () => {
     expect(ruleOf({ ...base, kind: "daily" })).toEqual({ kind: "daily", time: "07:00" });
   });
 
+  it("keeps notes only for the open settings' bot, and drops them on close", () => {
+    const note = { id: 1, text: "Pickup is at Erin Mills", added_ms: 0, source: null };
+    let s = run(initialCards, local("cards/settingsFor", { bot: "shop" }));
+    expect(s.notes).toBeNull();
+    s = run(s, srv({ type: "bot_notes", bot: "other", notes: [note] }));
+    expect(s.notes).toBeNull();
+    s = run(s, srv({ type: "bot_notes", bot: "shop", notes: [note] }));
+    expect(s.notes).toEqual([note]);
+    s = run(s, local("cards/settingsFor", { bot: null }));
+    expect(s.notes).toBeNull();
+  });
+
   it("keeps reports and schedules only for the open settings' bot", () => {
     let s = run(initialCards, local("cards/settingsFor", { bot: "recipes" }));
     expect(s.reports).toBeNull();

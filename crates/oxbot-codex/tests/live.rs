@@ -191,6 +191,7 @@ async fn world_as(uid: &'static str, stubborn: bool) -> Option<World> {
             upstream: Arc::clone(&model) as _,
             log: Arc::new(NoLog),
             names: Arc::new(NoNames),
+            notes: Arc::new(oxbot_relay::NoNotes),
         })
         .await
         .unwrap(),

@@ -105,6 +105,8 @@ impl Hub {
             tools::SAVE_HOME_AREA_TOOL => {
                 self.save_home_area_tool(bot, &asker, &text("area")).await
             }
+            tools::REMEMBER_TOOL => self.remember_tool(bot, &asker, &text("note")).await,
+            tools::FORGET_TOOL => self.forget_tool(bot, args.get("number").and_then(Value::as_u64)),
             tools::LIST_BOTS_TOOL => {
                 let (list, others) = self.team(bot, &asker).await;
                 if others {
@@ -637,6 +639,8 @@ pub(super) fn team_label(name: &str) -> Option<&'static str> {
     let tool = name.strip_prefix(&format!("mcp__{TOOL_SERVER_NAME}__"))?;
     Some(match tool {
         tools::SAVE_REPORT_TOOL => "saving a report",
+        tools::REMEMBER_TOOL => "saving to its notes",
+        tools::FORGET_TOOL => "removing a note",
         tools::LIST_BOTS_TOOL => "looking at your bots",
         tools::CREATE_BOT_TOOL => "creating a bot",
         tools::GIVE_TASK_TOOL => "giving a bot a task",

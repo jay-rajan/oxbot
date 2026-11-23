@@ -8,6 +8,7 @@ import type {
   BotEvent,
   CaseDraft,
   Day,
+  BotNoteInfo,
   ReportInfo,
   RunInfo,
   ScheduleInfo,
@@ -84,6 +85,8 @@ export interface CardsState {
   /** The bot whose ··· settings are open, with its reports and schedules (null: loading). */
   settingsFor: string | null;
   reports: ReportInfo[] | null;
+  /** Its notes (null: loading). */
+  notes: BotNoteInfo[] | null;
   schedules: ScheduleInfo[] | null;
   /** Every schedule this client may see (Settings → Schedules); null until asked. */
   allSchedules: ScheduleInfo[] | null;
@@ -118,6 +121,7 @@ export const initialCards: CardsState = {
   schedEdits: {},
   settingsFor: null,
   reports: null,
+  notes: null,
   schedules: null,
   allSchedules: null,
   schedulesChanged: 0,
@@ -180,6 +184,8 @@ function onServer(state: CardsState, action: Extract<Action, { kind: "server" }>
     }
     case "reports":
       return msg.bot === state.settingsFor ? { ...state, reports: msg.reports } : state;
+    case "bot_notes":
+      return msg.bot === state.settingsFor ? { ...state, notes: msg.notes } : state;
     case "schedules":
       // No bot: every schedule this client may see.
       if (!msg.bot) return { ...state, allSchedules: msg.schedules };
@@ -254,7 +260,7 @@ export function cardsReducer(state: CardsState, action: Action): CardsState {
       return { ...state, cmp: { ...initialCmp, bot: bot || null, tab: isTab ? (tail as CmpTab) : "cmpScore" } };
     }
     case "cards/settingsFor":
-      return { ...state, settingsFor: (action.bot as string | null) ?? null, reports: null, schedules: null };
+      return { ...state, settingsFor: (action.bot as string | null) ?? null, reports: null, notes: null, schedules: null };
     case "cards/schedEdit":
       return { ...state, schedEdits: { ...state.schedEdits, [action.id as number]: action.edit as SchedEdit } };
     case "cards/cmpTab":

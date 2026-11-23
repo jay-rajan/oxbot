@@ -38,7 +38,7 @@ const MAX_PHOTO: usize = 64 * 1024;
 ///
 /// # Errors
 /// Too long, saying which `field`.
-fn field(text: &str, max: usize, field: &str) -> Result<String, HubError> {
+pub(super) fn field(text: &str, max: usize, field: &str) -> Result<String, HubError> {
     let text: String = text
         .split_whitespace()
         .collect::<Vec<_>>()

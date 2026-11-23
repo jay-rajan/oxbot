@@ -46,6 +46,12 @@ pub const DELETE_SCHEDULE_TOOL: &str = "delete_schedule";
 pub const PLAN_TASK_TOOL: &str = "plan_task";
 /// Saves the home's area for every bot (after the owner's OK on a card).
 pub const SAVE_HOME_AREA_TOOL: &str = "save_home_area";
+/// Saves a short fact to the bot's own notes (every bot).
+pub const REMEMBER_TOOL: &str = "remember";
+/// Removes one of the bot's notes (every bot).
+pub const FORGET_TOOL: &str = "forget";
+/// The bot notes tools.
+pub const BOT_NOTES_TOOLS: &[&str] = &[REMEMBER_TOOL, FORGET_TOOL];
 /// Lists the calendar's events between two days (the Calendar bot).
 pub const CALENDAR_EVENTS_TOOL: &str = "calendar_events";
 /// Adds an event to the calendar (the Calendar bot).
@@ -159,6 +165,7 @@ impl ToolSet {
     pub fn has(self, tool: &str) -> bool {
         tool == SIGN_IN_TOOL
             || tool == SAVE_HOME_AREA_TOOL
+            || BOT_NOTES_TOOLS.contains(&tool)
             || SCHEDULE_TOOLS.contains(&tool)
             || (self.browser && (tool == SAVE_REPORT_TOOL || tool == PLAN_TASK_TOOL))
             || (self.central && CENTRAL_TOOLS.contains(&tool))
@@ -244,6 +251,7 @@ fn tools(set: ToolSet) -> Vec<Value> {
         }));
     }
     list.push(home_area_schema());
+    list.extend(bot_notes_schemas());
     if set.browser {
         list.push(json!({
             "name": PLAN_TASK_TOOL,
@@ -580,6 +588,43 @@ fn home_area_schema() -> Value {
     })
 }
 
+/// `remember` and `forget`: every bot's.
+fn bot_notes_schemas() -> Vec<Value> {
+    vec![
+        json!({
+            "name": REMEMBER_TOOL,
+            "description": "Save a short fact to your notes, so you know it in every later conversation: \
+                something lasting about your job that you'd otherwise have to find or ask again (\"Walmart \
+                pickup is at the Erin Mills store\", \"the family buys 2% milk\"). Your notes come with every \
+                request, and everyone who uses you can see them. Not for one task's details, and not for \
+                anything private about one person. One fact per note.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "note": {
+                        "type": "string",
+                        "maxLength": oxbot_protocol::MAX_BOT_NOTE_TEXT,
+                        "description": "The fact, in one line."
+                    }
+                },
+                "required": ["note"]
+            }
+        }),
+        json!({
+            "name": FORGET_TOOL,
+            "description": "Remove one of your notes that's wrong or no longer true, by its number in your \
+                notes. To change a note, remove it and save the new one.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "number": { "type": "integer", "minimum": 1, "description": "The note's number in your notes." }
+                },
+                "required": ["number"]
+            }
+        }),
+    ]
+}
+
 fn save_report_schema() -> Value {
     json!({
         "name": SAVE_REPORT_TOOL,
@@ -625,6 +670,7 @@ fn missing_argument(tool: &str, arguments: &Value) -> Option<&'static str> {
         SCHEDULE_TASK_TOOL => &["task"],
         PLAN_TASK_TOOL => &["site", "plan"],
         SAVE_HOME_AREA_TOOL => &["area"],
+        REMEMBER_TOOL => &["note"],
         CALENDAR_EVENTS_TOOL => &["from", "to"],
         ADD_EVENT_TOOL | CHANGE_EVENT_TOOL => &["title", "starts"],
         _ => &[],
@@ -688,18 +734,18 @@ mod tests {
     fn specs_are_the_tools_under_their_full_names() {
         let listed = specs(BOTH);
         assert_eq!(listed.len(), tools(BOTH).len());
-        assert_eq!(listed.len(), 12);
+        assert_eq!(listed.len(), 14);
         assert_eq!(listed[0].name, "mcp__oxbot__request_sign_in");
         assert_eq!(listed[0].parameters, tools(BOTH)[0]["inputSchema"]);
         assert!(listed.iter().any(|s| s.name == full_name(GIVE_TASK_TOOL)));
         let plain: Vec<String> = std::iter::once(SIGN_IN_TOOL)
             .chain(SCHEDULE_TOOLS.iter().copied())
-            .chain([SAVE_HOME_AREA_TOOL])
+            .chain([SAVE_HOME_AREA_TOOL, REMEMBER_TOOL, FORGET_TOOL])
             .map(full_name)
             .collect();
         assert_eq!(names(PLAIN), plain);
         let central = names(CENTRAL);
-        assert_eq!(central.len(), 10);
+        assert_eq!(central.len(), 12);
         assert!(central.contains(&full_name(CREATE_BOT_TOOL)));
         assert_eq!(full_name(GIVE_TASK_TOOL), "mcp__oxbot__give_task");
     }
@@ -770,10 +816,10 @@ mod tests {
     #[test]
     fn only_a_bot_with_the_browser_saves_reports() {
         let browsing = names(BROWSING);
-        assert_eq!(browsing.len(), 8);
-        assert_eq!(browsing[6], full_name(PLAN_TASK_TOOL));
-        assert_eq!(browsing[7], full_name(SAVE_REPORT_TOOL));
-        let schema = &specs(BROWSING)[7].parameters;
+        assert_eq!(browsing.len(), 10);
+        assert_eq!(browsing[8], full_name(PLAN_TASK_TOOL));
+        assert_eq!(browsing[9], full_name(SAVE_REPORT_TOOL));
+        let schema = &specs(BROWSING)[9].parameters;
         assert_eq!(
             schema["required"],
             json!(["title", "summary", "markdown", "sources"])

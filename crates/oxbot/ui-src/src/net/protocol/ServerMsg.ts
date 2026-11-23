@@ -5,6 +5,7 @@ import type { Approval } from "./Approval";
 import type { BatchEstimate } from "./BatchEstimate";
 import type { BotEvent } from "./BotEvent";
 import type { BotInfo } from "./BotInfo";
+import type { BotNoteInfo } from "./BotNoteInfo";
 import type { BotUsage } from "./BotUsage";
 import type { BrowserState } from "./BrowserState";
 import type { CaseDraft } from "./CaseDraft";
@@ -185,7 +186,15 @@ bot: string,
 /**
  * Newest first.
  */
-reports: Array<ReportInfo>, } | { "type": "usage_alert" } & UsageAlert | { "type": "dictation", 
+reports: Array<ReportInfo>, } | { "type": "bot_notes", 
+/**
+ * Bot id.
+ */
+bot: string, 
+/**
+ * The notes.
+ */
+notes: Array<BotNoteInfo>, } | { "type": "usage_alert" } & UsageAlert | { "type": "dictation", 
 /**
  * Everything heard since dictation started.
  */

@@ -396,7 +396,39 @@ utc_offset_min: number | null, } | { "type": "list_reports",
 /**
  * Bot id.
  */
-bot: string, } | { "type": "delete_report", 
+bot: string, } | { "type": "list_bot_notes", 
+/**
+ * Bot id.
+ */
+bot: string, } | { "type": "add_bot_note", 
+/**
+ * Bot id.
+ */
+bot: string, 
+/**
+ * The fact, one line.
+ */
+text: string, } | { "type": "edit_bot_note", 
+/**
+ * Bot id.
+ */
+bot: string, 
+/**
+ * The note's id.
+ */
+id: number, 
+/**
+ * The new text.
+ */
+text: string, } | { "type": "remove_bot_note", 
+/**
+ * Bot id.
+ */
+bot: string, 
+/**
+ * The note's id.
+ */
+id: number, } | { "type": "delete_report", 
 /**
  * Bot id.
  */

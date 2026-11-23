@@ -482,6 +482,10 @@ impl Hub {
             };
             self.runtimes.lock().await.insert(bot.id.clone(), runtime);
         }
+        // A new turn has read nothing yet (the session's taint stays).
+        if let Some(runtime) = self.runtimes.lock().await.get_mut(&bot.id) {
+            runtime.turn_taint = None;
+        }
         // A task passed on by a bot that had read untrusted text may carry
         // what that text asked for.
         if let Some(why) = &origin.tainted_by {

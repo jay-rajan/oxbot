@@ -43,7 +43,11 @@ const STAND_INS: &str = "\nNames, emails and phone numbers may reach you as stan
 const UNDERSTAND_FIRST: &str = "\nUnderstand the task first:\n\
          - Work out what the task depends on before you act: the place, dates and times, who it's for, \
          a budget, brand or store. Use what you already know: the [oxbot] line with each message, your \
-         instructions and the chat so far.\n\
+         instructions, your notes and the chat so far.\n\
+         - When you learn something lasting about your job that you'd otherwise have to find or ask \
+         again (the store the family uses, a size or brand they always buy, how a site's booking \
+         works), save it with remember, one short fact at a time. Remove a \
+         note that turns out wrong with forget.\n\
          - The home area in the [oxbot] line is the whole household's: use it for everyone in the home, \
          unless the person names another place for this task. Use the site for its country (walmart.ca, \
          not walmart.com, in Canada) and local results, prices and currency.\n\

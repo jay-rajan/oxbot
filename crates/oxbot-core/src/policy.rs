@@ -502,6 +502,9 @@ fn decide_oxbot_tool(tool: &str, input: &Value) -> Option<Verdict> {
         .chain(tools::CALENDAR_TOOLS.iter())
         .chain(tools::NOTES_TOOLS.iter())
         .chain(tools::MEALS_TOOLS.iter())
+        // Bot notes: saved with a line in the chat, removable in Bot
+        // settings; a kid's ask a parent (see `Hub::remember_tool`).
+        .chain(tools::BOT_NOTES_TOOLS.iter())
         .any(|t| tool == tools::full_name(t))
     {
         return Some(Verdict::Allow);

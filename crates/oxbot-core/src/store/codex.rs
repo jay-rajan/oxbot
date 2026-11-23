@@ -88,6 +88,18 @@ impl RelayLog for Store {
     }
 }
 
+impl oxbot_relay::BotNotesSource for Store {
+    fn notes(&self, bot: &str) -> Option<String> {
+        match self.bot_notes(bot) {
+            Ok(notes) => crate::hub::notes_block(&notes),
+            Err(err) => {
+                tracing::warn!(%bot, %err, "couldn't read the bot's notes for its request");
+                None
+            }
+        }
+    }
+}
+
 impl KnownNames for Store {
     fn known_names(&self) -> Vec<Known> {
         let mut known: Vec<Known> = match self.person_records() {

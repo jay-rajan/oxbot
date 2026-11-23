@@ -596,6 +596,18 @@ pub(super) const MIGRATIONS: &[Step] = &[
         "ALTER TABLE people ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;
         UPDATE people SET admin = 1 WHERE owner = 1;",
     ),
+    // 36: bot notes: short facts a bot saved with `remember`, sent with
+    // every request it makes.
+    Step::Sql(
+        "CREATE TABLE IF NOT EXISTS bot_notes (
+            id INTEGER PRIMARY KEY,
+            bot TEXT NOT NULL,
+            text TEXT NOT NULL,
+            source TEXT,
+            person TEXT,
+            added_ms INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS bot_notes_bot ON bot_notes (bot);",
+    ),
 ];
 
 /// Migration 29. Skipped if the column is already there (a database

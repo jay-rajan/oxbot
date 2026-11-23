@@ -13,6 +13,8 @@
 //! practice runs), and Settings → Activity's log of what left the Mac.
 
 mod alerts;
+mod bot_notes;
+pub use bot_notes::BotNote;
 mod codex;
 pub use alerts::{AlertChange, LimitAlert};
 mod compare;

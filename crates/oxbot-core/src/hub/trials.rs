@@ -478,6 +478,10 @@ impl Hub {
                 args.get("id").map(ToString::to_string).unwrap_or_default(),
             ),
             tools::LIST_SCHEDULES_TOOL => (true, "No schedules in a test run.".to_owned()),
+            // A practice run never changes the bot's notes.
+            tools::REMEMBER_TOOL | tools::FORGET_TOOL => {
+                (true, "Noted for this test run only (not saved).".to_owned())
+            }
             // Reading the team changes nothing: as live.
             tools::LIST_BOTS_TOOL => {
                 Arc::clone(self)

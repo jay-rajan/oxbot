@@ -31,16 +31,16 @@ use crate::id::BotId;
 use crate::tools::{
     self, ADD_EVENT_TOOL, ADD_GROCERIES_TOOL, CALENDAR_EVENTS_TOOL, CHANGE_EVENT_TOOL,
     CHANGE_MEAL_TOOL, CREATE_BOT_TOOL, DELETE_EVENT_TOOL, DELETE_SCHEDULE_TOOL, FILE_NOTE_TOOL,
-    FIND_NOTES_TOOL, GIVE_TASK_TOOL, GROCERY_LIST_TOOL, LIST_BOTS_TOOL, LIST_SCHEDULES_TOOL,
-    MEAL_PLAN_TOOL, PAUSE_SCHEDULE_TOOL, PLAN_MEAL_TOOL, PLAN_TASK_TOOL, READ_REPLY_TOOL,
-    REMOVE_GROCERIES_TOOL, REMOVE_MEAL_TOOL, SAVE_HOME_AREA_TOOL, SAVE_REPORT_TOOL,
-    SCHEDULE_TASK_TOOL, SHOW_NOTE_TOOL, SIGN_IN_TOOL, TICK_GROCERIES_TOOL,
+    FIND_NOTES_TOOL, FORGET_TOOL, GIVE_TASK_TOOL, GROCERY_LIST_TOOL, LIST_BOTS_TOOL,
+    LIST_SCHEDULES_TOOL, MEAL_PLAN_TOOL, PAUSE_SCHEDULE_TOOL, PLAN_MEAL_TOOL, PLAN_TASK_TOOL,
+    READ_REPLY_TOOL, REMEMBER_TOOL, REMOVE_GROCERIES_TOOL, REMOVE_MEAL_TOOL, SAVE_HOME_AREA_TOOL,
+    SAVE_REPORT_TOOL, SCHEDULE_TASK_TOOL, SHOW_NOTE_TOOL, SIGN_IN_TOOL, TICK_GROCERIES_TOOL,
 };
 
 /// oxbot's own tools: their results never taint a session (the same list
 /// every engine uses, [`crate::engine::trust::TRUSTED_HOST_TOOLS`]).
 #[cfg(test)]
-const TRUSTED_TOOLS: [&str; 27] = [
+const TRUSTED_TOOLS: [&str; 29] = [
     LIST_BOTS_TOOL,
     CREATE_BOT_TOOL,
     GIVE_TASK_TOOL,
@@ -53,6 +53,8 @@ const TRUSTED_TOOLS: [&str; 27] = [
     DELETE_SCHEDULE_TOOL,
     PLAN_TASK_TOOL,
     SAVE_HOME_AREA_TOOL,
+    REMEMBER_TOOL,
+    FORGET_TOOL,
     CALENDAR_EVENTS_TOOL,
     ADD_EVENT_TOOL,
     CHANGE_EVENT_TOOL,
@@ -112,6 +114,7 @@ impl Runtime {
     /// Records that the session has read `why`, text oxbot doesn't trust.
     /// Returns whether that changed what's recorded.
     pub(super) fn mark_untrusted(&mut self, why: String) -> bool {
+        self.turn_taint = Some(why.clone());
         if self.taint.as_deref() == Some(why.as_str()) {
             return false;
         }

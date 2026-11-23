@@ -180,6 +180,24 @@ impl KnownNames for NoNames {
     }
 }
 
+/// A bot's notes as it gets them with every request (see
+/// `oxbot_core::hub::notes_block`). Read for every request, so a note
+/// saved in one step is there in the next.
+pub trait BotNotesSource: Send + Sync {
+    /// The text to add after `bot`'s instructions, if it has notes.
+    fn notes(&self, bot: &str) -> Option<String>;
+}
+
+/// Has no notes (tests).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoNotes;
+
+impl BotNotesSource for NoNotes {
+    fn notes(&self, _: &str) -> Option<String> {
+        None
+    }
+}
+
 /// What the relay runs with.
 pub struct RelaySetup {
     /// The loop's routing, limits, pacer and meter.
@@ -190,6 +208,8 @@ pub struct RelaySetup {
     pub log: Arc<dyn RelayLog>,
     /// The names to swap for stand-ins.
     pub names: Arc<dyn KnownNames>,
+    /// Each bot's notes, added to its instructions.
+    pub notes: Arc<dyn BotNotesSource>,
 }
 
 /// One Codex process's bot, as oxbot knows it.
@@ -592,6 +612,22 @@ fn too_long(message: &str) -> Response {
         .into_response()
 }
 
+/// Adds `notes` after `request`'s instructions (or as them, if it has none).
+fn add_notes(request: &mut serde_json::Map<String, Value>, notes: Option<&str>) {
+    let Some(notes) = notes else {
+        return;
+    };
+    match request.get_mut("instructions") {
+        Some(Value::String(text)) => text.push_str(notes),
+        _ => {
+            request.insert(
+                "instructions".into(),
+                Value::String(notes.trim_start().to_owned()),
+            );
+        }
+    }
+}
+
 /// What a request is for, from oxbot's record of the bot's turn.
 fn asker_of(info: &ClientInfo, turn: &Turn) -> Asker {
     Asker {
@@ -649,6 +685,9 @@ async fn responses(State(relay): State<Arc<Inner>>, headers: HeaderMap, body: By
         routing.needs_images = shape::has_images(&request);
         (asker, routing, t.start.meter.clone())
     };
+    // The bot's notes go with every request, after its instructions, and
+    // before personal details are swapped out (so they're swapped too).
+    add_notes(&mut request, relay.setup.notes.notes(&info.bot).as_deref());
     let mut net = NetNote::new(&relay, &info, &asker);
     let stand_ins = Some(relay.redact(&client, &info, &mut asker, &mut request, &mut net));
     // Fires when Codex goes away (the answer it was reading is dropped):

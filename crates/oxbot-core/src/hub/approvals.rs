@@ -654,6 +654,7 @@ impl Hub {
                     | ApprovalKind::Script
                     | ApprovalKind::Plan
                     | ApprovalKind::HomeArea
+                    | ApprovalKind::BotNote
                     | ApprovalKind::Checkpoint
             ) =>
             {

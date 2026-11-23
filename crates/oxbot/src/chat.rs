@@ -290,6 +290,7 @@ impl View {
             | ServerMsg::ComparePrefs(_)
             | ServerMsg::Schedules { .. }
             | ServerMsg::NetLog { .. }
+            | ServerMsg::BotNotes { .. }
             | ServerMsg::SchedulesChanged
             | ServerMsg::HomeEvents { .. }
             | ServerMsg::HomeNotes { .. }

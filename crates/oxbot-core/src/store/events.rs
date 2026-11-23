@@ -160,6 +160,7 @@ impl Store {
             "relay_log",
             "engine_upgrades",
             "bot_members",
+            "bot_notes",
         ] {
             tx.execute(
                 &format!("DELETE FROM {table} WHERE bot = ?1"),

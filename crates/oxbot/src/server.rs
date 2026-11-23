@@ -1170,6 +1170,22 @@ impl Client {
             ClientMsg::ListSchedules { bot } => ClientMsg::ListSchedules {
                 bot: bot.map(|b| self.inner(b)),
             },
+            ClientMsg::ListBotNotes { bot } => ClientMsg::ListBotNotes {
+                bot: self.inner(bot),
+            },
+            ClientMsg::AddBotNote { bot, text } => ClientMsg::AddBotNote {
+                bot: self.inner(bot),
+                text,
+            },
+            ClientMsg::EditBotNote { bot, id, text } => ClientMsg::EditBotNote {
+                bot: self.inner(bot),
+                id,
+                text,
+            },
+            ClientMsg::RemoveBotNote { bot, id } => ClientMsg::RemoveBotNote {
+                bot: self.inner(bot),
+                id,
+            },
             other => other,
         }
     }
@@ -1679,6 +1695,10 @@ async fn handle(
         ClientMsg::OpenReport { .. }
         | ClientMsg::ListReports { .. }
         | ClientMsg::DeleteReport { .. } => handle_reports(msg, state, client),
+        ClientMsg::ListBotNotes { .. }
+        | ClientMsg::AddBotNote { .. }
+        | ClientMsg::EditBotNote { .. }
+        | ClientMsg::RemoveBotNote { .. } => handle_bot_notes(msg, state, client),
         ClientMsg::HomeEvents { .. }
         | ClientMsg::AddEvent { .. }
         | ClientMsg::ChangeEvent { .. }
@@ -1987,6 +2007,46 @@ fn handle_reports(msg: ClientMsg, state: &AppState, client: &Client) -> Vec<Serv
             .hub
             .delete_report(&bot, &id, viewer)
             .map(|reports| vec![ServerMsg::Reports { bot, reports }]),
+        _ => Ok(Vec::new()),
+    };
+    result.unwrap_or_else(|e| {
+        vec![ServerMsg::Error {
+            message: e.to_string(),
+        }]
+    })
+}
+
+/// A bot's notes: listed for anyone who sees the bot; added, edited and
+/// removed by those who manage it (the change then reaches everyone who
+/// sees the bot as a [`ServerMsg::BotNotes`]).
+fn handle_bot_notes(msg: ClientMsg, state: &AppState, client: &Client) -> Vec<ServerMsg> {
+    let viewer = &client.viewer;
+    let hub = &state.hub;
+    let bot = match &msg {
+        ClientMsg::ListBotNotes { bot }
+        | ClientMsg::AddBotNote { bot, .. }
+        | ClientMsg::EditBotNote { bot, .. }
+        | ClientMsg::RemoveBotNote { bot, .. } => bot.clone(),
+        _ => return Vec::new(),
+    };
+    if !client.sees(&bot) {
+        return vec![ServerMsg::Error {
+            message: oxbot_core::HubError::UnknownBot(bot).to_string(),
+        }];
+    }
+    let result = match msg {
+        ClientMsg::ListBotNotes { bot } => hub
+            .bot_notes_for(&bot, viewer)
+            .map(|notes| vec![ServerMsg::BotNotes { bot, notes }]),
+        ClientMsg::AddBotNote { bot, text } => {
+            hub.add_bot_note(&bot, &text, viewer).map(|()| Vec::new())
+        }
+        ClientMsg::EditBotNote { bot, id, text } => hub
+            .edit_bot_note(&bot, id, &text, viewer)
+            .map(|()| Vec::new()),
+        ClientMsg::RemoveBotNote { bot, id } => {
+            hub.remove_bot_note(&bot, id, viewer).map(|()| Vec::new())
+        }
         _ => Ok(Vec::new()),
     };
     result.unwrap_or_else(|e| {
@@ -2699,7 +2759,8 @@ fn forward(msg: ServerMsg, client: &mut Client) -> Option<ServerMsg> {
         | ServerMsg::Meter { ref bot, .. }
         | ServerMsg::Activity { ref bot, .. }
         | ServerMsg::Browser { ref bot, .. }
-        | ServerMsg::Reports { ref bot, .. } => client.sees(bot).then_some(msg),
+        | ServerMsg::Reports { ref bot, .. }
+        | ServerMsg::BotNotes { ref bot, .. } => client.sees(bot).then_some(msg),
         // A card goes to the person whose request raised it, and the home computer.
         ServerMsg::ApprovalNeeded(ref a) => {
             (client.sees(&a.bot) && answers(a, &client.viewer)).then_some(msg)

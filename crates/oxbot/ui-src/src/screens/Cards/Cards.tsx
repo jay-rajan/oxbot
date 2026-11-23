@@ -372,6 +372,18 @@ export function Cards() {
         </Card>
       );
     }
+    if (a.kind === "bot_note") {
+      // A kid's chat led the bot to a note: a parent says yes first.
+      return (
+        <Card className="bot-note" key={key} title={`${who} wants to save to its notes: ${a.target}`}>
+          <div className="where">Everyone who uses this bot can see its notes. You can remove it later in its settings.</div>
+          <div className="btn-row btns">
+            <Btn label="Save" kind="primary" onClick={() => answer(a.id, "allow_once")} />
+            <Btn label="Don't save" kind="secondary" cls="deny" onClick={() => answer(a.id, "deny")} />
+          </div>
+        </Card>
+      );
+    }
     const change = a.kind === "change";
     return (
       <Card tone={change ? "danger" : "warn"} className={change ? "change" : undefined} key={key} title={`⚠ ${who} wants to ${a.action} ${a.target} on ${a.site}`}>
