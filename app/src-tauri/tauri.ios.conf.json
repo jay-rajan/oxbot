@@ -8,7 +8,9 @@
   "bundle": {
     "iOS": {
       "developmentTeam": "3P46AD5J2K",
-      "minimumSystemVersion": "16.0"
+      "minimumSystemVersion": "16.0",
+      "bundleVersion": "1"
     }
-  }
+  },
+  "version": "0.3.0"
 }

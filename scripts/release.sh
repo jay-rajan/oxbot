@@ -87,8 +87,9 @@ if [ -f "$keystore" ]; then
   OXBOT_ANDROID_PASS=$(security find-generic-password -s "oxbot android key" -w) ||
     fail "no \"oxbot android key\" password in the Keychain"
   export OXBOT_ANDROID_PASS
+  # Java and the SDK, for the build and for signing after it.
+  . scripts/android-env.sh
   (
-    . scripts/android-env.sh
     scripts/android-apply.sh
     cd app/src-tauri && cargo tauri android build --apk --target aarch64
   )

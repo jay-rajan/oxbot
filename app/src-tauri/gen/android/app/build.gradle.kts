@@ -19,7 +19,7 @@ android {
     namespace = "dev.oxbot.gate"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "dev.oxbot.gate"
+        applicationId = "ai.laughtr.oxbot"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
