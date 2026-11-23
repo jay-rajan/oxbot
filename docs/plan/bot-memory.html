@@ -141,7 +141,7 @@ sequenceDiagram
     <div class="card"><span class="tag">PR 1 · cost</span><h3>Measure, compact sooner, sticky provider</h3>
       <ul>
         <li>Activity: per bot per day, tokens, average prompt, cache rate (and cost when the home uses its own OpenRouter).</li>
-        <li><code>compact_at</code> = the lower of 88% of usable and the ceiling; per-bot override.</li>
+        <li><code>compact_at</code> = the lower of 88% of usable and the ceiling (64k; 128k with Longer memory).</li>
         <li>Relay trims what came before the latest message: tool results over 1,000 characters keep their first line, earlier pictures and reasoning go. On home-groceries' largest request: about 219k tokens down to 49k (77%). It changes only when a new message starts, so the cache within a message stays intact.</li>
         <li>Relay sends a random <code>session_id</code> per conversation.</li>
         <li>Activity shows each bot's last 7 days: requests, average size, cache share. (The idle-stop bug was already fixed on main, d300046.)</li>
@@ -167,7 +167,7 @@ sequenceDiagram
   <div class="scroll"><table>
     <thead><tr><th>Question</th><th>Decision</th></tr></thead>
     <tbody>
-      <tr><td>Compaction ceiling</td><td>32k for every bot; the maker can raise a bot to 64k in Bot settings</td></tr>
+      <tr><td>Compaction ceiling</td><td>64k for every bot (changed Nov 23 from 32k: more room, trimming does most of the work); Longer memory in Bot settings raises it to 128k</td></tr>
       <tr><td>Session id to OpenRouter</td><td>Yes, random per conversation; listed in the README's "what leaves the Mac"</td></tr>
       <tr><td>Whose notes</td><td>One set per bot, seen by everyone who can open it; facts about a person are suggested for their own remember list</td></tr>
       <tr><td>Saving</td><td>Automatic, always. A lasting line in the chat says "Saved to bot notes" (never replaced). View and edit in Bot settings → Notes</td></tr>

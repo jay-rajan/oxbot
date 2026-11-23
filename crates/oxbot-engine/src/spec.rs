@@ -62,10 +62,10 @@ pub struct SessionSpec {
 /// tokens. Every call sends the whole conversation, so a weeks-old bot on a
 /// model with a big window would otherwise send 100k tokens or more per
 /// step: slower, dearer on paid models, and less accurate.
-pub const CONTEXT_CEILING: u64 = 32_000;
+pub const CONTEXT_CEILING: u64 = 64_000;
 
 /// The ceiling for a bot its maker gave longer memory (research bots).
-pub const LONG_CONTEXT_CEILING: u64 = 64_000;
+pub const LONG_CONTEXT_CEILING: u64 = 128_000;
 
 /// Which session to use.
 #[derive(Debug, Clone, PartialEq, Eq)]

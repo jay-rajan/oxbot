@@ -428,7 +428,7 @@ for that bot's conversation, which names no one and is new with each conversatio
 keeps the conversation on the provider that holds its cache. What came before your latest
 message goes trimmed: earlier pages and other long tool results keep only their first line, and
 earlier pictures and reasoning are left out (the bot can open a page again). A bot's conversation
-is summarized once it reaches about 32k tokens (64k for a bot whose maker turned on **Longer
+is summarized once it reaches about 64k tokens (128k for a bot whose maker turned on **Longer
 memory** in Bot settings → Advanced). Settings → Activity shows each bot's AI use over the last 7
 days: requests, their average size and how much came from the cache. Signing in, the model list
 and the key's limits also go to openrouter.ai. Codex's analytics, plugins and update checks are off, Codex never
