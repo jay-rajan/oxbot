@@ -423,8 +423,15 @@ in lower case. With that on (the default), private bots may use free models; pai
 get `data_collection: deny`. If the owner turns it off, private bots ask for providers that don't
 collect data and keep nothing (`data_collection: deny` and zero retention); if no free model
 qualifies, the bot says so instead of switching quietly (it may first drop zero retention, never
-the deny, and says that too). Signing in, the model list and the key's limits
-also go to openrouter.ai. Codex's analytics, plugins and update checks are off, Codex never
+the deny, and says that too). Each request also carries a `session_id`: a random id oxbot made
+for that bot's conversation, which names no one and is new with each conversation, so OpenRouter
+keeps the conversation on the provider that holds its cache. What came before your latest
+message goes trimmed: earlier pages and other long tool results keep only their first line, and
+earlier pictures and reasoning are left out (the bot can open a page again). A bot's conversation
+is summarized once it reaches about 32k tokens (64k for a bot whose maker turned on **Longer
+memory** in Bot settings → Advanced). Settings → Activity shows each bot's AI use over the last 7
+days: requests, their average size and how much came from the cache. Signing in, the model list
+and the key's limits also go to openrouter.ai. Codex's analytics, plugins and update checks are off, Codex never
 contacts OpenAI itself, and nothing goes to Anthropic. A person's profile details that they let bots use (and the home area, if
 the owner allows it) go with their tasks; their name never does. Chats, saved steps, the meter
 (questions, tokens and cost, never prompt text), profiles, schedules and what the relay sent stay

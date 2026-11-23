@@ -1108,6 +1108,10 @@ impl Client {
                 bot: self.inner(bot),
                 hidden,
             },
+            ClientMsg::SetLongContext { bot, on } => ClientMsg::SetLongContext {
+                bot: self.inner(bot),
+                on,
+            },
             ClientMsg::SetLead { bot, lead } => ClientMsg::SetLead {
                 bot: self.inner(bot),
                 lead,
@@ -1548,6 +1552,7 @@ async fn handle_bot_settings(msg: ClientMsg, state: &AppState, viewer: &Viewer) 
         ClientMsg::SetBrowserHidden { bot, hidden } => {
             hub.set_browser_hidden(&bot, hidden, viewer).await
         }
+        ClientMsg::SetLongContext { bot, on } => hub.set_long_context(&bot, on, viewer).await,
         ClientMsg::SetLead { bot, lead } => hub.set_lead(&bot, lead, viewer).await,
         ClientMsg::SetSharing {
             bot,
@@ -1641,6 +1646,7 @@ async fn handle(
         msg @ ClientMsg::CreateBot { .. } => create_bot(state, client, out, msg).await,
         ClientMsg::SetPrivate { .. }
         | ClientMsg::SetBrowserHidden { .. }
+        | ClientMsg::SetLongContext { .. }
         | ClientMsg::SetLead { .. }
         | ClientMsg::SetSharing { .. }
         | ClientMsg::RenameBot { .. }

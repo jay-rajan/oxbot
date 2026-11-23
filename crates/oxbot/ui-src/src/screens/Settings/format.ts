@@ -39,6 +39,20 @@ export const NET_KINDS: Record<string, string> = { ai: "AI", website: "Website",
 
 export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 
+/** A token count as people read it: 950, 12k, 1.4M. */
+export function tokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}k`;
+  return `${Math.round(n)}`;
+}
+
+/** One bot's AI use as a line: requests, average size, cache share. */
+export function usageText(u: { requests: number; prompt_tokens: number; cached_tokens: number }): string {
+  const each = u.requests ? u.prompt_tokens / u.requests : 0;
+  const cached = u.prompt_tokens ? Math.round((100 * u.cached_tokens) / u.prompt_tokens) : 0;
+  return `${plural(u.requests, "request")} · about ${tokens(each)} tokens each · ${cached}% from cache`;
+}
+
 /** A device: "connected now", or when it was last seen. */
 export function seenText(g: DeviceInfo): string {
   return g.online

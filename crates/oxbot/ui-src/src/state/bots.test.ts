@@ -24,6 +24,7 @@ function bot(id: string, name = id): BotInfo {
     instructions: "",
     daily_requests: null,
     browser_hidden: false,
+    long_context: false,
     lead: false,
     helper_of: null,
     sharing: "everyone",

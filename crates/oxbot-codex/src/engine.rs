@@ -1540,7 +1540,7 @@ async fn load_thread(
     let budget = TokenBudget::for_model(window, Some(max_tokens));
     let config = json!({
         "model_context_window": window,
-        "model_auto_compact_token_limit": budget.compact_at(),
+        "model_auto_compact_token_limit": budget.compact_at().min(core.spec.context_ceiling),
         "tool_output_token_limit": budget.snapshot_cap() + budget.inline_cap(),
     });
     let store = &core.shared.store;

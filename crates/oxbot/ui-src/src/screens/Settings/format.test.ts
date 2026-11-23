@@ -1,9 +1,32 @@
 import { describe, expect, it } from "vitest";
 import type { SetupReport } from "../../net/protocol";
-import { bytes, doorHere, fixParts, missingChecks, money, setupReady, siteRows, swappedText } from "./format";
+import {
+  bytes,
+  doorHere,
+  fixParts,
+  missingChecks,
+  money,
+  setupReady,
+  siteRows,
+  swappedText,
+  tokens,
+  usageText,
+} from "./format";
 import { machineKind } from "./PeopleTab";
 
 describe("format", () => {
+  it("a bot's AI use: requests, size and cache share", () => {
+    expect(tokens(950)).toBe("950");
+    expect(tokens(113_237)).toBe("113k");
+    expect(tokens(1_400_000)).toBe("1.4M");
+    expect(usageText({ requests: 241, prompt_tokens: 27_290_000, cached_tokens: 25_925_500 })).toBe(
+      "241 requests · about 113k tokens each · 95% from cache",
+    );
+    expect(usageText({ requests: 0, prompt_tokens: 0, cached_tokens: 0 })).toBe(
+      "0 requests · about 0 tokens each · 0% from cache",
+    );
+  });
+
   it("money and bytes", () => {
     expect(money(0)).toBe("$0.00");
     expect(money(0.004)).toBe("<$0.01");

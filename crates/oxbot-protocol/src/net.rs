@@ -124,3 +124,31 @@ pub struct NetTotals {
     /// Spent today, in US dollars.
     pub today_cost_usd: f64,
 }
+
+/// Days of AI use shown per bot in Settings → Activity.
+pub const BOT_USAGE_DAYS: u32 = 7;
+
+/// One bot's AI use over the last [`BOT_USAGE_DAYS`] days (UTC), for
+/// Settings → Activity: how big its requests are and how much the
+/// provider's cache took.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct BotUsage {
+    /// Bot id.
+    pub bot: String,
+    /// Its name.
+    pub name: String,
+    /// Model requests.
+    pub requests: u32,
+    /// Tokens sent.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub prompt_tokens: u64,
+    /// Of those, read from the provider's cache.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub cached_tokens: u64,
+    /// Tokens answered.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub completion_tokens: u64,
+    /// US dollars (free models: 0).
+    pub cost_usd: f64,
+}

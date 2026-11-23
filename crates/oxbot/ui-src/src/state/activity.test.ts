@@ -36,19 +36,27 @@ describe("activity", () => {
   });
 
   it("keeps the net log: a fresh page replaces, an older one appends", () => {
-    let s = activityReducer(initialActivity, server({ type: "net_log", rows: [row(3), row(2)], totals, more: true }));
+    let s = activityReducer(initialActivity, server({ type: "net_log", rows: [row(3), row(2)], totals, more: true, bot_usage: [] }));
     expect(s.net.rows.map((r) => r.id)).toEqual([3, 2]);
     s = activityReducer(s, local("activity/netOlder"));
-    s = activityReducer(s, server({ type: "net_log", rows: [row(1)], totals, more: false }));
+    s = activityReducer(s, server({ type: "net_log", rows: [row(1)], totals, more: false, bot_usage: [] }));
     expect(s.net.rows.map((r) => r.id)).toEqual([3, 2, 1]);
     expect(s.net.more).toBe(false);
     expect(s.net.askingOlder).toBe(false);
-    s = activityReducer(s, server({ type: "net_log", rows: [row(4)], totals, more: false }));
+    s = activityReducer(s, server({ type: "net_log", rows: [row(4)], totals, more: false, bot_usage: [] }));
     expect(s.net.rows.map((r) => r.id)).toEqual([4]);
   });
 
+  it("keeps each bot's AI use from the latest reply", () => {
+    const use = { bot: "shop", name: "Shop", requests: 2, prompt_tokens: 60_000, cached_tokens: 54_000, completion_tokens: 20, cost_usd: 0 };
+    let s = activityReducer(initialActivity, server({ type: "net_log", rows: [], totals, more: false, bot_usage: [use] }));
+    expect(s.net.botUsage).toEqual([use]);
+    s = activityReducer(s, server({ type: "net_log", rows: [], totals, more: false, bot_usage: [] }));
+    expect(s.net.botUsage).toEqual([]);
+  });
+
   it("a chip starts over; a row opens and closes", () => {
-    let s = activityReducer(initialActivity, server({ type: "net_log", rows: [row(1)], totals, more: false }));
+    let s = activityReducer(initialActivity, server({ type: "net_log", rows: [row(1)], totals, more: false, bot_usage: [] }));
     s = activityReducer(s, local("activity/netToggle", { id: 1 }));
     expect(s.net.open).toBe(1);
     s = activityReducer(s, local("activity/netKind", { netKind: "ai" }));

@@ -25,6 +25,7 @@ function bot(id: string, more: Partial<BotInfo> = {}): BotInfo {
     instructions: "",
     daily_requests: null,
     browser_hidden: false,
+    long_context: false,
     lead: false,
     helper_of: null,
     sharing: "everyone",

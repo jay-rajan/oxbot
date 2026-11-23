@@ -165,6 +165,7 @@ impl Hub {
             } else {
                 self.earlier_chat(bot, overrides.first_message)
             },
+            context_ceiling: bot.loop_settings.context_ceiling(),
         };
 
         let Started { session, events } = engine.start(spec).await?;

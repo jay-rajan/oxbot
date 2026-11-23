@@ -183,6 +183,25 @@ impl Hub {
         Ok(())
     }
 
+    /// Gives `id` longer memory (its conversation is summarized at
+    /// [`oxbot_engine::LONG_CONTEXT_CEILING`] tokens) or the usual. Takes
+    /// effect from the bot's next session.
+    ///
+    /// # Errors
+    /// Fails if `viewer` may not change it, or its file can't be written.
+    pub async fn set_long_context(
+        &self,
+        id: &str,
+        on: bool,
+        viewer: &crate::Viewer,
+    ) -> Result<(), HubError> {
+        let viewer = &*self.resolve(viewer);
+        let bot = self.bot_to_manage(id, viewer)?;
+        self.update_bot(&bot.id, |b| b.loop_settings.long_context = on)?;
+        self.announce_bots().await;
+        Ok(())
+    }
+
     /// Makes `id` a lead bot (it can list the home's bots, give them tasks
     /// and create helpers) or an ordinary one. The Assistant is always a lead.
     ///

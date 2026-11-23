@@ -4,9 +4,9 @@
 import { Fragment, useEffect, useRef } from "react";
 import { type App, useApp, useSel } from "../../app/context";
 import { Button, cx, Hint, List, ListRow, Note, Section } from "../../components/ui";
-import type { NetKind, NetRow } from "../../net/protocol";
+import type { BotUsage, NetKind, NetRow } from "../../net/protocol";
 import { local } from "../../state/store";
-import { NET_KINDS, bytes, money, plural, swappedText } from "./format";
+import { NET_KINDS, bytes, money, plural, swappedText, usageText } from "./format";
 
 const CHIPS: [NetKind | "", string][] = [
   ["", "All"],
@@ -66,6 +66,7 @@ export function ActivityTab({ hidden }: { hidden: boolean }) {
             ? `Today: ${plural(t.today_rows, "exchange")} · ${bytes(t.today_up)} sent · ${bytes(t.today_down)} received · ${money(t.today_cost_usd || 0)} of AI`
             : "Loading…"}
         </Hint>
+        <UsageList usage={net.botUsage} hidden={net.kind !== "" && net.kind !== "ai"} />
         <List className="net-rows" id="netRows">
           {t && !net.rows.length ? (
             <li>
@@ -149,6 +150,32 @@ function Row({ r, open, onToggle }: { r: NetRow; open: boolean; onToggle: () => 
         </div>
       ) : null}
     </ListRow>
+  );
+}
+
+/** AI use per bot, last 7 days: how big each bot's requests are. */
+function UsageList({ usage, hidden }: { usage: BotUsage[]; hidden: boolean }) {
+  if (!usage.length) return null;
+  return (
+    <details className="bot-usage" id="botUsage" hidden={hidden}>
+      <summary>AI use by bot, last 7 days</summary>
+      <List className="net-rows" id="botUsageRows">
+        {usage.map((u) => (
+          <ListRow
+            key={u.bot}
+            className="net-row"
+            title={
+              <span className="what">
+                <span>{u.name}</span>
+                <small>{usageText(u)}</small>
+              </span>
+            }
+            trail={<span className="size">{u.cost_usd > 0 ? money(u.cost_usd) : "free models"}</span>}
+          />
+        ))}
+      </List>
+      <Note>Every step sends the bot's conversation again. Smaller is faster, and costs less on paid models.</Note>
+    </details>
   );
 }
 

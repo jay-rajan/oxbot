@@ -40,6 +40,23 @@ pub struct CallTotals {
     pub main_model: String,
 }
 
+/// One bot's model requests over several days.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BotTotals {
+    /// Bot id.
+    pub bot: String,
+    /// Requests sent.
+    pub requests: u32,
+    /// Input tokens.
+    pub prompt_tokens: u64,
+    /// Of those, read from the provider's cache.
+    pub cached_tokens: u64,
+    /// Output tokens.
+    pub completion_tokens: u64,
+    /// US dollars.
+    pub cost_usd: f64,
+}
+
 /// Requests per bot and per person on one day.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DayUsage {
@@ -306,6 +323,35 @@ impl Store {
             bots: self.totals_by(day, "bot")?,
             people: self.totals_by(day, "person")?,
         })
+    }
+
+    /// Each bot's model requests from UTC day `from` on (inclusive),
+    /// chat and page questions alike, without cancelled ones: requests,
+    /// prompt, cached and answer tokens, and cost.
+    ///
+    /// # Errors
+    /// Fails if SQLite fails.
+    pub fn bot_usage_since(&self, from: &str) -> Result<Vec<BotTotals>, StoreError> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT bot, COUNT(*), SUM(prompt_tokens), SUM(cached_tokens),
+                    SUM(completion_tokens), SUM(cost_usd)
+             FROM model_calls
+             WHERE day >= ?1 AND bot IS NOT NULL AND outcome != 'cancelled'
+               AND provider != 'anthropic'
+             GROUP BY bot ORDER BY COUNT(*) DESC, bot",
+        )?;
+        let rows = stmt.query_map([from], |r| {
+            Ok(BotTotals {
+                bot: r.get(0)?,
+                requests: to_u32(r.get(1)?),
+                prompt_tokens: to_u64(r.get::<_, Option<i64>>(2)?.unwrap_or(0)),
+                cached_tokens: to_u64(r.get::<_, Option<i64>>(3)?.unwrap_or(0)),
+                completion_tokens: to_u64(r.get::<_, Option<i64>>(4)?.unwrap_or(0)),
+                cost_usd: r.get::<_, Option<f64>>(5)?.unwrap_or(0.0),
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     fn totals_by(&self, day: &str, column: &str) -> Result<Vec<(String, CallTotals)>, StoreError> {

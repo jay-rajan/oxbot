@@ -5,6 +5,7 @@ import type { Approval } from "./Approval";
 import type { BatchEstimate } from "./BatchEstimate";
 import type { BotEvent } from "./BotEvent";
 import type { BotInfo } from "./BotInfo";
+import type { BotUsage } from "./BotUsage";
 import type { BrowserState } from "./BrowserState";
 import type { CaseDraft } from "./CaseDraft";
 import type { ComparePrefs } from "./ComparePrefs";
@@ -50,7 +51,12 @@ totals: NetTotals,
 /**
  * Older rows exist (ask again with `before_ms`).
  */
-more: boolean, } | { "type": "bots", 
+more: boolean, 
+/**
+ * AI use per bot over the last [`BOT_USAGE_DAYS`] days, busiest
+ * first: the bots the viewer may see the activity of.
+ */
+bot_usage: Array<BotUsage>, } | { "type": "bots", 
 /**
  * All bots on this server.
  */

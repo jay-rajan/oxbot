@@ -483,11 +483,28 @@ pub struct LoopSettings {
     /// Its own cap on model requests a day; none: the household's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub daily_requests: Option<u32>,
+    /// Longer memory: its conversation grows to
+    /// [`oxbot_engine::LONG_CONTEXT_CEILING`] tokens before it's
+    /// summarized, not [`oxbot_engine::CONTEXT_CEILING`]. For bots that
+    /// read a lot in one task (research); every step costs more.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub long_context: bool,
 }
 
 impl LoopSettings {
     fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The most tokens its conversation may grow to before it's
+    /// summarized.
+    #[must_use]
+    pub fn context_ceiling(&self) -> u64 {
+        if self.long_context {
+            oxbot_engine::LONG_CONTEXT_CEILING
+        } else {
+            oxbot_engine::CONTEXT_CEILING
+        }
     }
 
     /// Gives the bot its own ordered list (empty: automatic). A list
@@ -1329,6 +1346,7 @@ mod tests {
 
         bot.loop_settings.model = Some("auto".into());
         bot.loop_settings.daily_requests = Some(200);
+        bot.loop_settings.long_context = true;
         // Hidden by default; only a shown browser is written down.
         assert!(bot.browser_hidden);
         assert!(!text.contains("browser_hidden"), "{text}");
@@ -1350,6 +1368,7 @@ mod tests {
         assert_eq!(again.helper_of.as_ref().map(BotId::as_str), Some("meals"));
         assert_eq!(again.engine, EngineKind::Codex);
         assert_eq!(again.loop_settings.model.as_deref(), Some("auto"));
+        assert!(again.loop_settings.long_context);
         assert_eq!(again.loop_settings.daily_requests, Some(200));
 
         // Its own list: kept in order, and it replaces the pinned model.

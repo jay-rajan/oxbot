@@ -16,7 +16,9 @@ pub use compare::{
     BatchEstimate, CaseDraft, CaseResult, ComparePrefs, IntentMatch, JudgeCheck, JudgeView,
     RunInfo, RunVerdict, ScoreRow, Target, TestCaseInfo, TrialIntent, TrialNetwork, TrialReport,
 };
-pub use net::{DEFAULT_NET_ROWS, MAX_NET_ROWS, NetKind, NetRow, NetTotals};
+pub use net::{
+    BOT_USAGE_DAYS, BotUsage, DEFAULT_NET_ROWS, MAX_NET_ROWS, NetKind, NetRow, NetTotals,
+};
 pub use schedule::{Day, ScheduleDraft, ScheduleEdit, ScheduleInfo, ScheduleRule};
 
 /// Version of the wire protocol. Bumped on any breaking change, so an old app
@@ -257,6 +259,15 @@ pub enum ClientMsg {
         bot: String,
         /// Hidden or not.
         hidden: bool,
+    },
+    /// Give a bot longer memory: its conversation is summarized later, so
+    /// it keeps more detail and every step costs more. Its maker or the
+    /// home computer only.
+    SetLongContext {
+        /// Bot id.
+        bot: String,
+        /// Longer memory or the usual.
+        on: bool,
     },
     /// Make a bot a lead bot (it can list the home's bots, give them tasks
     /// and create helpers) or an ordinary one. Its maker or the home
@@ -1145,6 +1156,10 @@ pub enum ServerMsg {
         /// Older rows exist (ask again with `before_ms`).
         #[serde(default)]
         more: bool,
+        /// AI use per bot over the last [`BOT_USAGE_DAYS`] days, busiest
+        /// first: the bots the viewer may see the activity of.
+        #[serde(default)]
+        bot_usage: Vec<BotUsage>,
     },
     /// Reply to [`ClientMsg::ListBots`], and sent to everyone when the list
     /// changes.
@@ -2596,6 +2611,9 @@ pub struct BotInfo {
     /// Whether its browser runs hidden (see [`ClientMsg::SetBrowserHidden`]).
     #[serde(default)]
     pub browser_hidden: bool,
+    /// Longer memory (see [`ClientMsg::SetLongContext`]).
+    #[serde(default)]
+    pub long_context: bool,
     /// A lead bot (see [`ClientMsg::SetLead`]); the Assistant is
     /// [`BotInfo::central`] instead.
     #[serde(default)]
@@ -2811,6 +2829,15 @@ mod tests {
             rows: vec![row],
             totals: NetTotals::default(),
             more: true,
+            bot_usage: vec![BotUsage {
+                bot: "scout".into(),
+                name: "Scout".into(),
+                requests: 3,
+                prompt_tokens: 30_000,
+                cached_tokens: 27_000,
+                completion_tokens: 900,
+                cost_usd: 0.0,
+            }],
         };
         let v = serde_json::to_value(&msg).unwrap();
         assert_eq!(v["type"], "net_log");

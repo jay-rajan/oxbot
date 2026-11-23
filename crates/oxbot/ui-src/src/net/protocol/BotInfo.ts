@@ -87,6 +87,10 @@ daily_requests: number | null,
  */
 browser_hidden: boolean, 
 /**
+ * Longer memory (see [`ClientMsg::SetLongContext`]).
+ */
+long_context: boolean, 
+/**
  * A lead bot (see [`ClientMsg::SetLead`]); the Assistant is
  * [`BotInfo::central`] instead.
  */

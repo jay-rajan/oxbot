@@ -312,6 +312,7 @@ mod tests {
             env: Vec::new(),
             tool_wait: Duration::from_secs(1),
             earlier_chat: None,
+            context_ceiling: oxbot_engine::CONTEXT_CEILING,
         };
         let a = process_key(&spec("scout", "/d/bots/scout/context"));
         assert_eq!(a.id, "bot:scout");

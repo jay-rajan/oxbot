@@ -33,8 +33,8 @@ pub use futures_util::future::BoxFuture;
 pub use reply::{Decision, Refusal, Reply, ReplyWait, ToolReply};
 pub use sealed::{SealedCall, SealedReply, SealedWork};
 pub use spec::{
-    BrowserSpec, GateMode, HostTools, McpCommand, ModelChoice, Privacy, Resume, SessionSpec,
-    ToolSpec, TurnInput,
+    BrowserSpec, CONTEXT_CEILING, GateMode, HostTools, LONG_CONTEXT_CEILING, McpCommand,
+    ModelChoice, Privacy, Resume, SessionSpec, ToolSpec, TurnInput,
 };
 
 use serde::{Deserialize, Serialize};

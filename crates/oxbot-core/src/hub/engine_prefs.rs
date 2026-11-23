@@ -529,6 +529,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_bots_maker_can_give_it_longer_memory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let hub = hub(tmp.path());
+        let jay = hub.home_computer_viewer("Jay");
+        let scout = hub.bot("scout").unwrap();
+        assert_eq!(
+            scout.loop_settings.context_ceiling(),
+            oxbot_engine::CONTEXT_CEILING
+        );
+        hub.set_long_context("scout", true, &jay).await.unwrap();
+        let scout = hub.bot("scout").unwrap();
+        assert_eq!(
+            scout.loop_settings.context_ceiling(),
+            oxbot_engine::LONG_CONTEXT_CEILING
+        );
+        let listed = hub.bots().await.unwrap();
+        assert!(listed.iter().any(|b| b.id == "scout" && b.long_context));
+        let ann = hub.person_named("Ann").unwrap();
+        let ann = Viewer::person(ann.id, "Ann", false);
+        assert!(hub.set_long_context("scout", false, &ann).await.is_err());
+        hub.set_long_context("scout", false, &jay).await.unwrap();
+        assert!(!hub.bot("scout").unwrap().loop_settings.long_context);
+    }
+
+    #[tokio::test]
     async fn only_a_bots_managers_make_it_a_lead() {
         let tmp = tempfile::tempdir().unwrap();
         let hub = hub(tmp.path());

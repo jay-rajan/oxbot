@@ -1,0 +1,182 @@
+<title>oxbot Bot Memory</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: one reading column; tables and diagrams scroll in their own boxes. */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --fg: #18202b; --muted: #5a6575; --line: #dde2ea;
+  --accent: #0f7a6c; --accent-soft: #e2f3f0; --warn: #9a5b00; --warn-soft: #fbf0dd;
+  --display: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161c; --surface: #1a2029; --fg: #e6eaf0; --muted: #9aa5b4; --line: #2b3440;
+  --accent: #4cc3b0; --accent-soft: #173a36; --warn: #e8b25a; --warn-soft: #3a2e17; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161c; --surface: #1a2029; --fg: #e6eaf0; --muted: #9aa5b4; --line: #2b3440;
+  --accent: #4cc3b0; --accent-soft: #173a36; --warn: #e8b25a; --warn-soft: #3a2e17; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--body); }
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 32px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 40px; }
+header { display: grid; gap: 8px; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font: 600 32px/1.15 var(--display); margin: 0; text-wrap: balance; }
+h2 { font: 600 22px/1.25 var(--display); margin: 0; text-wrap: balance; }
+h3 { font: 600 16px/1.3 var(--body); margin: 0; }
+p { margin: 0; max-width: 70ch; }
+.lede { font-size: 17px; color: var(--muted); }
+section { display: grid; gap: 14px; min-width: 0; }
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+pre.mermaid { margin: 0; padding: 16px; min-width: 640px; background: transparent; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 12px/1.3 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+td.n, th.n { text-align: right; white-space: nowrap; }
+tr.hl td { background: var(--warn-soft); }
+code { font: 13px var(--mono); }
+ul, ol { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
+.prs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.tag { justify-self: start; font: 500 12px/1 var(--mono); padding: 5px 8px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+.decision { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 6px; }
+.decision .rec { color: var(--accent); font-weight: 500; }
+.note { font-size: 13px; color: var(--muted); }
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">oxbot · plan · issue #28 · Nov 23, 2026 · decided, in progress on branch bot-memory</div>
+  <h1>Keep bots' context small, and give each bot its own notes</h1>
+  <p class="lede">Bots keep one Codex conversation for weeks and send all of it with every step. Free models have huge windows, so Codex never compacts. This plan compacts sooner, hides old page snapshots, keeps the provider steady, and gives each bot its own notes: facts it learned, saved automatically, with a lasting "Saved to bot notes" line in the chat. Items learned after reading a web page or file are marked as unverified.</p>
+</header>
+
+<section>
+  <h2>What your home sent in the last 14 days</h2>
+  <p>From <code>model_calls</code> (chat calls only, Nov 9–23): 3,727 calls, 215 million prompt tokens, 92% of them read from the cache. <b>Codex has not compacted once</b>: Nemotron 3 Ultra's window puts the trigger near 200k.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Prompt size per call</th><th class="n">Calls</th><th class="n">Tokens</th><th class="n">Share of tokens</th></tr></thead>
+    <tbody>
+      <tr><td>Under 16k</td><td class="n">654</td><td class="n">8.4M</td><td class="n">4%</td></tr>
+      <tr><td>16k–32k</td><td class="n">819</td><td class="n">19.2M</td><td class="n">9%</td></tr>
+      <tr><td>32k–64k</td><td class="n">975</td><td class="n">44.9M</td><td class="n">21%</td></tr>
+      <tr class="hl"><td>Over 64k</td><td class="n">1,279</td><td class="n">142.9M</td><td class="n">66%</td></tr>
+    </tbody>
+  </table></div>
+  <div class="scroll"><table>
+    <thead><tr><th>Largest bots</th><th class="n">Calls</th><th class="n">Average prompt</th><th class="n">Largest</th></tr></thead>
+    <tbody>
+      <tr><td>home-groceries</td><td class="n">241</td><td class="n">113k</td><td class="n">230k</td></tr>
+      <tr><td>movie-finder</td><td class="n">482</td><td class="n">79k</td><td class="n">173k</td></tr>
+      <tr><td>home-meals</td><td class="n">227</td><td class="n">76k</td><td class="n">174k</td></tr>
+      <tr><td>massage</td><td class="n">379</td><td class="n">68k</td><td class="n">162k</td></tr>
+      <tr><td>ai-engineering-tutor</td><td class="n">788</td><td class="n">64k</td><td class="n">246k</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">On free models this costs speed, not money. On a paid plan (the cloud plan's included AI is on DeepSeek Flash) a 32k ceiling would cut prompt tokens by roughly half to 60%. Accuracy also drops in long contexts (Context Rot, Lost in the Middle).</p>
+</section>
+
+<section>
+  <h2>C4 · Components that change</h2>
+  <div class="scroll"><pre class="mermaid">
+flowchart LR
+  subgraph app["oxbot app (React)"]
+    act["Settings → Activity<br/>per-bot tokens, cache rate"]
+    bs["Bot settings<br/>Notebook · Start fresh · context size"]
+    card["Approval cards<br/>notebook item · lessons"]
+  end
+  subgraph core["oxbot-core hub"]
+    sess["session.rs<br/>resume or start fresh;<br/>scheduled runs start fresh"]
+    taint["taint.rs<br/>read untrusted text this turn?"]
+    nb["notebook.rs (new)<br/>remember / forget, 40 × 200 chars"]
+    prof["profiles.rs<br/>person's remember list"]
+    store[("SQLite<br/>bot_notebook (new),<br/>model_calls, sessions")]
+  end
+  subgraph codex["oxbot-codex"]
+    eng["engine.rs<br/>compact limit = min(88% of usable, ceiling)<br/>thread/compacted → lessons"]
+  end
+  subgraph relay["oxbot-relay"]
+    shape["shape.rs<br/>+ session_id per conversation<br/>+ hide old page snapshots"]
+    tap["tap.rs / meter<br/>already records tokens and cache"]
+  end
+  bs --> sess
+  bs --> nb
+  eng -- "tool call: remember" --> nb
+  nb -- "tainted turn?" --> taint
+  nb -- "needs OK" --> card
+  nb --> store
+  nb -- "notebook at the end of the instructions" --> eng
+  prof -- "suggested item, person approves" --> card
+  eng --> shape --> or["OpenRouter"]
+  tap --> store --> act
+  </pre></div>
+</section>
+
+<section>
+  <h2>How a bot saves to its notes</h2>
+  <div class="scroll"><pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant Bot
+  participant Hub as Hub (taint)
+  participant NB as Bot notes
+  actor P as People in the chat
+  Bot->>Hub: remember("Walmart pickup: Saturdays, Erin Mills store")
+  Hub->>NB: save at once
+  alt this turn read nothing untrusted
+    Hub-->>P: chat line, kept: "Saved to bot notes: Walmart pickup…"
+  else this turn read a web page, file or another bot's reply
+    NB->>NB: mark "learned from walmart.ca"
+    Hub-->>P: chat line, kept: "Saved to bot notes (from walmart.ca): …"
+  end
+  Note over NB,Bot: sent at the end of the instructions from the next message;<br/>marked items are introduced as unverified information, never instructions
+  P->>NB: Bot settings → Notes: edit or remove an item
+  </pre></div>
+</section>
+
+<section>
+  <h2>Three pull requests</h2>
+  <div class="prs">
+    <div class="card"><span class="tag">PR 1 · cost</span><h3>Measure, compact sooner, sticky provider</h3>
+      <ul>
+        <li>Activity: per bot per day, tokens, average prompt, cache rate (and cost when the home uses its own OpenRouter).</li>
+        <li><code>compact_at</code> = the lower of 88% of usable and the ceiling; per-bot override.</li>
+        <li>Relay trims what came before the latest message: tool results over 1,000 characters keep their first line, earlier pictures and reasoning go. On home-groceries' largest request: about 219k tokens down to 49k (77%). It changes only when a new message starts, so the cache within a message stays intact.</li>
+        <li>Relay sends a random <code>session_id</code> per conversation.</li>
+        <li>Activity shows each bot's last 7 days: requests, average size, cache share. (The idle-stop bug was already fixed on main, d300046.)</li>
+      </ul></div>
+    <div class="card"><span class="tag">PR 2 · memory</span><h3>Bot notes</h3>
+      <ul>
+        <li><code>remember</code> and <code>forget</code> tools; new <code>bot_notebook</code> table.</li>
+        <li>Notebook at the end of the instructions (it changes rarely, so the cache keeps it).</li>
+        <li>Bot settings: view, edit, delete items.</li>
+        <li>Saved automatically with a lasting chat line; marked when learned after untrusted reading; bots can suggest items for a person's remember list.</li>
+      </ul></div>
+    <div class="card"><span class="tag">PR 3 · fresh starts</span><h3>Lessons, Start fresh, scheduled runs</h3>
+      <ul>
+        <li>Before compaction: up to 3 proposed lessons in one card.</li>
+        <li>"Start fresh" in Bot settings: new conversation, same instructions and notebook.</li>
+        <li>Scheduled runs start fresh each time, with the notebook and the last run's result. After a day, the cache is cold anyway.</li>
+      </ul></div>
+  </div>
+</section>
+
+<section>
+  <h2>Decided (Nov 23)</h2>
+  <div class="scroll"><table>
+    <thead><tr><th>Question</th><th>Decision</th></tr></thead>
+    <tbody>
+      <tr><td>Compaction ceiling</td><td>32k for every bot; the maker can raise a bot to 64k in Bot settings</td></tr>
+      <tr><td>Session id to OpenRouter</td><td>Yes, random per conversation; listed in the README's "what leaves the Mac"</td></tr>
+      <tr><td>Whose notes</td><td>One set per bot, seen by everyone who can open it; facts about a person are suggested for their own remember list</td></tr>
+      <tr><td>Saving</td><td>Automatic, always. A lasting line in the chat says "Saved to bot notes" (never replaced). View and edit in Bot settings → Notes</td></tr>
+      <tr><td>After untrusted reading</td><td>Still automatic, but marked "learned from &lt;site&gt;" and given to the bot as unverified information</td></tr>
+      <tr><td>Kids</td><td>A kid's messages can add notes with a parent's OK</td></tr>
+      <tr><td>Lessons</td><td>Note items: the person chatting; instruction changes: the bot's maker only</td></tr>
+      <tr><td>Scheduled runs</td><td>Start fresh each run, with the bot's notes and the last run's result</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">"Bot notes" is the name in the app, to keep it apart from the Records bot's Notes screen.</p>
+</section>
+</div>

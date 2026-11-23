@@ -51,7 +51,21 @@ pub struct SessionSpec {
     /// conversation over (new tools, another engine): it goes before the
     /// first message, so the bot picks up where it left off.
     pub earlier_chat: Option<String>,
+    /// The most prompt tokens the conversation may grow to before the
+    /// engine summarizes it ([`CONTEXT_CEILING`], or
+    /// [`LONG_CONTEXT_CEILING`] for a bot with longer memory). The model's
+    /// own window can make it lower still.
+    pub context_ceiling: u64,
 }
+
+/// A bot's conversation is summarized once a request would carry this many
+/// tokens. Every call sends the whole conversation, so a weeks-old bot on a
+/// model with a big window would otherwise send 100k tokens or more per
+/// step: slower, dearer on paid models, and less accurate.
+pub const CONTEXT_CEILING: u64 = 32_000;
+
+/// The ceiling for a bot its maker gave longer memory (research bots).
+pub const LONG_CONTEXT_CEILING: u64 = 64_000;
 
 /// Which session to use.
 #[derive(Debug, Clone, PartialEq, Eq)]

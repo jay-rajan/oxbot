@@ -33,7 +33,7 @@ mod home_notes;
 pub use home_notes::{DayFrom, HomeNote, NewNote, NoteFields, is_day};
 mod loop_state;
 mod members;
-pub use loop_state::{CallTotals, DayUsage, KEEP_CALLS_DAYS, KEEP_CLOSED_DAYS};
+pub use loop_state::{BotTotals, CallTotals, DayUsage, KEEP_CALLS_DAYS, KEEP_CLOSED_DAYS};
 mod migrations;
 mod net_log;
 pub use net_log::{KEEP_NET_DAYS, NetDetail, NetRecord, NetScope};

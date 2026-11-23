@@ -238,6 +238,7 @@ fn spec(dir: &Path, session: Resume) -> SessionSpec {
         env: Vec::new(),
         tool_wait: Duration::from_mins(1),
         earlier_chat: None,
+        context_ceiling: oxbot_engine::CONTEXT_CEILING,
     }
 }
 

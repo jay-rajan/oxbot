@@ -11,7 +11,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use oxbot_browser::{Visit, VisitSink};
-use oxbot_protocol::{DEFAULT_NET_ROWS, MAX_NET_ROWS, NetKind, NetRow, ServerMsg};
+use oxbot_protocol::{
+    BOT_USAGE_DAYS, BotUsage, DEFAULT_NET_ROWS, MAX_NET_ROWS, NetKind, NetRow, ServerMsg,
+};
 
 use super::{Hub, HubError};
 use crate::bot::Viewer;
@@ -213,7 +215,57 @@ impl Hub {
             .into_iter()
             .map(|r| self.net_row(r, &names, &models))
             .collect();
-        Ok(ServerMsg::NetLog { rows, totals, more })
+        let bot_usage = self.bot_usage(&scope);
+        Ok(ServerMsg::NetLog {
+            rows,
+            totals,
+            more,
+            bot_usage,
+        })
+    }
+
+    /// AI use per bot over the last [`BOT_USAGE_DAYS`] days, for the bots
+    /// in `scope`, busiest first.
+    fn bot_usage(&self, scope: &NetScope) -> Vec<BotUsage> {
+        let today = crate::store::now_ms();
+        let from = oxbot_loop::meter::utc_day(
+            today - i64::from(BOT_USAGE_DAYS.saturating_sub(1)) * 86_400_000,
+        );
+        let totals = match self.store.bot_usage_since(&from) {
+            Ok(totals) => totals,
+            Err(err) => {
+                tracing::warn!(%err, "couldn't read the bots' AI use");
+                return Vec::new();
+            }
+        };
+        let bots = self
+            .bots
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        totals
+            .into_iter()
+            .filter(|t| match scope {
+                NetScope::All => true,
+                NetScope::Person { bots, .. } => bots.contains(&t.bot),
+                NetScope::Nothing => false,
+            })
+            .filter_map(|t| {
+                // Only bots that still exist (helpers and trials come and go).
+                let name = bots
+                    .iter()
+                    .find(|(id, _)| id.as_str() == t.bot)
+                    .map(|(_, b)| b.name.clone())?;
+                Some(BotUsage {
+                    bot: t.bot,
+                    name,
+                    requests: t.requests,
+                    prompt_tokens: t.prompt_tokens,
+                    cached_tokens: t.cached_tokens,
+                    completion_tokens: t.completion_tokens,
+                    cost_usd: t.cost_usd,
+                })
+            })
+            .collect()
     }
 
     /// Each model's name as people know it, by id.
@@ -444,12 +496,20 @@ mod tests {
         );
         let as_kid = Viewer::person(kid, "Kit", false);
         let msg = hub.net_log_for(&as_kid, None, None, None).unwrap();
-        let ServerMsg::NetLog { rows, totals, more } = msg else {
+        let ServerMsg::NetLog {
+            rows,
+            totals,
+            more,
+            bot_usage,
+        } = msg
+        else {
             panic!()
         };
-        assert!(rows.is_empty() && !more && totals.today_rows == 0);
+        assert!(rows.is_empty() && !more && totals.today_rows == 0 && bot_usage.is_empty());
         // Only websites, one at a time.
-        let ServerMsg::NetLog { rows, more, totals } = hub
+        let ServerMsg::NetLog {
+            rows, more, totals, ..
+        } = hub
             .net_log_for(
                 &Viewer::home_computer("Jay"),
                 Some(NetKind::Website),
@@ -463,6 +523,75 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert!(more);
         assert_eq!(totals.today_rows, 2);
+    }
+
+    #[tokio::test]
+    async fn each_person_sees_ai_use_for_their_own_bots_only() {
+        use crate::HubConfig;
+        use crate::bot::Bot;
+        use crate::store::Store;
+        use oxbot_engine::{CallKind, CallRecord};
+        use oxbot_loop::store::LoopStore as _;
+        let dir = tempfile::tempdir().unwrap();
+        let bots = dir.path().join("bots");
+        std::fs::create_dir_all(&bots).unwrap();
+        let store = Store::open_in_memory().unwrap();
+        let sam = store.find_or_create_person("Sam").unwrap().0.id;
+        let mut shop = Bot::create(&bots, BotId::new("shop").unwrap(), "Shop", "").unwrap();
+        shop.owner = Some(sam.clone());
+        shop.save().unwrap();
+        let home = Bot::create(&bots, BotId::new("home").unwrap(), "Home", "").unwrap();
+        let hub = Hub::new(vec![shop, home], store, HubConfig::new(&bots));
+        let today = oxbot_loop::meter::utc_day(now_ms());
+        let call = |bot: &str, prompt: u64, cached: u64, day: &str| CallRecord {
+            ts_ms: now_ms(),
+            day: day.into(),
+            bot: bot.into(),
+            provider: "openrouter".into(),
+            requested: "m:free".into(),
+            model: "m:free".into(),
+            free: true,
+            outcome: "ok".into(),
+            prompt_tokens: prompt,
+            cached_tokens: cached,
+            completion_tokens: 10,
+            kind: CallKind::Chat,
+            ..CallRecord::default()
+        };
+        for c in [
+            call("shop", 40_000, 36_000, &today),
+            call("shop", 20_000, 18_000, &today),
+            call("home", 10_000, 0, &today),
+            // A week and more ago: not counted.
+            call("home", 99_000, 0, "2020-01-01"),
+            // A bot that's gone.
+            call("gone", 5_000, 0, &today),
+        ] {
+            hub.store.record_call(&c).unwrap();
+        }
+        let usage = |viewer: &Viewer| match hub.net_log_for(viewer, None, None, None).unwrap() {
+            ServerMsg::NetLog { bot_usage, .. } => bot_usage,
+            _ => panic!(),
+        };
+        let all = usage(&Viewer::home_computer("Jay"));
+        assert_eq!(all.len(), 2, "{all:?}");
+        assert_eq!(
+            (all[0].bot.as_str(), all[0].name.as_str(), all[0].requests),
+            ("shop", "Shop", 2)
+        );
+        assert_eq!(
+            (all[0].prompt_tokens, all[0].cached_tokens),
+            (60_000, 54_000)
+        );
+        assert_eq!(
+            (all[1].bot.as_str(), all[1].prompt_tokens),
+            ("home", 10_000)
+        );
+        let sams = usage(&Viewer::person(sam, "Sam", false));
+        assert_eq!(
+            sams.iter().map(|u| u.bot.as_str()).collect::<Vec<_>>(),
+            ["shop"]
+        );
     }
 
     #[test]

@@ -10,6 +10,7 @@ export type { AttachmentKind } from "./AttachmentKind";
 export type { BatchEstimate } from "./BatchEstimate";
 export type { BotEvent } from "./BotEvent";
 export type { BotInfo } from "./BotInfo";
+export type { BotUsage } from "./BotUsage";
 export type { BrowserState } from "./BrowserState";
 export type { CaseDraft } from "./CaseDraft";
 export type { CaseResult } from "./CaseResult";

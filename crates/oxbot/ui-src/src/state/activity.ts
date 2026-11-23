@@ -2,7 +2,7 @@
 // whose row is open in People, and Settings → Activity (what left the home
 // computer, newest first). Sending is the screen's job; this only keeps
 // what the page and the server said.
-import type { NetKind, NetRow, NetTotals } from "../net/protocol";
+import type { BotUsage, NetKind, NetRow, NetTotals } from "../net/protocol";
 import type { Action } from "./store";
 
 export type SettingsTab = "setGeneral" | "setSignins" | "setPeople" | "setMemory" | "setSchedules" | "setActivity";
@@ -23,6 +23,8 @@ export interface NetLog {
   open: number | null;
   /** An older page was asked for (its rows go after the ones we have). */
   askingOlder: boolean;
+  /** AI use per bot over the last 7 days, busiest first. */
+  botUsage: BotUsage[];
 }
 
 export interface ActivityState {
@@ -36,7 +38,15 @@ export interface ActivityState {
   net: NetLog;
 }
 
-export const initialNet: NetLog = { kind: "", rows: [], totals: null, more: false, open: null, askingOlder: false };
+export const initialNet: NetLog = {
+  kind: "",
+  rows: [],
+  totals: null,
+  more: false,
+  open: null,
+  askingOlder: false,
+  botUsage: [],
+};
 
 export const initialActivity: ActivityState = {
   tab: "setGeneral",
@@ -64,6 +74,7 @@ export function activityReducer(state: ActivityState, action: Action): ActivityS
             totals: msg.totals,
             more: msg.more,
             askingOlder: false,
+            botUsage: msg.bot_usage ?? [],
           },
         };
       }

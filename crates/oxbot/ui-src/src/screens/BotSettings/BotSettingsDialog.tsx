@@ -71,6 +71,7 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
   const [kind, setKind] = useState<string>(() => kindOf(lists, bdList));
   const [hidden, setHidden] = useState(!!b.browser_hidden);
   const [lead, setLead] = useState(!!b.lead);
+  const [longMemory, setLongMemory] = useState(!!b.long_context);
   // The kinds of job came (or changed): pick the bot's again.
   const firstLists = useRef(lists);
   useEffect(() => {
@@ -117,6 +118,7 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
     if (n && n !== live.name) send({ type: "rename_bot", bot: id, name: n });
     if (hidden !== !!b.browser_hidden) send({ type: "set_browser_hidden", bot: id, hidden });
     if (!central && lead !== !!b.lead) send({ type: "set_lead", bot: id, lead });
+    if (!central && longMemory !== !!b.long_context) send({ type: "set_long_context", bot: id, on: longMemory });
     if (!central && !busy) {
       const p = purpose.trim();
       if (p !== (b.instructions || "").trim()) send({ type: "set_bot_instructions", bot: id, instructions: p });
@@ -238,6 +240,12 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
               {kindOf(lists, bdList) === "own" ? <option value="own">Its own list of models</option> : null}
             </Select>
           </Field>
+          <div className="bd-group" id="bdLongBox">
+            <Switch id="bdLong" checked={longMemory} onChange={(e) => setLongMemory(e.target.checked)}>
+              Longer memory
+            </Switch>
+            <Hint>Keeps more of the conversation before summarizing it, for bots that read a lot in one task. Each step uses more AI.</Hint>
+          </div>
         </details>
       </div>
       <Section className="reports-box" title="Reports" titleId="bdReportsTitle" hidden={!reports?.length}>

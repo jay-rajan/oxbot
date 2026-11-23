@@ -178,7 +178,15 @@ bot: string,
 /**
  * Hidden or not.
  */
-hidden: boolean, } | { "type": "set_lead", 
+hidden: boolean, } | { "type": "set_long_context", 
+/**
+ * Bot id.
+ */
+bot: string, 
+/**
+ * Longer memory or the usual.
+ */
+on: boolean, } | { "type": "set_lead", 
 /**
  * Bot id.
  */

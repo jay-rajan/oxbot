@@ -661,7 +661,7 @@ async fn responses(State(relay): State<Arc<Inner>>, headers: HeaderMap, body: By
         .setup
         .gateway
         .request(&asker, &mut routing, &cancel, |attempt| {
-            let out = shape::outgoing(&request, &attempt, &info.tools);
+            let out = shape::outgoing(&request, &attempt, &info.tools, asker.session.as_deref());
             let bytes = serde_json::to_vec(&Value::Object(out)).unwrap_or_default();
             note_sent(&relay, &info, &asker, &attempt.model, &bytes);
             net.row.bytes_up += bytes.len() as u64;
