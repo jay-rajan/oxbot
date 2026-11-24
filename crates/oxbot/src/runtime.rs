@@ -42,9 +42,9 @@ pub struct ServerOptions {
     /// or its old name `OXBOT_GATE_PORT`, or 7879). `None` leaves the door
     /// out: `OXBOT_DEVICE_PORT=off`.
     pub device_port: Option<u16>,
-    /// Devices reach this home through a gateway (a cloud home), not over
+    /// Devices reach this home over the internet (a cloud home), not over
     /// the Mac's network; `None`: the networks listed in Settings → devices.
-    pub device_gateway: Option<crate::door::GatewayNetwork>,
+    pub device_cloud: Option<crate::door::CloudAccess>,
     /// Where bots' programs run; `None`: the Mac's sandbox. A home on
     /// another system brings its own, held to the same rules.
     pub sandbox: Option<Arc<dyn oxbot_core::ProgramSandbox>>,
@@ -80,7 +80,7 @@ impl ServerOptions {
             app: None,
             notifier: None,
             device_port: device_port(device_port_setting().as_deref()),
-            device_gateway: None,
+            device_cloud: None,
             sandbox: None,
             secrets: None,
             model_service: None,
@@ -279,13 +279,13 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
     let door_dir =
         crate::door::folder(home.root()).context("couldn't use the device door's folder")?;
     let door = options.device_port.map(|port| {
-        if let Some(gateway) = options.device_gateway.clone() {
-            return crate::door::Door::through_gateway(
+        if let Some(cloud) = options.device_cloud.clone() {
+            return crate::door::Door::in_cloud(
                 door_dir.clone(),
                 port,
                 computer_name.clone(),
                 Arc::clone(&hub),
-                gateway,
+                cloud,
             );
         }
         // Tests have no real network: they get a fixed one to allow.

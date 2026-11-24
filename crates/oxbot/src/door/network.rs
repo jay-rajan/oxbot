@@ -136,18 +136,22 @@ pub fn mac_probe() -> Probe {
     Arc::new(current_network)
 }
 
-/// A home whose devices come through a gateway (a cloud home), not over
-/// the home's own Wi-Fi: its device port is always on this network, which
-/// is always allowed, and pairing links send devices to `hosts` (the
-/// gateway's `host:port`) instead of this computer's addresses.
+/// A home devices reach over the internet (a cloud home), not over the
+/// home's own Wi-Fi. Its device port is always open to them, from any
+/// address (TLS with the pinned certificate and each device's key still
+/// guard it); pairing links carry `hosts` and the `wake` service, not this
+/// computer's local addresses; nothing is announced on the network.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GatewayNetwork {
+pub struct CloudAccess {
     /// Its id, as a listed network's would be.
     pub id: String,
     /// What the home computer sees in Settings → devices.
     pub label: String,
-    /// Where devices reach the home, in the pairing link.
+    /// Where devices reach the home when it's awake (may be empty: then
+    /// the wake service says).
     pub hosts: Vec<String>,
+    /// Who wakes the home and says where it is.
+    pub wake: Option<oxbot_device::Wake>,
 }
 
 /// A probe that always says `id` (for tests: no real network involved).

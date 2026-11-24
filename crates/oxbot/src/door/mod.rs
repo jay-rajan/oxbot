@@ -38,7 +38,7 @@ use tokio::sync::{broadcast, watch};
 
 pub use http::DeviceAuth;
 pub use identity::Identity;
-pub use network::{GatewayNetwork, Probe};
+pub use network::{CloudAccess, Probe};
 
 use pairing::{Check, PairingCodes};
 
@@ -136,8 +136,8 @@ pub struct Door {
     /// What the home computer was last told, to tell it only about changes.
     told: Mutex<Option<DoorState>>,
     watcher: Mutex<Option<tokio::task::JoinHandle<()>>>,
-    /// Devices come through a gateway, not the home's own network.
-    gateway: Option<GatewayNetwork>,
+    /// Devices reach it over the internet (a cloud home).
+    cloud: Option<CloudAccess>,
 }
 
 impl std::fmt::Debug for Door {
@@ -169,18 +169,18 @@ impl Door {
         Self::build(dir, port, mac_name.into(), hub, probe, None)
     }
 
-    /// A closed door like [`Door::new`] for a home whose devices come
-    /// through a gateway (see [`GatewayNetwork`]).
+    /// A closed door like [`Door::new`] for a home devices reach over the
+    /// internet (see [`CloudAccess`]).
     #[must_use]
-    pub fn through_gateway(
+    pub fn in_cloud(
         dir: PathBuf,
         port: u16,
         mac_name: impl Into<String>,
         hub: Arc<Hub>,
-        gateway: GatewayNetwork,
+        cloud: CloudAccess,
     ) -> Arc<Self> {
-        let probe = network::fixed_probe(&gateway.id, &gateway.label);
-        Self::build(dir, port, mac_name.into(), hub, probe, Some(gateway))
+        let probe = network::fixed_probe(&cloud.id, &cloud.label);
+        Self::build(dir, port, mac_name.into(), hub, probe, Some(cloud))
     }
 
     fn build(
@@ -189,7 +189,7 @@ impl Door {
         mac_name: String,
         hub: Arc<Hub>,
         probe: Probe,
-        gateway: Option<GatewayNetwork>,
+        cloud: Option<CloudAccess>,
     ) -> Arc<Self> {
         Arc::new(Self {
             settings: Mutex::new(network::Settings::load(&dir)),
@@ -208,7 +208,7 @@ impl Door {
             removed: broadcast::channel(16).0,
             told: Mutex::new(None),
             watcher: Mutex::new(None),
-            gateway,
+            cloud,
         })
     }
 
@@ -297,6 +297,11 @@ impl Door {
         }
     }
 
+    /// Whether phones may use network `id`: a listed one, or a cloud home's.
+    fn allows(&self, id: &str) -> bool {
+        self.cloud.as_ref().is_some_and(|c| c.id == id) || lock(&self.settings).allows(id)
+    }
+
     /// Whether the door should be open now, and if not, why.
     fn wanted(&self) -> (bool, String) {
         let here = lock(&self.here).clone();
@@ -308,8 +313,7 @@ impl Door {
             };
             return (false, why.to_owned());
         };
-        let through_gateway = self.gateway.as_ref().is_some_and(|g| g.id == here.id);
-        if !through_gateway && !lock(&self.settings).allows(&here.id) {
+        if !self.allows(&here.id) {
             return (
                 false,
                 format!(
@@ -373,7 +377,9 @@ impl Door {
             .await
             .with_context(|| format!("couldn't open the device door on port {}", self.port))?;
         let (stop, stopped) = watch::channel(false);
-        let listener = listener::TlsListener::start(tcp, tls, stopped.clone())?;
+        // A cloud home's devices come from anywhere on the internet.
+        let any_address = self.cloud.is_some();
+        let listener = listener::TlsListener::start(tcp, tls, stopped.clone(), any_address)?;
         let addr = axum::serve::Listener::local_addr(&listener)?;
         tokio::spawn(async move {
             let mut stopped = stopped;
@@ -390,8 +396,8 @@ impl Door {
             }
         });
         // Only once it's really listening, so a failed open leaves nothing behind.
-        // Behind a gateway, nobody on this network looks for it.
-        let mdns = if self.gateway.is_some() {
+        // In the cloud, nobody on this network looks for it.
+        let mdns = if self.cloud.is_some() {
             None
         } else {
             discovery::advertise(&self.name(), addr.port(), &identity.fingerprint)
@@ -449,7 +455,7 @@ impl Door {
             if let Some(old) = open.mdns.take() {
                 let _ = old.shutdown();
             }
-            if self.gateway.is_none() {
+            if self.cloud.is_none() {
                 open.mdns =
                     discovery::advertise(&self.name(), open.addr.port(), &self.fingerprint()?);
             }
@@ -468,7 +474,7 @@ impl Door {
         self.refresh().await;
         let here = lock(&self.here).clone();
         anyhow::ensure!(
-            here.is_some_and(|h| lock(&self.settings).allows(&h.id)),
+            here.is_some_and(|h| self.allows(&h.id)),
             "Phones can't use the network the home computer is on yet. Add it under “Networks phones can use” first."
         );
         let (code, expires_ms) =
@@ -481,9 +487,10 @@ impl Door {
         let link = oxbot_device::PairLink {
             home_computer: oxbot_device::HomeComputer {
                 hosts: self
-                    .gateway
+                    .cloud
                     .as_ref()
-                    .map_or_else(|| discovery::lan_hosts(addr.port()), |g| g.hosts.clone()),
+                    .map_or_else(|| discovery::lan_hosts(addr.port()), |c| c.hosts.clone()),
+                wake: self.cloud.as_ref().and_then(|c| c.wake.clone()),
                 fingerprint: self.fingerprint()?,
                 name: self.name(),
             },

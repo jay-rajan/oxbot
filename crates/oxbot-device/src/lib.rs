@@ -11,6 +11,9 @@
 //!   [`PairLink::to_link`] writes it (the home computer uses this crate for both, so
 //!   the format has one owner).
 //! - [`pair`] sends the code and gets this device's key: a [`Paired`] to keep.
+//! - A home that sleeps (a cloud home) has a [`Wake`] service in its link:
+//!   before connecting, the device asks it to wake the home and where the
+//!   home is now, then connects to the home itself as always.
 //! - [`fetch`] gets a page from the home computer; [`connect`] opens the WebSocket.
 //! - [`copy::ChatCopy`] keeps the phone's own copy of its chats, for
 //!   reading away from home.
@@ -38,6 +41,10 @@ use tokio_rustls::client::TlsStream;
 pub const CERT_NAME: &str = "oxbot-farm";
 /// How long the home computer has to answer a request.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long the wake service has to wake the home and answer.
+const WAKE_TIMEOUT: Duration = Duration::from_secs(90);
+/// How long the wake service's answer is used before asking again.
+const WAKE_KEPT: Duration = Duration::from_secs(60);
 /// How long to wait for one address before trying the next.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 /// The most a page may be.
@@ -87,6 +94,43 @@ pub struct HomeComputer {
     pub fingerprint: String,
     /// The home computer's name, e.g. `Jay's Mac mini`.
     pub name: String,
+    /// For a home that sleeps: who wakes it and says where it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wake: Option<Wake>,
+}
+
+/// The service that wakes a home that sleeps (a cloud home) and says where
+/// it is now. The device then connects to the home itself, checking its
+/// certificate as always; the service never carries the connection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Wake {
+    /// `https://…`; plain `http://` only on this network (a private or
+    /// loopback address), for testing.
+    pub url: String,
+    /// The home's wake key: a secret, kept with the device's own key.
+    pub key: String,
+}
+
+impl Wake {
+    /// Whether `url` is one a device may call.
+    fn usable(url: &str) -> bool {
+        let Ok(u) = url::Url::parse(url) else {
+            return false;
+        };
+        if !u.username().is_empty() || u.password().is_some() || u.fragment().is_some() {
+            return false;
+        }
+        match u.scheme() {
+            "https" => u.host().is_some(),
+            "http" => match u.host() {
+                Some(url::Host::Ipv4(ip)) => ip.is_private() || ip.is_loopback(),
+                Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+                Some(url::Host::Domain(d)) => d.eq_ignore_ascii_case("localhost"),
+                None => false,
+            },
+            _ => false,
+        }
+    }
 }
 
 /// A pairing link, read from the QR code.
@@ -99,7 +143,9 @@ pub struct PairLink {
 }
 
 impl PairLink {
-    /// Reads `oxbot://pair?h=<host:port>&h=…&f=<fingerprint>&c=<code>&n=<name>`.
+    /// Reads `oxbot://pair?h=<host:port>&h=…&f=<fingerprint>&c=<code>&n=<name>`,
+    /// plus `w=<wake url>&wk=<wake key>` for a home that sleeps (which may
+    /// then leave out `h`: the wake service says where it is).
     ///
     /// # Errors
     /// [`DeviceError::BadLink`] if anything is missing.
@@ -110,20 +156,30 @@ impl PairLink {
         }
         let mut hosts = Vec::new();
         let (mut fingerprint, mut code, mut name) = (None, None, None);
+        let (mut wake_url, mut wake_key) = (None, None);
         for (k, v) in url.query_pairs() {
             match k.as_ref() {
                 "h" if !v.is_empty() => hosts.push(v.into_owned()),
                 "f" => fingerprint = Some(v.to_ascii_lowercase()),
                 "c" => code = Some(v.into_owned()),
                 "n" => name = Some(v.into_owned()),
+                "w" => wake_url = Some(v.into_owned()),
+                "wk" => wake_key = Some(v.into_owned()),
                 _ => {}
             }
         }
+        let wake = match (wake_url, wake_key) {
+            (None, None) => None,
+            (Some(url), Some(key)) if Wake::usable(&url) && !key.is_empty() => {
+                Some(Wake { url, key })
+            }
+            _ => return Err(DeviceError::BadLink),
+        };
         let fingerprint = fingerprint
             .filter(|f| f.len() == 64 && f.bytes().all(|b| b.is_ascii_hexdigit()))
             .ok_or(DeviceError::BadLink)?;
         let code = code.filter(|c| !c.is_empty()).ok_or(DeviceError::BadLink)?;
-        if hosts.is_empty() {
+        if hosts.is_empty() && wake.is_none() {
             return Err(DeviceError::BadLink);
         }
         Ok(Self {
@@ -131,6 +187,7 @@ impl PairLink {
                 hosts,
                 fingerprint,
                 name: name.unwrap_or_else(|| "oxbot".to_owned()),
+                wake,
             },
             code,
         })
@@ -149,6 +206,10 @@ impl PairLink {
             q.append_pair("f", &self.home_computer.fingerprint);
             q.append_pair("c", &self.code);
             q.append_pair("n", &self.home_computer.name);
+            if let Some(wake) = &self.home_computer.wake {
+                q.append_pair("w", &wake.url);
+                q.append_pair("wk", &wake.key);
+            }
         }
         url.to_string()
     }
@@ -385,12 +446,39 @@ async fn request_within(
 }
 
 /// Opens TLS to the first of the home computer's addresses that answers, checking the
-/// certificate is the pinned one.
+/// certificate is the pinned one. A home that sleeps is woken first (see
+/// [`Wake`]); the addresses its wake service gives come first.
 async fn open(home_computer: &HomeComputer) -> Result<(String, TlsStream<TcpStream>), DeviceError> {
-    let connector = connector(&home_computer.fingerprint)?;
+    let hosts = match &home_computer.wake {
+        None => home_computer.hosts.clone(),
+        Some(wake) => {
+            let mut hosts = woken(wake).await?;
+            for h in &home_computer.hosts {
+                if !hosts.contains(h) {
+                    hosts.push(h.clone());
+                }
+            }
+            hosts
+        }
+    };
+    let found = open_any(&home_computer.fingerprint, &hosts).await;
+    if found.is_err()
+        && let Some(wake) = &home_computer.wake
+    {
+        // The home may have gone to sleep since: ask again next time.
+        forget_woken(wake);
+    }
+    found
+}
+
+async fn open_any(
+    fingerprint: &str,
+    hosts: &[String],
+) -> Result<(String, TlsStream<TcpStream>), DeviceError> {
+    let connector = connector(fingerprint)?;
     let name = ServerName::try_from(CERT_NAME).map_err(|e| DeviceError::BadReply(e.to_string()))?;
     let mut wrong_home_computer = false;
-    for host in &home_computer.hosts {
+    for host in hosts {
         let Ok(Ok(tcp)) = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(host)).await
         else {
             tracing::debug!(host, "the home computer didn't answer here");
@@ -411,6 +499,143 @@ async fn open(home_computer: &HomeComputer) -> Result<(String, TlsStream<TcpStre
     } else {
         DeviceError::Unreachable
     })
+}
+
+/// Addresses wake services gave lately, by wake url: when, and where.
+type Woken = std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, Vec<String>)>>;
+
+fn woken_cache() -> &'static Woken {
+    static CACHE: std::sync::OnceLock<Woken> = std::sync::OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+fn forget_woken(wake: &Wake) {
+    woken_cache()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(&wake.url);
+}
+
+/// Where the home is, awake: from the last minute, or by asking its wake
+/// service (which starts it if it's asleep, and answers once it's ready).
+async fn woken(wake: &Wake) -> Result<Vec<String>, DeviceError> {
+    if let Some((at, hosts)) = woken_cache()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&wake.url)
+        && at.elapsed() < WAKE_KEPT
+    {
+        return Ok(hosts.clone());
+    }
+    let hosts = tokio::time::timeout(WAKE_TIMEOUT, wake_home(wake))
+        .await
+        .map_err(|_| {
+            DeviceError::Busy(
+                "Your home is taking too long to wake up. Try again in a minute.".to_owned(),
+            )
+        })??;
+    woken_cache()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(wake.url.clone(), (std::time::Instant::now(), hosts.clone()));
+    Ok(hosts)
+}
+
+/// What a wake service answers.
+#[derive(Debug, Deserialize)]
+struct WakeReply {
+    hosts: Vec<String>,
+}
+
+/// Asks `wake` to wake the home: `POST <url>` with the wake key.
+async fn wake_home(wake: &Wake) -> Result<Vec<String>, DeviceError> {
+    let bad = |e: &dyn std::fmt::Display| DeviceError::BadReply(e.to_string());
+    if !Wake::usable(&wake.url) {
+        return Err(DeviceError::BadLink);
+    }
+    let url = url::Url::parse(&wake.url).map_err(|e| bad(&e))?;
+    let host = url.host_str().ok_or(DeviceError::BadLink)?.to_owned();
+    let port = url.port_or_known_default().ok_or(DeviceError::BadLink)?;
+    let tcp = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect((host.as_str(), port)))
+        .await
+        .map_err(|_| DeviceError::Unreachable)?
+        .map_err(|_| DeviceError::Unreachable)?;
+    let authority = match url.port() {
+        Some(p) => format!("{host}:{p}"),
+        None => host.clone(),
+    };
+    let path = match url.query() {
+        Some(q) => format!("{}?{q}", url.path()),
+        None => url.path().to_owned(),
+    };
+    let req = hyper::Request::builder()
+        .method("POST")
+        .uri(path)
+        .header(hyper::header::HOST, authority)
+        .header(hyper::header::AUTHORIZATION, format!("Bearer {}", wake.key))
+        .body(Full::new(Bytes::new()))
+        .map_err(|e| bad(&e))?;
+    let (status, body) = if url.scheme() == "https" {
+        let mut roots = rustls::RootCertStore::empty();
+        roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let config = rustls::ClientConfig::builder_with_provider(Arc::new(
+            rustls::crypto::ring::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()
+        .map_err(|e| bad(&e))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+        let name = ServerName::try_from(host).map_err(|e| bad(&e))?;
+        let tls = TlsConnector::from(Arc::new(config))
+            .connect(name, tcp)
+            .await
+            .map_err(|_| DeviceError::Unreachable)?;
+        send_once(tls, req).await?
+    } else {
+        send_once(tcp, req).await?
+    };
+    let message = || {
+        serde_json::from_slice::<serde_json::Value>(&body)
+            .ok()
+            .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| String::from_utf8_lossy(&body).trim().to_owned())
+    };
+    match status {
+        200 => {
+            let reply: WakeReply = serde_json::from_slice(&body).map_err(|e| bad(&e))?;
+            Ok(reply.hosts)
+        }
+        401 => Err(DeviceError::Unpaired),
+        503 | 504 => Err(DeviceError::Busy(message())),
+        _ => Err(DeviceError::Refused(message())),
+    }
+}
+
+/// One HTTP/1.1 request on `io`; its status and body (at most 64 KB).
+async fn send_once<T>(
+    io: T,
+    req: hyper::Request<Full<Bytes>>,
+) -> Result<(u16, Vec<u8>), DeviceError>
+where
+    T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
+    let bad = |e: &dyn std::fmt::Display| DeviceError::BadReply(e.to_string());
+    let (mut sender, connection) =
+        hyper::client::conn::http1::handshake(hyper_util::rt::TokioIo::new(io))
+            .await
+            .map_err(|e| bad(&e))?;
+    tokio::spawn(async move {
+        let _ = connection.await;
+    });
+    let resp = sender.send_request(req).await.map_err(|e| bad(&e))?;
+    let status = resp.status().as_u16();
+    let body = Limited::new(resp.into_body(), 64 * 1024)
+        .collect()
+        .await
+        .map_err(|e| bad(&e))?
+        .to_bytes()
+        .to_vec();
+    Ok((status, body))
 }
 
 fn connector(fingerprint: &str) -> Result<TlsConnector, DeviceError> {
@@ -629,9 +854,108 @@ mod tests {
                 hosts: vec!["192.168.1.20:7879".into(), "Jays-Mac.local:7879".into()],
                 fingerprint: FP.into(),
                 name: "Jay's Mac".into(),
+                wake: None,
             },
             code: "K7QMR3XP".into(),
         };
         assert_eq!(PairLink::parse(&link.to_link()).unwrap(), link);
+    }
+
+    /// A wake service on this computer: answers each request with
+    /// `status` and `body`, and hands back what it was asked.
+    async fn wake_service(
+        status: u16,
+        body: &'static str,
+    ) -> (String, tokio::sync::mpsc::Receiver<String>) {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = tokio::sync::mpsc::channel(4);
+        tokio::spawn(async move {
+            while let Ok((mut s, _)) = listener.accept().await {
+                let mut buf = vec![0; 4096];
+                let n = s.read(&mut buf).await.unwrap();
+                let _ = tx
+                    .send(String::from_utf8_lossy(&buf[..n]).into_owned())
+                    .await;
+                let answer = format!(
+                    "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                s.write_all(answer.as_bytes()).await.unwrap();
+            }
+        });
+        (format!("http://{addr}/api/v1/wake"), rx)
+    }
+
+    #[tokio::test]
+    async fn the_wake_service_says_where_the_home_is() {
+        let (url, mut asked) = wake_service(200, r#"{"hosts":["203.0.113.7:443"]}"#).await;
+        let wake = Wake {
+            url,
+            key: "wake-secret".into(),
+        };
+        assert_eq!(wake_home(&wake).await.unwrap(), ["203.0.113.7:443"]);
+        let request = asked.recv().await.unwrap();
+        assert!(request.starts_with("POST /api/v1/wake "), "{request}");
+        assert!(
+            request
+                .to_ascii_lowercase()
+                .contains("authorization: bearer wake-secret")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_home_still_waking_says_so() {
+        let (url, _) = wake_service(
+            503,
+            r#"{"error":{"code":503,"message":"Your home is waking up."}}"#,
+        )
+        .await;
+        let wake = Wake {
+            url,
+            key: "k".into(),
+        };
+        match wake_home(&wake).await {
+            Err(DeviceError::Busy(m)) => assert_eq!(m, "Your home is waking up."),
+            other => panic!("{other:?}"),
+        }
+        let (url, _) = wake_service(401, r#"{"error":{"code":401,"message":"no"}}"#).await;
+        let wake = Wake {
+            url,
+            key: "k".into(),
+        };
+        assert!(matches!(wake_home(&wake).await, Err(DeviceError::Unpaired)));
+    }
+
+    #[test]
+    fn a_sleeping_home_links_its_wake_service() {
+        let link = PairLink {
+            home_computer: HomeComputer {
+                hosts: Vec::new(),
+                fingerprint: FP.into(),
+                name: "The Rajans".into(),
+                wake: Some(Wake {
+                    url: "https://accounts.example/api/v1/wake".into(),
+                    key: "wake-secret".into(),
+                }),
+            },
+            code: "K7QMR3XP".into(),
+        };
+        assert_eq!(PairLink::parse(&link.to_link()).unwrap(), link);
+        // Plain http only on this network; a wake url needs its key.
+        for (url, ok) in [
+            ("http://192.168.2.10:8000/api/v1/wake", true),
+            ("http://127.0.0.1:8000/api/v1/wake", true),
+            ("http://accounts.example/api/v1/wake", false),
+            ("http://8.8.8.8/api/v1/wake", false),
+            ("ftp://accounts.example/wake", false),
+        ] {
+            let l = format!("oxbot://pair?f={FP}&c=K7QM&w={url}&wk=k");
+            assert_eq!(PairLink::parse(&l).is_ok(), ok, "{url}");
+        }
+        assert!(
+            PairLink::parse(&format!("oxbot://pair?f={FP}&c=K7QM&w=https://a.example/w")).is_err()
+        );
     }
 }

@@ -57,6 +57,16 @@ struct HomeComputer {
 
 /// A home computer on network "home". With `allow`, phones may use it already.
 async fn home_computer_with(allow: bool, port: u16) -> HomeComputer {
+    home_computer_in(None, allow, port).await
+}
+
+/// A home computer like [`home_computer_with`]; with `cloud`, a cloud home
+/// (devices reach it over the internet, woken by a wake service).
+async fn home_computer_in(
+    cloud: Option<oxbot::door::CloudAccess>,
+    allow: bool,
+    port: u16,
+) -> HomeComputer {
     let dir = tempfile::tempdir().unwrap();
     let assistant = Bot::create(
         dir.path(),
@@ -90,13 +100,22 @@ async fn home_computer_with(allow: bool, port: u16) -> HomeComputer {
         let on = Arc::clone(&on);
         Arc::new(move || on.lock().unwrap().clone())
     };
-    let door = Door::new(
-        dir.path().join("door"),
-        port,
-        "Test home computer",
-        Arc::clone(&hub),
-        probe,
-    );
+    let door = match cloud {
+        Some(cloud) => Door::in_cloud(
+            dir.path().join("door"),
+            port,
+            "Test home computer",
+            Arc::clone(&hub),
+            cloud,
+        ),
+        None => Door::new(
+            dir.path().join("door"),
+            port,
+            "Test home computer",
+            Arc::clone(&hub),
+            probe,
+        ),
+    };
     let state = AppState {
         local_person: "Jay".to_owned(),
         door: Some(Arc::clone(&door)),
@@ -669,8 +688,7 @@ async fn a_phone_sends_files_over_its_link() {
     assert!(att["id"].as_str().is_some_and(|id| !id.is_empty()), "{att}");
     assert_eq!(att["name"], "soup notes.txt");
     // A bot that isn't there: refused, in plain words.
-    let Err(DeviceError::Refused(why)) =
-        oxbot_device::upload(&ann, "nope", "x.txt", b"x").await
+    let Err(DeviceError::Refused(why)) = oxbot_device::upload(&ann, "nope", "x.txt", b"x").await
     else {
         panic!("refused")
     };
@@ -749,4 +767,86 @@ async fn a_phone_keeps_copies_of_its_records_only() {
     assert_eq!(done.fetched, 2);
     let copy = oxbot_device::records::copy_of(&dir, anns).unwrap();
     assert!(copy.ends_with("Ann blood test.pdf"));
+}
+
+/// A wake service on this computer: answers `{"hosts": [<hosts>]}` and
+/// keeps each request it got.
+async fn wake_service(hosts: Arc<Mutex<Vec<String>>>) -> (String, Arc<Mutex<Vec<String>>>) {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&asked);
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = listener.accept().await {
+            let mut buf = vec![0; 4096];
+            let n = s.read(&mut buf).await.unwrap_or(0);
+            seen.lock()
+                .unwrap()
+                .push(String::from_utf8_lossy(&buf[..n]).into_owned());
+            let body = serde_json::json!({"hosts": *hosts.lock().unwrap()}).to_string();
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = s.write_all(answer.as_bytes()).await;
+        }
+    });
+    (format!("http://{addr}/api/v1/wake"), asked)
+}
+
+#[tokio::test]
+async fn a_cloud_home_is_woken_then_paired_with_directly() {
+    let wake_hosts = Arc::new(Mutex::new(Vec::new()));
+    let (wake_url, asked) = wake_service(Arc::clone(&wake_hosts)).await;
+    let cloud = oxbot::door::CloudAccess {
+        id: "oxbot-cloud".into(),
+        label: "the internet".into(),
+        hosts: vec!["203.0.113.7:443".into()],
+        wake: Some(oxbot_device::Wake {
+            url: wake_url.clone(),
+            key: "wake-secret".into(),
+        }),
+    };
+    // No network to add: a cloud home opens to phones once a code shows.
+    let mut home_computer = home_computer_in(Some(cloud), false, 0).await;
+    send(
+        &mut home_computer.local,
+        &ClientMsg::StartPairing {
+            person: "Ann".into(),
+        },
+    )
+    .await;
+    let code = wait_for(&mut home_computer.local, |m| match m {
+        ServerMsg::Pairing(c) => Some(Ok(c.clone())),
+        ServerMsg::Error { message } => Some(Err(message.clone())),
+        _ => None,
+    })
+    .await
+    .unwrap();
+    let link = PairLink::parse(&code.link).unwrap();
+    // The link names the cloud home's address and its wake service, not
+    // this computer's local addresses.
+    assert_eq!(link.home_computer.hosts, ["203.0.113.7:443"]);
+    assert_eq!(
+        link.home_computer.wake,
+        Some(oxbot_device::Wake {
+            url: wake_url,
+            key: "wake-secret".into()
+        })
+    );
+    // The phone asks the wake service where the home is, then pairs with
+    // the home itself.
+    let port = home_computer.door.addr().unwrap().port();
+    *wake_hosts.lock().unwrap() = vec![format!("127.0.0.1:{port}")];
+    let paired = oxbot_device::pair(&link, "Pixel").await.unwrap();
+    assert_eq!(paired.person, "Ann");
+    assert!(paired.home_computer.wake.is_some());
+    let request = asked.lock().unwrap().first().cloned().unwrap_or_default();
+    assert!(request.starts_with("POST /api/v1/wake "), "{request}");
+    assert!(
+        request
+            .to_ascii_lowercase()
+            .contains("authorization: bearer wake-secret")
+    );
 }
