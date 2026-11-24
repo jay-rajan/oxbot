@@ -700,3 +700,25 @@ fn client_debug_shows_no_key() {
     assert!(!shown.contains("0123456789"), "{shown}");
     assert!(shown.contains("openrouter.ai"));
 }
+
+#[test]
+fn https_addresses_for_a_router() {
+    let ok = Endpoint::https(
+        "https://router.example.run.app/api/v1/",
+        Provider::OpenRouter,
+    )
+    .unwrap();
+    assert_eq!(ok.base(), "https://router.example.run.app/api/v1");
+    assert!(!ok.is_loopback());
+    for bad in [
+        "http://router.example.com/api/v1",
+        "https://user:pw@router.example.com/api/v1",
+        "https://router.example.com/api/v1?x=1",
+        "https://router.example.com/api/v1#x",
+        "file:///tmp/x",
+        "not a url",
+    ] {
+        let err = Endpoint::https(bad, Provider::OpenRouter).unwrap_err();
+        assert_eq!(err.kind, ErrorKind::Config, "{bad}");
+    }
+}

@@ -42,12 +42,28 @@ pub struct ServerOptions {
     /// or its old name `OXBOT_GATE_PORT`, or 7879). `None` leaves the door
     /// out: `OXBOT_DEVICE_PORT=off`.
     pub device_port: Option<u16>,
+    /// Devices reach this home through a gateway (a cloud home), not over
+    /// the Mac's network; `None`: the networks listed in Settings → devices.
+    pub device_gateway: Option<crate::door::GatewayNetwork>,
     /// Where bots' programs run; `None`: the Mac's sandbox. A home on
     /// another system brings its own, held to the same rules.
     pub sandbox: Option<Arc<dyn oxbot_core::ProgramSandbox>>,
     /// Where the household's model key is kept; `None`: the Keychain (a
     /// test copy's key file, or test mode's stand-in).
     pub secrets: Option<Arc<dyn oxbot_llm::SecretStore>>,
+    /// Where model requests go instead of `OpenRouter`, with a key its
+    /// owner keeps current; `None`: `OpenRouter` with the kept key.
+    pub model_service: Option<ModelService>,
+}
+
+/// A model service speaking `OpenRouter`'s API somewhere else, and the key
+/// for it. Whoever made it keeps the key current (`KeyCell::set`).
+#[derive(Debug, Clone)]
+pub struct ModelService {
+    /// Where requests go.
+    pub endpoint: oxbot_llm::Endpoint,
+    /// The key sent with them.
+    pub key: oxbot_llm::KeyCell,
 }
 
 impl ServerOptions {
@@ -64,8 +80,10 @@ impl ServerOptions {
             app: None,
             notifier: None,
             device_port: device_port(device_port_setting().as_deref()),
+            device_gateway: None,
             sandbox: None,
             secrets: None,
+            model_service: None,
         }
     }
 }
@@ -186,15 +204,26 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
     // clients through `openrouter.key_cell()`. It is read in the background
     // once the server runs (below).
     let openrouter = Arc::new(
-        crate::openrouter_auth::OpenRouter::new(
-            crate::openrouter_auth::endpoint(e2e).context("OXBOT_OPENROUTER_URL isn't usable")?,
-            options
-                .secrets
-                .clone()
-                .unwrap_or_else(|| crate::keychain::secret_store(home.root(), e2e)),
-            format!("oxbot on {computer_name}"),
-            !e2e,
-        )
+        {
+            let (endpoint, key) = match options.model_service.clone() {
+                Some(service) => (service.endpoint, service.key),
+                None => (
+                    crate::openrouter_auth::endpoint(e2e)
+                        .context("OXBOT_OPENROUTER_URL isn't usable")?,
+                    oxbot_llm::KeyCell::loading(),
+                ),
+            };
+            crate::openrouter_auth::OpenRouter::with_key(
+                endpoint,
+                key,
+                options
+                    .secrets
+                    .clone()
+                    .unwrap_or_else(|| crate::keychain::secret_store(home.root(), e2e)),
+                format!("oxbot on {computer_name}"),
+                !e2e,
+            )
+        }
         .context("couldn't set up the OpenRouter client")?,
     );
     let helper = mac_helper();
@@ -250,6 +279,15 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
     let door_dir =
         crate::door::folder(home.root()).context("couldn't use the device door's folder")?;
     let door = options.device_port.map(|port| {
+        if let Some(gateway) = options.device_gateway.clone() {
+            return crate::door::Door::through_gateway(
+                door_dir.clone(),
+                port,
+                computer_name.clone(),
+                Arc::clone(&hub),
+                gateway,
+            );
+        }
         // Tests have no real network: they get a fixed one to allow.
         let probe = if e2e {
             crate::door::network::fixed_probe("e2e-network", "Test network")
@@ -257,7 +295,7 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
             crate::door::network::mac_probe()
         };
         crate::door::Door::new(
-            door_dir,
+            door_dir.clone(),
             port,
             computer_name.clone(),
             Arc::clone(&hub),

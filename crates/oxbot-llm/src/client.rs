@@ -138,6 +138,36 @@ impl Endpoint {
         })
     }
 
+    /// A service speaking `provider`'s API at another `https://` address,
+    /// e.g. a router that adds the key for this home. Only https, and no
+    /// user, query or fragment.
+    ///
+    /// # Errors
+    /// Not a URL, not https, or has a user, query or fragment.
+    pub fn https(base: &str, provider: Provider) -> Result<Self, LlmError> {
+        let refuse = |why: &str| {
+            LlmError::new(
+                ErrorKind::Config,
+                format!("Model server address refused: {why}."),
+            )
+        };
+        let base = Url::parse(base.trim_end_matches('/')).map_err(|_| refuse("not a URL"))?;
+        if base.scheme() != "https" || base.host().is_none() {
+            return Err(refuse("only https"));
+        }
+        if !base.username().is_empty() || base.password().is_some() {
+            return Err(refuse("no user names or passwords in the address"));
+        }
+        if base.query().is_some() || base.fragment().is_some() {
+            return Err(refuse("no query or fragment"));
+        }
+        Ok(Self {
+            base,
+            provider,
+            loopback: false,
+        })
+    }
+
     /// Which kind of service it is.
     #[must_use]
     pub fn provider(&self) -> Provider {

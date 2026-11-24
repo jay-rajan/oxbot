@@ -13,8 +13,9 @@ use std::sync::{Arc, PoisonError, RwLock};
 use reqwest::header::HeaderValue;
 use zeroize::Zeroizing;
 
-/// Longest key accepted (OpenRouter's are about 75 characters).
-const MAX_KEY: usize = 512;
+/// Longest key accepted. OpenRouter's are about 75 characters; a signed
+/// identity token sent to a router in its place is about 1,100.
+const MAX_KEY: usize = 4096;
 
 /// An API key. See the module docs for how it is kept hidden.
 pub struct ApiKey(Zeroizing<String>);
@@ -316,7 +317,11 @@ mod tests {
             ApiKey::new("é".into()).unwrap_err(),
             KeyError::BadCharacters
         );
-        assert_eq!(ApiKey::new("a".repeat(513)).unwrap_err(), KeyError::TooLong);
+        assert!(ApiKey::new("a".repeat(4096)).is_ok());
+        assert_eq!(
+            ApiKey::new("a".repeat(4097)).unwrap_err(),
+            KeyError::TooLong
+        );
         assert_eq!(
             ApiKey::from_bytes(vec![0xff, 0xfe]).unwrap_err(),
             KeyError::BadCharacters

@@ -38,7 +38,7 @@ use tokio::sync::{broadcast, watch};
 
 pub use http::DeviceAuth;
 pub use identity::Identity;
-pub use network::Probe;
+pub use network::{GatewayNetwork, Probe};
 
 use pairing::{Check, PairingCodes};
 
@@ -136,6 +136,8 @@ pub struct Door {
     /// What the home computer was last told, to tell it only about changes.
     told: Mutex<Option<DoorState>>,
     watcher: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Devices come through a gateway, not the home's own network.
+    gateway: Option<GatewayNetwork>,
 }
 
 impl std::fmt::Debug for Door {
@@ -164,11 +166,36 @@ impl Door {
         hub: Arc<Hub>,
         probe: Probe,
     ) -> Arc<Self> {
+        Self::build(dir, port, mac_name.into(), hub, probe, None)
+    }
+
+    /// A closed door like [`Door::new`] for a home whose devices come
+    /// through a gateway (see [`GatewayNetwork`]).
+    #[must_use]
+    pub fn through_gateway(
+        dir: PathBuf,
+        port: u16,
+        mac_name: impl Into<String>,
+        hub: Arc<Hub>,
+        gateway: GatewayNetwork,
+    ) -> Arc<Self> {
+        let probe = network::fixed_probe(&gateway.id, &gateway.label);
+        Self::build(dir, port, mac_name.into(), hub, probe, Some(gateway))
+    }
+
+    fn build(
+        dir: PathBuf,
+        port: u16,
+        mac_name: String,
+        hub: Arc<Hub>,
+        probe: Probe,
+        gateway: Option<GatewayNetwork>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             settings: Mutex::new(network::Settings::load(&dir)),
             dir,
             port,
-            mac_name: mac_name.into(),
+            mac_name,
             hub,
             probe,
             identity: Mutex::new(None),
@@ -181,6 +208,7 @@ impl Door {
             removed: broadcast::channel(16).0,
             told: Mutex::new(None),
             watcher: Mutex::new(None),
+            gateway,
         })
     }
 
@@ -280,7 +308,8 @@ impl Door {
             };
             return (false, why.to_owned());
         };
-        if !lock(&self.settings).allows(&here.id) {
+        let through_gateway = self.gateway.as_ref().is_some_and(|g| g.id == here.id);
+        if !through_gateway && !lock(&self.settings).allows(&here.id) {
             return (
                 false,
                 format!(
@@ -361,7 +390,12 @@ impl Door {
             }
         });
         // Only once it's really listening, so a failed open leaves nothing behind.
-        let mdns = discovery::advertise(&self.name(), addr.port(), &identity.fingerprint);
+        // Behind a gateway, nobody on this network looks for it.
+        let mdns = if self.gateway.is_some() {
+            None
+        } else {
+            discovery::advertise(&self.name(), addr.port(), &identity.fingerprint)
+        };
         *open = Some(Open { addr, stop, mdns });
         *lock(&self.addr) = Some(addr);
         tracing::info!(%addr, "the device door is open");
@@ -415,7 +449,10 @@ impl Door {
             if let Some(old) = open.mdns.take() {
                 let _ = old.shutdown();
             }
-            open.mdns = discovery::advertise(&self.name(), open.addr.port(), &self.fingerprint()?);
+            if self.gateway.is_none() {
+                open.mdns =
+                    discovery::advertise(&self.name(), open.addr.port(), &self.fingerprint()?);
+            }
         }
         Ok(self.apply().await)
     }
@@ -443,7 +480,10 @@ impl Door {
         };
         let link = oxbot_device::PairLink {
             home_computer: oxbot_device::HomeComputer {
-                hosts: discovery::lan_hosts(addr.port()),
+                hosts: self
+                    .gateway
+                    .as_ref()
+                    .map_or_else(|| discovery::lan_hosts(addr.port()), |g| g.hosts.clone()),
                 fingerprint: self.fingerprint()?,
                 name: self.name(),
             },

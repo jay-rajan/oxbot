@@ -109,7 +109,22 @@ impl OpenRouter {
         label: String,
         open_browser: bool,
     ) -> Result<Self, oxbot_llm::LlmError> {
-        let key = KeyCell::loading();
+        Self::with_key(endpoint, KeyCell::loading(), secrets, label, open_browser)
+    }
+
+    /// As [`OpenRouter::new`], with a key cell its caller fills and keeps
+    /// current (a home whose key renews itself). A cell that isn't
+    /// loading is left alone by [`OpenRouter::load_kept_key`].
+    ///
+    /// # Errors
+    /// The model client couldn't be set up.
+    pub fn with_key(
+        endpoint: Endpoint,
+        key: KeyCell,
+        secrets: Arc<dyn SecretStore>,
+        label: String,
+        open_browser: bool,
+    ) -> Result<Self, oxbot_llm::LlmError> {
         let client = OpenAiClient::new(ClientConfig {
             endpoint,
             auth: Auth::Key(key.clone()),

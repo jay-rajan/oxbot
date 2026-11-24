@@ -136,6 +136,20 @@ pub fn mac_probe() -> Probe {
     Arc::new(current_network)
 }
 
+/// A home whose devices come through a gateway (a cloud home), not over
+/// the home's own Wi-Fi: its device port is always on this network, which
+/// is always allowed, and pairing links send devices to `hosts` (the
+/// gateway's `host:port`) instead of this computer's addresses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GatewayNetwork {
+    /// Its id, as a listed network's would be.
+    pub id: String,
+    /// What the home computer sees in Settings → devices.
+    pub label: String,
+    /// Where devices reach the home, in the pairing link.
+    pub hosts: Vec<String>,
+}
+
 /// A probe that always says `id` (for tests: no real network involved).
 #[must_use]
 pub fn fixed_probe(id: &str, label: &str) -> Probe {
