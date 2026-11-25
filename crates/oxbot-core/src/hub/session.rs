@@ -412,6 +412,7 @@ impl Hub {
                     }
                     runtime.busy = false;
                     runtime.permit = None;
+                    runtime.plan_shown = None;
                     runtime.last_active = Instant::now();
                     // A sealed tab never outlives its turn.
                     if let Some(shared) = runtime.browser.clone() {
@@ -572,6 +573,7 @@ fn new_runtime(
         meter: super::looped::TurnMeter::default(),
         plan_ok: false,
         plan_stopped: false,
+        plan_shown: None,
         checkpoint: None,
     };
     match (resume, taint) {

@@ -2565,6 +2565,47 @@ fn salmon_plan() -> serde_json::Value {
 }
 
 #[tokio::test]
+async fn the_same_plan_again_isnt_shown_twice() {
+    let tmp = tempfile::tempdir().unwrap();
+    if codex().await.is_none() {
+        return;
+    }
+    let bots = tmp.path().join("bots");
+    let all = testing::bots(&bots, &["poster"]);
+    let fake = Arc::new(FakeBots {
+        plan_task: Some(salmon_plan()),
+        plan_twice: true,
+        ..FakeBots::new(&bots, Tool::None)
+    });
+    let config = HubConfig {
+        plan_first: true,
+        ..testing::config(&bots, &tmp.path().join("home"), &fake, Some(program().await))
+    };
+    let hub = Hub::new(all, Store::open_in_memory().unwrap(), config);
+    hub.set_model_catalog(&testing::catalog(), 1).unwrap();
+    hub.start_codex().await;
+    let mut updates = hub.subscribe();
+
+    hub.send("poster", "get me salmon", Some("Jay"))
+        .await
+        .unwrap();
+    ending(&hub, &mut updates).await;
+    let notes = hub
+        .history("poster", 0)
+        .unwrap()
+        .into_iter()
+        .filter(|e| matches!(e.kind, EventKind::Note { .. }))
+        .count();
+    assert_eq!(notes, 1, "one line in the chat for one plan");
+    assert!(
+        fake.heard()
+            .iter()
+            .any(|r| r.contains("already sees this plan")),
+        "the bot is told it showed this plan already"
+    );
+}
+
+#[tokio::test]
 async fn a_bot_shows_its_plan_and_starts_and_a_follow_up_keeps_it() {
     let tmp = tempfile::tempdir().unwrap();
     if codex().await.is_none() {

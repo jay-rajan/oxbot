@@ -284,6 +284,9 @@ struct Runtime {
     /// The person pressed Stop on this task's plan: no browsing until
     /// they write again.
     plan_stopped: bool,
+    /// The plan line this turn put in the chat: the same plan again isn't
+    /// shown twice.
+    plan_shown: Option<String>,
     /// The running turn stopped to check in after this many steps (see
     /// [`checkpoints`]).
     checkpoint: Option<u32>,

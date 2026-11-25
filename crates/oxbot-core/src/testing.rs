@@ -148,6 +148,8 @@ pub struct FakeBots {
     pub plan_task: Option<Value>,
     /// Call `plan_task` only until it has shown a plan once.
     pub plan_once: bool,
+    /// Call `plan_task` twice in a row (a bot going round in circles).
+    pub plan_twice: bool,
     /// `save_report`'s arguments (default: one source, the page it read).
     pub report: Option<Value>,
     /// Where the bots' folders are (for the file it uploads).
@@ -358,6 +360,9 @@ impl FakeBots {
             self.plan_once && self.heard().iter().any(|r| r.contains("can see your plan"));
         if let Some(args) = self.plan_task.as_ref().filter(|_| !planned) {
             calls.push(call("mcp__oxbot__plan_task", args.clone()));
+            if self.plan_twice {
+                calls.push(call("mcp__oxbot__plan_task", args.clone()));
+            }
         }
         if self.read_file {
             calls.push(call("Read", json!({"file_path": "notes.txt"})));

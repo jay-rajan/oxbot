@@ -45,6 +45,11 @@ pub(super) const PLAN_FIRST: &str = "Not yet: before your first web visit in a t
 pub(super) const PLAN_STOPPED: &str = "The person pressed Stop on your plan. Don't browse; ask \
      them in a line what they'd like instead, and stop.";
 
+/// What `plan_task` tells a bot that shows the same plan again.
+const PLAN_AGAIN: &str = "The person already sees this plan; don't call plan_task again for it. \
+     Go ahead with it. If you can't (the browser isn't working), tell the person so in a line \
+     and stop.";
+
 /// What `plan_task` tells the bot once the card is up.
 const PLAN_SHOWN: &str = "The person can see your plan. Go ahead now, as planned; don't wait for \
      an answer. If they write with changes, follow them.";
@@ -100,16 +105,6 @@ impl Hub {
         place: &str,
         plan: &str,
     ) -> (bool, String) {
-        {
-            let mut runtimes = self.runtimes.lock().await;
-            let Some(runtime) = runtimes.get_mut(bot_id) else {
-                return (false, "oxbot lost track of this bot.".to_owned());
-            };
-            if runtime.plan_stopped {
-                return (false, PLAN_STOPPED.to_owned());
-            }
-            runtime.plan_ok = true;
-        }
         // A line in the chat, not a card: the person sees where it's going
         // and what it will do, and can stop it or reply to change it.
         let site = card_text(site);
@@ -126,6 +121,22 @@ impl Hub {
             format!(": {plan}")
         };
         let text = format!("Starting on {site}{place}{plan}");
+        {
+            let mut runtimes = self.runtimes.lock().await;
+            let Some(runtime) = runtimes.get_mut(bot_id) else {
+                return (false, "oxbot lost track of this bot.".to_owned());
+            };
+            if runtime.plan_stopped {
+                return (false, PLAN_STOPPED.to_owned());
+            }
+            runtime.plan_ok = true;
+            // The same plan again in this task (a bot going round in
+            // circles): the chat has it already.
+            if runtime.plan_shown.as_deref() == Some(text.as_str()) {
+                return (true, PLAN_AGAIN.to_owned());
+            }
+            runtime.plan_shown = Some(text.clone());
+        }
         if let Err(err) = self.record(bot_id, EventKind::Note { text }) {
             tracing::warn!(%err, "couldn't note the plan");
         }
