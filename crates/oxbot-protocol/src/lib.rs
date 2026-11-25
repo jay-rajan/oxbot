@@ -1924,6 +1924,11 @@ pub struct PairReply {
     /// The device's key: sent once, kept by the device, shown on every
     /// connection as `Authorization: Bearer <key>`.
     pub key: String,
+    /// A cloud home's wake key for this device (from its accounts
+    /// service), in place of the one in the pairing link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub wake_key: Option<String>,
 }
 
 /// How a Home calendar event repeats.

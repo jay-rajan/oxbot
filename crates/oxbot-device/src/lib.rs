@@ -244,9 +244,18 @@ pub async fn pair(link: &PairLink, device: &str) -> Result<Paired, DeviceError> 
     let (_, reply) = request(&link.home_computer, "POST", "/pair", None, Some(&body)).await?;
     let reply: PairReply =
         serde_json::from_slice(&reply).map_err(|e| DeviceError::BadReply(e.to_string()))?;
+    // A cloud home's accounts service gives each device its own wake key.
+    let wake = match (&link.home_computer.wake, reply.wake_key) {
+        (Some(wake), Some(key)) => Some(Wake {
+            url: wake.url.clone(),
+            key,
+        }),
+        (wake, _) => wake.clone(),
+    };
     Ok(Paired {
         home_computer: HomeComputer {
             name: reply.home_computer,
+            wake,
             ..link.home_computer.clone()
         },
         id: reply.id,

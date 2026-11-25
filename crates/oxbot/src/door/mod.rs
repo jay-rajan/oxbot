@@ -20,6 +20,7 @@ pub mod identity;
 pub mod listener;
 pub mod network;
 pub mod pairing;
+pub mod registry;
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
@@ -39,6 +40,7 @@ use tokio::sync::{broadcast, watch};
 pub use http::DeviceAuth;
 pub use identity::Identity;
 pub use network::{CloudAccess, Probe};
+pub use registry::{DeviceRegistry, PassHolder};
 
 use pairing::{Check, PairingCodes};
 
@@ -138,6 +140,8 @@ pub struct Door {
     watcher: Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Devices reach it over the internet (a cloud home).
     cloud: Option<CloudAccess>,
+    /// The service that keeps the list of a cloud home's devices.
+    registry: Option<Arc<dyn DeviceRegistry>>,
 }
 
 impl std::fmt::Debug for Door {
@@ -147,6 +151,23 @@ impl std::fmt::Debug for Door {
             .field("port", &self.port)
             .field("addr", &*lock(&self.addr))
             .finish_non_exhaustive()
+    }
+}
+
+/// A device's name as it says, cleaned up: no control characters, at most
+/// 60 characters, "Device" when empty.
+fn device_name(said: &str) -> String {
+    let name: String = said
+        .split(char::is_control)
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(60)
+        .collect();
+    if name.is_empty() {
+        "Device".to_owned()
+    } else {
+        name
     }
 }
 
@@ -166,11 +187,12 @@ impl Door {
         hub: Arc<Hub>,
         probe: Probe,
     ) -> Arc<Self> {
-        Self::build(dir, port, mac_name.into(), hub, probe, None)
+        Self::build(dir, port, mac_name.into(), hub, probe, None, None)
     }
 
     /// A closed door like [`Door::new`] for a home devices reach over the
-    /// internet (see [`CloudAccess`]).
+    /// internet (see [`CloudAccess`]), with the service that keeps its
+    /// devices' list, if any (see [`DeviceRegistry`]).
     #[must_use]
     pub fn in_cloud(
         dir: PathBuf,
@@ -178,9 +200,18 @@ impl Door {
         mac_name: impl Into<String>,
         hub: Arc<Hub>,
         cloud: CloudAccess,
+        registry: Option<Arc<dyn DeviceRegistry>>,
     ) -> Arc<Self> {
         let probe = network::fixed_probe(&cloud.id, &cloud.label);
-        Self::build(dir, port, mac_name.into(), hub, probe, Some(cloud))
+        Self::build(
+            dir,
+            port,
+            mac_name.into(),
+            hub,
+            probe,
+            Some(cloud),
+            registry,
+        )
     }
 
     fn build(
@@ -190,6 +221,7 @@ impl Door {
         hub: Arc<Hub>,
         probe: Probe,
         cloud: Option<CloudAccess>,
+        registry: Option<Arc<dyn DeviceRegistry>>,
     ) -> Arc<Self> {
         Arc::new(Self {
             settings: Mutex::new(network::Settings::load(&dir)),
@@ -209,6 +241,7 @@ impl Door {
             told: Mutex::new(None),
             watcher: Mutex::new(None),
             cloud,
+            registry,
         })
     }
 
@@ -324,7 +357,11 @@ impl Door {
         }
         // If the database can't say, keep phones in rather than shut them out.
         let paired = self.hub.devices().map_or(true, |g| !g.is_empty());
-        if !paired && !lock(&self.codes).is_showing(crate::runtime::now_ms()) {
+        // With a registry, a device may come with its pass at any time.
+        if !paired
+            && self.registry.is_none()
+            && !lock(&self.codes).is_showing(crate::runtime::now_ms())
+        {
             return (false, "No phones are paired yet.".to_owned());
         }
         (true, String::new())
@@ -516,12 +553,30 @@ impl Door {
     }
 
     /// Checks the code a device at `from` typed and pairs it: a new device
-    /// record and its key.
+    /// record and its key. With a registry, the device is registered there
+    /// too (and gets its wake key), and a pass from the registry works in
+    /// place of a code.
     ///
     /// # Errors
     /// No code showing, the wrong code, too many wrong codes from `from`,
-    /// or the database failing.
-    pub fn pair(&self, req: &PairRequest, from: IpAddr) -> Result<PairReply, PairError> {
+    /// the registry refusing, or the database failing.
+    pub async fn pair(&self, req: &PairRequest, from: IpAddr) -> Result<PairReply, PairError> {
+        let id = format!("g-{}", uuid::Uuid::new_v4().simple());
+        let device = device_name(&req.device);
+        if let Some(registry) = self.registry.clone()
+            && registry::is_pass(&req.code)
+        {
+            let holder = registry
+                .redeem(&req.code, &id, &device)
+                .await
+                .map_err(|e| {
+                    tracing::warn!(%e, "couldn't check a pairing pass");
+                    PairError::HomeComputer("its accounts service didn't answer".to_owned())
+                })?
+                .ok_or(PairError::WrongCode)?;
+            tracing::info!("a device paired with a pass");
+            return self.paired(id, None, &holder.person, &device, None);
+        }
         let (check, person_id) =
             lock(&self.codes).check_for(&req.code, from, crate::runtime::now_ms());
         let person = match check {
@@ -541,27 +596,34 @@ impl Door {
                 return Err(PairError::WrongCode);
             }
         };
-        let key = crate::secret::random_hex::<32>();
-        let id = format!("g-{}", uuid::Uuid::new_v4().simple());
-        let device: String = req
-            .device
-            .split(char::is_control)
-            .collect::<String>()
-            .trim()
-            .chars()
-            .take(60)
-            .collect();
-        let device = if device.is_empty() {
-            "Device".to_owned()
-        } else {
-            device
+        // Registered before the device is kept: without a wake key from
+        // the registry it couldn't wake the home later.
+        let wake_key = match &self.registry {
+            Some(registry) => registry.joined(&id, &person, &device).await.map_err(|e| {
+                tracing::warn!(%e, "couldn't register a device with the accounts service");
+                PairError::HomeComputer("its accounts service didn't answer".to_owned())
+            })?,
+            None => None,
         };
+        self.paired(id, person_id.as_ref(), &person, &device, wake_key)
+    }
+
+    /// Keeps the newly paired device `id` for `person` (by id when picked
+    /// as the code was shown; else by name, someone new made now) and makes
+    /// its key.
+    fn paired(
+        &self,
+        id: String,
+        person_id: Option<&oxbot_core::id::PersonId>,
+        person: &str,
+        device: &str,
+        wake_key: Option<String>,
+    ) -> Result<PairReply, PairError> {
+        let key = crate::secret::random_hex::<32>();
         let key_hash = oxbot_device::fingerprint(key.as_bytes());
-        // The person picked when the code was shown, by id; someone new is
-        // made now.
-        let device = match &person_id {
-            Some(person) => self.hub.add_device_for(&id, person, &device, &key_hash),
-            None => self.hub.add_device(&id, &person, &device, &key_hash),
+        let device = match person_id {
+            Some(person) => self.hub.add_device_for(&id, person, device, &key_hash),
+            None => self.hub.add_device(&id, person, device, &key_hash),
         }
         .map_err(|e| PairError::HomeComputer(e.to_string()))?;
         tracing::info!(device = device.id, "a device paired");
@@ -575,6 +637,7 @@ impl Door {
             person: device.person,
             home_computer: self.name(),
             key,
+            wake_key,
         })
     }
 
@@ -588,6 +651,7 @@ impl Door {
                         device = id,
                         "an older device of the same person was removed"
                     );
+                    self.tell_registry_removed(&id);
                     let _ = self.removed.send(id);
                 }
             }
@@ -633,11 +697,29 @@ impl Door {
     pub async fn remove(&self, id: &str) -> anyhow::Result<()> {
         let removed = self.hub.remove_device(id)?;
         anyhow::ensure!(removed, "That device isn't paired.");
+        self.tell_registry_removed(id);
         let _ = self.removed.send(id.to_owned());
         tracing::info!(device = id, "a device was removed");
         self.announce_devices();
         self.apply().await;
         Ok(())
+    }
+
+    /// Tells the registry (if any) that device `id` is gone, in the
+    /// background. If it can't be told now, the home's next sync with it
+    /// catches up.
+    fn tell_registry_removed(&self, id: &str) {
+        let (Some(registry), Ok(rt)) =
+            (self.registry.clone(), tokio::runtime::Handle::try_current())
+        else {
+            return;
+        };
+        let id = id.to_owned();
+        rt.spawn(async move {
+            if let Err(e) = registry.removed(&id).await {
+                tracing::warn!(%e, device = id, "couldn't tell the accounts service a device was removed");
+            }
+        });
     }
 
     /// Hears about removed devices (each connection listens for its own, and

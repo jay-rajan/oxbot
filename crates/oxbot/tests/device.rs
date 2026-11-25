@@ -57,13 +57,14 @@ struct HomeComputer {
 
 /// A home computer on network "home". With `allow`, phones may use it already.
 async fn home_computer_with(allow: bool, port: u16) -> HomeComputer {
-    home_computer_in(None, allow, port).await
+    home_computer_in(None, None, allow, port).await
 }
 
 /// A home computer like [`home_computer_with`]; with `cloud`, a cloud home
 /// (devices reach it over the internet, woken by a wake service).
 async fn home_computer_in(
     cloud: Option<oxbot::door::CloudAccess>,
+    registry: Option<Arc<dyn oxbot::door::DeviceRegistry>>,
     allow: bool,
     port: u16,
 ) -> HomeComputer {
@@ -107,6 +108,7 @@ async fn home_computer_in(
             "Test home computer",
             Arc::clone(&hub),
             cloud,
+            registry,
         ),
         None => Door::new(
             dir.path().join("door"),
@@ -809,7 +811,8 @@ async fn a_cloud_home_is_woken_then_paired_with_directly() {
         }),
     };
     // No network to add: a cloud home opens to phones once a code shows.
-    let mut home_computer = home_computer_in(Some(cloud), false, 0).await;
+    let registry: Arc<dyn oxbot::door::DeviceRegistry> = Arc::new(FakeRegistry::default());
+    let mut home_computer = home_computer_in(Some(cloud), Some(registry), false, 0).await;
     send(
         &mut home_computer.local,
         &ClientMsg::StartPairing {
@@ -841,12 +844,132 @@ async fn a_cloud_home_is_woken_then_paired_with_directly() {
     *wake_hosts.lock().unwrap() = vec![format!("127.0.0.1:{port}")];
     let paired = oxbot_device::pair(&link, "Pixel").await.unwrap();
     assert_eq!(paired.person, "Ann");
-    assert!(paired.home_computer.wake.is_some());
+    // It keeps its own wake key from accounts, not the link's.
+    let wake = paired.home_computer.wake.clone().unwrap();
+    assert_eq!(wake.key, format!("wake-for-{}", paired.id));
     let request = asked.lock().unwrap().first().cloned().unwrap_or_default();
     assert!(request.starts_with("POST /api/v1/wake "), "{request}");
     assert!(
         request
             .to_ascii_lowercase()
             .contains("authorization: bearer wake-secret")
+    );
+}
+
+/// An accounts service stand-in: a wake key per device, one pass, and a
+/// note of what it was told.
+#[derive(Debug, Default)]
+struct FakeRegistry {
+    told: Mutex<Vec<String>>,
+}
+
+impl oxbot::door::DeviceRegistry for FakeRegistry {
+    fn joined<'a>(
+        &'a self,
+        id: &'a str,
+        person: &'a str,
+        _device: &'a str,
+    ) -> oxbot::door::registry::Pending<'a, anyhow::Result<Option<String>>> {
+        self.told.lock().unwrap().push(format!("joined {person}"));
+        let key = format!("wake-for-{id}");
+        Box::pin(async move { Ok(Some(key)) })
+    }
+
+    fn redeem<'a>(
+        &'a self,
+        pass: &'a str,
+        _id: &'a str,
+        _device: &'a str,
+    ) -> oxbot::door::registry::Pending<'a, anyhow::Result<Option<oxbot::door::PassHolder>>> {
+        self.told.lock().unwrap().push("redeem".into());
+        let holder =
+            (pass == "the-owners-pass-from-accounts-0123456789").then(|| oxbot::door::PassHolder {
+                person: "Owner".into(),
+            });
+        Box::pin(async move { Ok(holder) })
+    }
+
+    fn removed<'a>(
+        &'a self,
+        id: &'a str,
+    ) -> oxbot::door::registry::Pending<'a, anyhow::Result<()>> {
+        self.told.lock().unwrap().push(format!("removed {id}"));
+        Box::pin(async { Ok(()) })
+    }
+}
+
+#[tokio::test]
+async fn a_cloud_homes_devices_are_kept_in_step_with_its_accounts_service() {
+    let registry = Arc::new(FakeRegistry::default());
+    let cloud = oxbot::door::CloudAccess {
+        id: "oxbot-cloud".into(),
+        label: "the internet".into(),
+        hosts: vec![],
+        wake: Some(oxbot_device::Wake {
+            url: "https://accounts.example.invalid/api/v1/wake".into(),
+            key: "shared-key".into(),
+        }),
+    };
+    let dyn_registry: Arc<dyn oxbot::door::DeviceRegistry> = registry.clone();
+    let mut home_computer = home_computer_in(Some(cloud), Some(dyn_registry), false, 0).await;
+    let door = Arc::clone(&home_computer.door);
+    // Open with nothing paired and no code showing: the owner may come
+    // with the pass accounts gave them.
+    let state = door.refresh().await;
+    let port = door
+        .addr()
+        .unwrap_or_else(|| panic!("closed: {}", state.why))
+        .port();
+    let mut link = PairLink {
+        home_computer: oxbot_device::HomeComputer {
+            hosts: vec![format!("127.0.0.1:{port}")],
+            wake: None,
+            fingerprint: door.fingerprint().unwrap(),
+            name: String::new(),
+        },
+        code: "not-a-pass-the-service-gave-0123456789".into(),
+    };
+    assert!(oxbot_device::pair(&link, "Pixel").await.is_err());
+    link.code = "the-owners-pass-from-accounts-0123456789".into();
+    let owner = oxbot_device::pair(&link, "Owner's phone").await.unwrap();
+    assert_eq!(owner.person, "Owner");
+
+    // Someone the owner invites pairs with a code; accounts registers the
+    // device and its wake key replaces the link's.
+    send(
+        &mut home_computer.local,
+        &ClientMsg::StartPairing {
+            person: "Ann".into(),
+        },
+    )
+    .await;
+    let code = wait_for(&mut home_computer.local, |m| match m {
+        ServerMsg::Pairing(c) => Some(Ok(c.clone())),
+        ServerMsg::Error { message } => Some(Err(message.clone())),
+        _ => None,
+    })
+    .await
+    .unwrap();
+    let mut link = PairLink::parse(&code.link).unwrap();
+    link.home_computer.hosts = vec![format!("127.0.0.1:{port}")];
+    link.home_computer.wake = None;
+    let ann = oxbot_device::pair(&link, "Pixel").await.unwrap();
+    assert_eq!(ann.person, "Ann");
+    assert_eq!(
+        registry.told.lock().unwrap().as_slice(),
+        ["redeem", "redeem", "joined Ann"]
+    );
+
+    // Removing a device tells accounts.
+    door.remove(&ann.id).await.unwrap();
+    for _ in 0..50 {
+        if registry.told.lock().unwrap().len() == 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        registry.told.lock().unwrap()[3],
+        format!("removed {}", ann.id)
     );
 }

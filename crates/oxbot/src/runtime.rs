@@ -45,6 +45,9 @@ pub struct ServerOptions {
     /// Devices reach this home over the internet (a cloud home), not over
     /// the Mac's network; `None`: the networks listed in Settings → devices.
     pub device_cloud: Option<crate::door::CloudAccess>,
+    /// The service that keeps a cloud home's devices list (its accounts
+    /// service); used only with `device_cloud`.
+    pub device_registry: Option<Arc<dyn crate::door::DeviceRegistry>>,
     /// Where bots' programs run; `None`: the Mac's sandbox. A home on
     /// another system brings its own, held to the same rules.
     pub sandbox: Option<Arc<dyn oxbot_core::ProgramSandbox>>,
@@ -81,6 +84,7 @@ impl ServerOptions {
             notifier: None,
             device_port: device_port(device_port_setting().as_deref()),
             device_cloud: None,
+            device_registry: None,
             sandbox: None,
             secrets: None,
             model_service: None,
@@ -286,6 +290,7 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
                 computer_name.clone(),
                 Arc::clone(&hub),
                 cloud,
+                options.device_registry.clone(),
             );
         }
         // Tests have no real network: they get a fixed one to allow.
