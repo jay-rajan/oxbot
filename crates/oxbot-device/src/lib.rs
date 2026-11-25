@@ -15,9 +15,12 @@
 //!   before connecting, the device asks it to wake the home and where the
 //!   home is now, then connects to the home itself as always.
 //! - [`fetch`] gets a page from the home computer; [`connect`] opens the WebSocket.
+//! - [`cloud`] signs in to oxbot's cloud (a rented computer): the answer
+//!   is a pairing link, as if read from a QR code.
 //! - [`copy::ChatCopy`] keeps the phone's own copy of its chats, for
 //!   reading away from home.
 
+pub mod cloud;
 pub mod copy;
 pub mod records;
 
@@ -558,11 +561,42 @@ struct WakeReply {
 
 /// Asks `wake` to wake the home: `POST <url>` with the wake key.
 async fn wake_home(wake: &Wake) -> Result<Vec<String>, DeviceError> {
+    let (status, body) = post_service(&wake.url, Some(&wake.key), None).await?;
+    match status {
+        200 => {
+            let reply: WakeReply =
+                serde_json::from_slice(&body).map_err(|e| DeviceError::BadReply(e.to_string()))?;
+            Ok(reply.hosts)
+        }
+        401 => Err(DeviceError::Unpaired),
+        503 | 504 => Err(DeviceError::Busy(service_message(&body))),
+        _ => Err(DeviceError::Refused(service_message(&body))),
+    }
+}
+
+/// The reason in a cloud service's error answer
+/// (`{"error": {"message": …}}`), or its text.
+fn service_message(body: &[u8]) -> String {
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
+        .unwrap_or_else(|| String::from_utf8_lossy(body).trim().to_owned())
+}
+
+/// `POST url` to a cloud service (a wake service, or accounts), with
+/// `bearer` and a JSON `body`: its status and answer. Only addresses
+/// [`Wake::usable`] allows; `https` is checked against the usual
+/// certificate authorities.
+async fn post_service(
+    url: &str,
+    bearer: Option<&str>,
+    body: Option<Vec<u8>>,
+) -> Result<(u16, Vec<u8>), DeviceError> {
     let bad = |e: &dyn std::fmt::Display| DeviceError::BadReply(e.to_string());
-    if !Wake::usable(&wake.url) {
+    if !Wake::usable(url) {
         return Err(DeviceError::BadLink);
     }
-    let url = url::Url::parse(&wake.url).map_err(|e| bad(&e))?;
+    let url = url::Url::parse(url).map_err(|e| bad(&e))?;
     let host = url.host_str().ok_or(DeviceError::BadLink)?.to_owned();
     let port = url.port_or_known_default().ok_or(DeviceError::BadLink)?;
     let tcp = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect((host.as_str(), port)))
@@ -577,14 +611,20 @@ async fn wake_home(wake: &Wake) -> Result<Vec<String>, DeviceError> {
         Some(q) => format!("{}?{q}", url.path()),
         None => url.path().to_owned(),
     };
-    let req = hyper::Request::builder()
+    let mut req = hyper::Request::builder()
         .method("POST")
         .uri(path)
-        .header(hyper::header::HOST, authority)
-        .header(hyper::header::AUTHORIZATION, format!("Bearer {}", wake.key))
-        .body(Full::new(Bytes::new()))
+        .header(hyper::header::HOST, authority);
+    if let Some(bearer) = bearer {
+        req = req.header(hyper::header::AUTHORIZATION, format!("Bearer {bearer}"));
+    }
+    if body.is_some() {
+        req = req.header(hyper::header::CONTENT_TYPE, "application/json");
+    }
+    let req = req
+        .body(Full::new(Bytes::from(body.unwrap_or_default())))
         .map_err(|e| bad(&e))?;
-    let (status, body) = if url.scheme() == "https" {
+    if url.scheme() == "https" {
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
         let config = rustls::ClientConfig::builder_with_provider(Arc::new(
@@ -599,24 +639,9 @@ async fn wake_home(wake: &Wake) -> Result<Vec<String>, DeviceError> {
             .connect(name, tcp)
             .await
             .map_err(|_| DeviceError::Unreachable)?;
-        send_once(tls, req).await?
+        send_once(tls, req).await
     } else {
-        send_once(tcp, req).await?
-    };
-    let message = || {
-        serde_json::from_slice::<serde_json::Value>(&body)
-            .ok()
-            .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
-            .unwrap_or_else(|| String::from_utf8_lossy(&body).trim().to_owned())
-    };
-    match status {
-        200 => {
-            let reply: WakeReply = serde_json::from_slice(&body).map_err(|e| bad(&e))?;
-            Ok(reply.hosts)
-        }
-        401 => Err(DeviceError::Unpaired),
-        503 | 504 => Err(DeviceError::Busy(message())),
-        _ => Err(DeviceError::Refused(message())),
+        send_once(tcp, req).await
     }
 }
 
@@ -872,6 +897,63 @@ mod tests {
 
     /// A wake service on this computer: answers each request with
     /// `status` and `body`, and hands back what it was asked.
+    #[tokio::test]
+    async fn signing_in_gives_a_pairing_link_with_this_devices_wake_key() {
+        let fp = "ab".repeat(32);
+        let answer: &'static str = Box::leak(
+            format!(
+                r#"{{"device":{{"id":"d1","wake_key":"own-key"}},"home":{{"wake_url":"http://127.0.0.1:9/api/v1/wake","fingerprint":"{fp}","pairing_pass":"{}"}}}}"#,
+                "p".repeat(43)
+            )
+            .into_boxed_str(),
+        );
+        let (url, mut asked) = wake_service(200, answer).await;
+        let accounts = url.trim_end_matches("/api/v1/wake");
+        let got = cloud::sign_in(accounts, "a@b.c", "123456", "", "Mac")
+            .await
+            .unwrap();
+        let cloud::SignIn::Pair(link) = got else {
+            panic!("no link: {got:?}")
+        };
+        assert_eq!(link.code, "p".repeat(43));
+        assert_eq!(link.home_computer.fingerprint, fp);
+        assert_eq!(link.home_computer.hosts, Vec::<String>::new());
+        let wake = link.home_computer.wake.unwrap();
+        assert_eq!(
+            (wake.url.as_str(), wake.key.as_str()),
+            ("http://127.0.0.1:9/api/v1/wake", "own-key")
+        );
+        let sent = asked.recv().await.unwrap();
+        assert!(sent.starts_with("POST /api/v1/login/finish "), "{sent}");
+        assert!(sent.contains(r#""code":"123456""#), "{sent}");
+
+        // A first sign-in without a name is asked for one.
+        let (url, _) = wake_service(422, r#"{"error":{"code":422,"message":"name?"}}"#).await;
+        let accounts = url.trim_end_matches("/api/v1/wake");
+        let got = cloud::sign_in(accounts, "a@b.c", "123456", "", "Mac")
+            .await
+            .unwrap();
+        assert_eq!(got, cloud::SignIn::NeedsName);
+
+        // A wrong code: accounts' reason, in words.
+        let (url, _) = wake_service(
+            401,
+            r#"{"error":{"code":401,"message":"That code isn't right."}}"#,
+        )
+        .await;
+        let accounts = url.trim_end_matches("/api/v1/wake");
+        let err = cloud::sign_in(accounts, "a@b.c", "000000", "", "Mac")
+            .await
+            .unwrap_err();
+        assert_eq!(err.to_string(), "That code isn't right.");
+
+        // Only https, or http on this network.
+        let err = cloud::send_code("http://example.com", "a@b.c")
+            .await
+            .unwrap_err();
+        assert!(matches!(err, DeviceError::BadLink));
+    }
+
     async fn wake_service(
         status: u16,
         body: &'static str,

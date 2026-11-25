@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "phone-window",
+  "description": "The phone app's page in a Mac window, for testing (feature phone-window; the Mac app never makes this window).",
+  "platforms": ["macOS"],
+  "windows": ["phone"],
+  "permissions": ["core:default"]
+}

@@ -1,0 +1,129 @@
+//! Signing in to oxbot's cloud, for a rented computer.
+//!
+//! The family's owner signs in with their email: [`send_code`] has the
+//! accounts service email a one-time code, and [`sign_in`] sends it back.
+//! The answer is what a pairing QR code holds: the home's certificate to
+//! pin, its wake service with this device's own wake key, and a one-time
+//! pass in place of a pairing code. [`crate::pair`] then pairs as usual.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{DeviceError, HomeComputer, PairLink, Wake, post_service, service_message};
+
+/// What [`sign_in`] got.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignIn {
+    /// Signed in: pair with this, as with a scanned code.
+    Pair(PairLink),
+    /// A first sign-in: ask the person's name, then send the same code
+    /// again with it (it wasn't used up).
+    NeedsName,
+}
+
+/// Emails a sign-in code to `email`, if it may sign in. The answer is the
+/// same either way, so it doesn't tell who has an account.
+///
+/// # Errors
+/// Accounts can't be reached, or says no (too many codes asked for).
+pub async fn send_code(accounts: &str, email: &str) -> Result<(), DeviceError> {
+    let body = serde_json::to_vec(&serde_json::json!({ "email": email }))
+        .map_err(|e| DeviceError::BadReply(e.to_string()))?;
+    let (status, answer) = post_service(
+        &format!("{}/api/v1/login/start", base(accounts)),
+        None,
+        Some(body),
+    )
+    .await?;
+    match status {
+        200 => Ok(()),
+        _ => Err(DeviceError::Refused(service_message(&answer))),
+    }
+}
+
+/// The sign-in answer, as accounts sends it.
+#[derive(Debug, Deserialize)]
+struct Finished {
+    device: FinishedDevice,
+    home: FinishedHome,
+}
+
+#[derive(Debug, Deserialize)]
+struct FinishedDevice {
+    wake_key: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct FinishedHome {
+    wake_url: String,
+    fingerprint: String,
+    pairing_pass: String,
+}
+
+#[derive(Serialize)]
+struct Finish<'a> {
+    email: &'a str,
+    code: &'a str,
+    name: &'a str,
+    device: &'a str,
+}
+
+/// Signs in with the emailed `code`, registering this device (`device`,
+/// e.g. `Pixel 10`) for the family's owner. `name` is needed only the first
+/// time ([`SignIn::NeedsName`] without it).
+///
+/// # Errors
+/// Accounts can't be reached, or says no: a wrong or expired code, the
+/// computer not ready yet, the plan paused (its reason, in words).
+pub async fn sign_in(
+    accounts: &str,
+    email: &str,
+    code: &str,
+    name: &str,
+    device: &str,
+) -> Result<SignIn, DeviceError> {
+    let bad = |e: &dyn std::fmt::Display| DeviceError::BadReply(e.to_string());
+    let body = serde_json::to_vec(&Finish {
+        email,
+        code,
+        name,
+        device,
+    })
+    .map_err(|e| bad(&e))?;
+    let (status, answer) = post_service(
+        &format!("{}/api/v1/login/finish", base(accounts)),
+        None,
+        Some(body),
+    )
+    .await?;
+    match status {
+        200 => {}
+        422 => return Ok(SignIn::NeedsName),
+        503 => return Err(DeviceError::Busy(service_message(&answer))),
+        _ => return Err(DeviceError::Refused(service_message(&answer))),
+    }
+    let done: Finished = serde_json::from_slice(&answer).map_err(|e| bad(&e))?;
+    let fingerprint = done.home.fingerprint.to_ascii_lowercase();
+    if fingerprint.len() != 64 || !fingerprint.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(bad(&"no certificate for the computer"));
+    }
+    if !Wake::usable(&done.home.wake_url) || done.device.wake_key.is_empty() {
+        return Err(bad(&"no way to wake the computer"));
+    }
+    Ok(SignIn::Pair(PairLink {
+        home_computer: HomeComputer {
+            // The wake service says where it is.
+            hosts: Vec::new(),
+            fingerprint,
+            name: "your computer".to_owned(),
+            wake: Some(Wake {
+                url: done.home.wake_url,
+                key: done.device.wake_key,
+            }),
+        },
+        code: done.home.pairing_pass,
+    }))
+}
+
+fn base(accounts: &str) -> &str {
+    accounts.trim_end_matches('/')
+}

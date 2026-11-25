@@ -12,12 +12,17 @@
 //! the home computer can be reached again.
 //!
 //! Web links open in the phone's browser, never in the app's window.
+//!
+//! A rented computer (oxbot's cloud): the owner signs in with their email
+//! instead of scanning a code ([`oxbot_device::cloud`]); the answer pairs
+//! like a scanned code.
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use anyhow::Context as _;
 use futures_util::{SinkExt as _, StreamExt as _};
+use oxbot_device::cloud::SignIn;
 use oxbot_device::copy::ChatCopy;
 use oxbot_device::{DeviceError, Message, PairLink, Paired};
 use serde::{Deserialize, Serialize};
@@ -32,6 +37,26 @@ const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(15);
 /// How long without a word from the home computer before the link counts as lost.
 const SILENCE: std::time::Duration = std::time::Duration::from_secs(35);
 
+/// The app's window. On a Mac (the phone window, for testing) it has its
+/// own name, which the Mac app's own window never has.
+#[cfg(mobile)]
+const WINDOW: &str = "main";
+#[cfg(desktop)]
+const WINDOW: &str = "phone";
+
+/// oxbot's accounts service (sign-in for a rented computer). A build can
+/// point elsewhere with `OXBOT_ACCOUNTS_URL` (a dev cloud); so can the
+/// phone window when it starts.
+fn accounts_url() -> String {
+    #[cfg(desktop)]
+    if let Ok(url) = std::env::var("OXBOT_ACCOUNTS_URL") {
+        return url;
+    }
+    option_env!("OXBOT_ACCOUNTS_URL")
+        .unwrap_or("https://oxbot-accounts-1041415695754.northamerica-northeast2.run.app")
+        .to_owned()
+}
+
 /// What the app keeps: the pairing, the open link if any, and the chat copy.
 #[derive(Default)]
 struct Device {
@@ -43,6 +68,10 @@ struct Device {
     /// Whether the page now open has been given the phone's copy of the
     /// chats (once per page: a reconnect asks only for what's newer).
     chats_shown: std::sync::atomic::AtomicBool,
+    /// Signed in to the cloud but not yet paired (the computer couldn't be
+    /// reached): kept to try again, in memory only. The pass in it lasts an
+    /// hour and works once.
+    signed_in: Mutex<Option<PairLink>>,
 }
 
 /// The phone's copies of the family's Records ([`oxbot_device::records`]).
@@ -316,6 +345,7 @@ async fn remember_host(app: &AppHandle, device: &Device, host: &str) {
 }
 
 /// This phone's model, e.g. `Pixel 10 Pro XL`.
+#[cfg(mobile)]
 fn device_name() -> String {
     std::process::Command::new("getprop")
         .arg("ro.product.model")
@@ -325,6 +355,12 @@ fn device_name() -> String {
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "Phone".to_owned())
+}
+
+/// The phone window on a Mac.
+#[cfg(desktop)]
+fn device_name() -> String {
+    "Mac (phone window)".to_owned()
 }
 
 #[tauri::command]
@@ -342,16 +378,104 @@ async fn device_pair(
     link: String,
 ) -> Result<Status, String> {
     let link = PairLink::parse(&link).map_err(|e| e.to_string())?;
-    let paired = oxbot_device::pair(&link, &device_name())
+    pair_with(&app, &device, &link).await
+}
+
+/// Pairs with `link` (scanned, or from signing in) and keeps the pairing.
+async fn pair_with(app: &AppHandle, device: &Device, link: &PairLink) -> Result<Status, String> {
+    let paired = oxbot_device::pair(link, &device_name())
         .await
         .map_err(|e| e.to_string())?;
-    save(&app, &paired).map_err(|e| format!("couldn't save the pairing: {e:#}"))?;
+    save(app, &paired).map_err(|e| format!("couldn't save the pairing: {e:#}"))?;
     let status = Status::from(&paired);
     // A new pairing starts a new copy (it may be another person's).
     if let Some(copy) = lock(&device.copy).take() {
         copy.wipe();
     }
     *device.paired.lock().await = Some(paired);
+    Ok(status)
+}
+
+/// A rented computer: emails a sign-in code to `email`.
+#[tauri::command]
+async fn cloud_send_code(email: String) -> Result<(), String> {
+    oxbot_device::cloud::send_code(&accounts_url(), email.trim())
+        .await
+        .map_err(|e| match e {
+            DeviceError::Unreachable => {
+                "Can't reach oxbot just now. Check this phone is online.".to_owned()
+            }
+            other => other.to_string(),
+        })
+}
+
+/// How signing in to the cloud went.
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SignedIn {
+    /// A first sign-in: ask the person's name, then sign in again with it
+    /// (the same code).
+    NeedsName,
+    /// Signed in and paired.
+    Paired { status: Status },
+    /// Signed in, but the computer couldn't be reached: try again with
+    /// `cloud_pair_again` (no new code needed).
+    NotPaired { reason: String },
+}
+
+/// Signs in with the emailed `code` and pairs with the family's computer
+/// (waking it). An error: the code (or the sign-in) didn't work.
+#[tauri::command]
+async fn cloud_sign_in(
+    app: AppHandle,
+    device: State<'_, Arc<Device>>,
+    email: String,
+    code: String,
+    name: String,
+) -> Result<SignedIn, String> {
+    let signed = oxbot_device::cloud::sign_in(
+        &accounts_url(),
+        email.trim(),
+        code.trim(),
+        name.trim(),
+        &device_name(),
+    )
+    .await
+    .map_err(|e| match e {
+        DeviceError::Unreachable => {
+            "Can't reach oxbot just now. Check this phone is online.".to_owned()
+        }
+        other => other.to_string(),
+    })?;
+    let link = match signed {
+        SignIn::NeedsName => return Ok(SignedIn::NeedsName),
+        SignIn::Pair(link) => link,
+    };
+    *device.signed_in.lock().await = Some(link.clone());
+    match pair_with(&app, &device, &link).await {
+        Ok(status) => {
+            device.signed_in.lock().await.take();
+            Ok(SignedIn::Paired { status })
+        }
+        Err(reason) => Ok(SignedIn::NotPaired { reason }),
+    }
+}
+
+/// Signed in, but pairing failed (the computer didn't wake in time): tries
+/// again with the same sign-in.
+#[tauri::command]
+async fn cloud_pair_again(
+    app: AppHandle,
+    device: State<'_, Arc<Device>>,
+) -> Result<Status, String> {
+    let link = device
+        .signed_in
+        .lock()
+        .await
+        .clone()
+        .ok_or("Sign in again.")?;
+    let status = pair_with(&app, &device, &link).await?;
+    device.signed_in.lock().await.take();
     Ok(status)
 }
 
@@ -576,6 +700,13 @@ async fn device_close(device: State<'_, Arc<Device>>) -> Result<(), String> {
     Ok(())
 }
 
+/// The phone window on a Mac: the Mac's browser.
+#[cfg(desktop)]
+#[allow(clippy::needless_pass_by_value)] // the phones' versions keep it
+fn open_outside(_app: &AppHandle, url: String) {
+    links::open_outside(&url);
+}
+
 /// Opens `url` (an http(s) address) in Safari, so the app's window stays on
 /// oxbot's page.
 #[cfg(target_os = "ios")]
@@ -590,7 +721,7 @@ fn open_outside(app: &AppHandle, url: String) {
 /// Android "view" intent, so the app's window stays on oxbot's page.
 #[cfg(target_os = "android")]
 fn open_outside(app: &AppHandle, url: String) {
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(window) = app.get_webview_window(WINDOW) else {
         return;
     };
     let _ = window.with_webview(move |webview| {
@@ -657,30 +788,34 @@ pub fn run() -> anyhow::Result<()> {
         .setup(|app| {
             let handle = app.handle().clone();
             let own = tauri::Url::parse("http://tauri.localhost/")?;
-            tauri::WebviewWindowBuilder::new(
+            let window = tauri::WebviewWindowBuilder::new(
                 app,
-                "main",
+                WINDOW,
                 tauri::WebviewUrl::App("device.html".into()),
-            )
-            .title("oxbot")
-            .on_navigation(move |to| {
-                // The app's own pages: tauri.localhost on Android (http or
-                // https), tauri://localhost on an iPhone.
-                if to.host_str() == Some("tauri.localhost")
-                    || (to.scheme() == "tauri" && to.host_str() == Some("localhost"))
-                {
-                    return true;
-                }
-                match links::decide(to, &own) {
-                    Link::Stay => true,
-                    Link::Outside(url) => {
-                        open_outside(&handle, url);
-                        false
+            );
+            // A phone's size, on a Mac.
+            #[cfg(desktop)]
+            let window = window.inner_size(400.0, 820.0);
+            window
+                .title("oxbot")
+                .on_navigation(move |to| {
+                    // The app's own pages: tauri.localhost on Android (http or
+                    // https), tauri://localhost on an iPhone.
+                    if to.host_str() == Some("tauri.localhost")
+                        || (to.scheme() == "tauri" && to.host_str() == Some("localhost"))
+                    {
+                        return true;
                     }
-                    Link::Block => false,
-                }
-            })
-            .build()?;
+                    match links::decide(to, &own) {
+                        Link::Stay => true,
+                        Link::Outside(url) => {
+                            open_outside(&handle, url);
+                            false
+                        }
+                        Link::Block => false,
+                    }
+                })
+                .build()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -694,7 +829,10 @@ pub fn run() -> anyhow::Result<()> {
             device_close,
             records_sync,
             record_open,
-            device_upload
+            device_upload,
+            cloud_send_code,
+            cloud_sign_in,
+            cloud_pair_again
         ])
         .run(tauri::generate_context!())
         .context("couldn't run the app")
