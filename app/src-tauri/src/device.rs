@@ -396,6 +396,14 @@ async fn pair_with(app: &AppHandle, device: &Device, link: &PairLink) -> Result<
     Ok(status)
 }
 
+/// Whether this build offers "Rent a computer". Only builds given an
+/// accounts service (`OXBOT_ACCOUNTS_URL`: a dev cloud, the phone window)
+/// do, until oxbot's cloud opens; the others show it as coming soon.
+#[tauri::command]
+fn cloud_offered() -> bool {
+    cfg!(desktop) || option_env!("OXBOT_ACCOUNTS_URL").is_some()
+}
+
 /// A rented computer: emails a sign-in code to `email`.
 #[tauri::command]
 async fn cloud_send_code(email: String) -> Result<(), String> {
@@ -830,6 +838,7 @@ pub fn run() -> anyhow::Result<()> {
             records_sync,
             record_open,
             device_upload,
+            cloud_offered,
             cloud_send_code,
             cloud_sign_in,
             cloud_pair_again

@@ -47,7 +47,7 @@ textarea { font: 14px ui-monospace, Menlo, monospace; width: 100%; min-height: 9
     <h1>Where are your bots?</h1>
     <p>This phone uses the bots on one computer. It never runs bots itself.</p>
     <button class="primary choice" id="useHome" type="button"><span>My home computer</span><small>A Mac at home running oxbot. Scan its pairing code.</small></button>
-    <button class="choice" id="useRent" type="button"><span>Rent a computer</span><small>oxbot runs your bots on a computer in the cloud. Sign in with your email.</small></button>
+    <button class="choice" id="useRent" type="button" disabled aria-disabled="true"><span>Rent a computer <span class="soon" id="rentSoon">Coming soon</span></span><small>oxbot runs your bots on a computer in the cloud.</small></button>
   </section>
 
   <form id="rent" class="row" hidden novalidate>
@@ -340,6 +340,14 @@ async function signIn() {
   } catch (e) { $("codeErr").textContent = String(e); show("code"); }
   finally { busyRent = false; }
 }
+// Offered only by builds that have oxbot's cloud (see cloud_offered).
+T.invoke("cloud_offered").then((on) => {
+  if (!on) return;
+  const b = $("useRent");
+  b.disabled = false; b.removeAttribute("aria-disabled");
+  $("rentSoon").remove();
+  b.querySelector("small").textContent = "oxbot runs your bots on a computer in the cloud. Sign in with your email.";
+}).catch(() => {});
 $("useRent").onclick = () => { $("rentErr").textContent = ""; show("rent"); $("rentEmail").focus(); };
 $("rent").onsubmit = (e) => { e.preventDefault(); sendCode(); };
 $("rentBack").onclick = () => show("choose");
