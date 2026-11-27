@@ -1,21 +1,28 @@
 //! oxbot on a phone: always a device, never the home computer.
 //!
 //! The window shows `device.html` (bundled). Unpaired, it offers to scan the
-//! home computer's QR code. Paired, it asks this module for the home computer's page and
-//! shows it, with `window.oxbotDevice` standing in for the WebSocket: the
-//! page's messages travel through [`oxbot_device`]'s TLS link, pinned to the
-//! home computer's certificate. The page never holds the key and the phone opens no
-//! ports.
+//! home computer's QR code. Paired, it shows the chat page, built into the
+//! app ([`oxbot_device::page`]), with `window.oxbotDevice` standing in for
+//! the WebSocket: the page's messages travel through [`oxbot_device`]'s TLS
+//! link, pinned to the home computer's certificate. The page never holds
+//! the key and the phone opens no ports.
 //!
-//! Away from home, the app shows the last copy of the home computer's page and the
-//! phone's own copy of its chats ([`oxbot_device::copy`]), read-only, until
-//! the home computer can be reached again.
+//! The page opens at once with the phone's own copy of the family's data
+//! ([`oxbot_device::copy`]): chats, bots, the calendar, meal plan, grocery
+//! list and Records list. Opening the app also wakes a home computer that
+//! sleeps (a cloud home); once connected, its answers replace the copies as
+//! they come, with nothing said about it. Away from home, the copies stay,
+//! read-only, until the home computer can be reached again. After [`QUIET`]
+//! with nothing said either way, the link closes, so the home can go back
+//! to sleep.
 //!
 //! Web links open in the phone's browser, never in the app's window.
 //!
-//! A rented computer (oxbot's cloud): the owner signs in with their email
-//! instead of scanning a code ([`oxbot_device::cloud`]); the answer pairs
-//! like a scanned code.
+//! The start screen offers three ways in: "Start a family portal" (a computer in
+//! oxbot's cloud: the owner signs in with their email instead of scanning a
+//! code, see [`oxbot_device::cloud`]; the answer pairs like a scanned code),
+//! "Join a family" (a code or link from someone in the family), and, for
+//! the advanced, their own Mac running oxbot.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -36,6 +43,9 @@ use tokio::sync::{Mutex, mpsc};
 const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(15);
 /// How long without a word from the home computer before the link counts as lost.
 const SILENCE: std::time::Duration = std::time::Duration::from_secs(35);
+/// A home computer that sleeps: how long the link stays open with nothing
+/// said either way (pings don't count), so it can go back to sleep.
+const QUIET: std::time::Duration = std::time::Duration::from_secs(3 * 60);
 
 /// The app's window. On a Mac (the phone window, for testing) it has its
 /// own name, which the Mac app's own window never has.
@@ -65,8 +75,8 @@ struct Device {
     copy: std::sync::Mutex<Option<ChatCopy>>,
     /// Held while the Records copies are brought up to date: one at a time.
     syncing: Mutex<()>,
-    /// Whether the page now open has been given the phone's copy of the
-    /// chats (once per page: a reconnect asks only for what's newer).
+    /// Whether the page now open has been given the phone's copy of its
+    /// data (once per page: a reconnect asks only for what's newer).
     chats_shown: std::sync::atomic::AtomicBool,
     /// Signed in to the cloud but not yet paired (the computer couldn't be
     /// reached): kept to try again, in memory only. The pass in it lasts an
@@ -98,12 +108,24 @@ struct Status {
     person: String,
 }
 
-/// The home computer's page, and whether it's the copy from last time (the home computer
-/// can't be reached).
+/// The chat page, as the app carries it.
 #[derive(Debug, Clone, Serialize)]
 struct Page {
     html: String,
-    cached: bool,
+}
+
+/// The chat page built into this app (`crates/oxbot/ui-src`, built into
+/// `ui-dist/`), as one file: it opens at once, the home computer awake or
+/// not, and only the family's data comes from the home computer.
+fn built_in_page() -> &'static str {
+    static PAGE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    PAGE.get_or_init(|| {
+        oxbot_device::page::inline(
+            include_str!("../../../crates/oxbot/ui-dist/index.html"),
+            include_str!("../../../crates/oxbot/ui-dist/app.js"),
+            include_str!("../../../crates/oxbot/ui-dist/app.css"),
+        )
+    })
 }
 
 impl From<&Paired> for Status {
@@ -119,6 +141,13 @@ impl From<&Paired> for Status {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Wire {
+    /// The home computer is asleep and the link wasn't asked to wake it: the
+    /// page shows the phone's copies until the person sends something.
+    Asleep,
+    /// Waking the home computer first (a cloud home asleep): it takes a while.
+    Waking,
+    /// Records being copied to this phone: `done` of `total`.
+    Records { done: usize, total: usize },
     /// Connected to the home computer.
     Open,
     /// A message from the home computer (JSON text).
@@ -209,6 +238,7 @@ async fn forget(app: &AppHandle, device: &Device) {
 async fn sync_records(
     app: &AppHandle,
     device: &Device,
+    progress: impl FnMut(usize, usize),
 ) -> Result<oxbot_device::records::Synced, String> {
     let _one = device.syncing.lock().await;
     let Some(paired) = paired(app, device).await? else {
@@ -218,10 +248,15 @@ async fn sync_records(
     let list = oxbot_device::kept_records(&paired)
         .await
         .map_err(|e| e.to_string())?;
-    let done = oxbot_device::records::sync(&dir, &list, |id| {
-        let paired = paired.clone();
-        async move { oxbot_device::kept_record(&paired, id).await }
-    })
+    let done = oxbot_device::records::sync(
+        &dir,
+        &list,
+        |id| {
+            let paired = paired.clone();
+            async move { oxbot_device::kept_record(&paired, id).await }
+        },
+        progress,
+    )
     .await
     .map_err(|e| e.to_string())?;
     if done.fetched > 0 || done.removed > 0 || !done.failed.is_empty() {
@@ -235,10 +270,34 @@ async fn sync_records(
     Ok(done)
 }
 
+/// How far a Records sync is, for the page.
+#[derive(Debug, Clone, Serialize)]
+struct RecordsProgress {
+    done: usize,
+    total: usize,
+}
+
 /// The page asks for the Records to be brought up to date (they changed).
+/// A home computer asleep isn't woken for it unless `wake` (the person
+/// asked); the link's own sync catches up once it's awake.
 #[tauri::command]
-async fn records_sync(app: AppHandle, device: State<'_, Arc<Device>>) -> Result<(), String> {
-    sync_records(&app, &device).await.map(|_| ())
+async fn records_sync(
+    app: AppHandle,
+    device: State<'_, Arc<Device>>,
+    wake: Option<bool>,
+    progress: Channel<RecordsProgress>,
+) -> Result<(), String> {
+    if !wake.unwrap_or(false)
+        && let Some(paired) = paired(&app, &device).await?
+        && oxbot_device::needs_wake(&paired.home_computer)
+    {
+        return Ok(());
+    }
+    sync_records(&app, &device, |done, total| {
+        let _ = progress.send(RecordsProgress { done, total });
+    })
+    .await
+    .map(|_| ())
 }
 
 /// Opens record `id` in the phone's own app for its kind of file, from the
@@ -253,7 +312,7 @@ async fn record_open(
     let path = if let Some(path) = oxbot_device::records::copy_of(&dir, id) {
         path
     } else {
-        let done = sync_records(&app, &device).await?;
+        let done = sync_records(&app, &device, |_, _| {}).await?;
         if let Some((_, why)) = done.failed.iter().find(|(f, _)| *f == id) {
             return Err(format!("That record couldn't be fetched: {why}"));
         }
@@ -396,9 +455,10 @@ async fn pair_with(app: &AppHandle, device: &Device, link: &PairLink) -> Result<
     Ok(status)
 }
 
-/// Whether this build offers "Rent a computer". Only builds given an
-/// accounts service (`OXBOT_ACCOUNTS_URL`: a dev cloud, the phone window)
-/// do, until oxbot's cloud opens; the others show it as coming soon.
+/// Whether this build offers "Start a family portal" (a computer in oxbot's
+/// cloud). Only builds given an accounts service (`OXBOT_ACCOUNTS_URL`: a
+/// dev cloud, the phone window) do, until oxbot's cloud opens; the others
+/// show it as coming soon.
 #[tauri::command]
 fn cloud_offered() -> bool {
     cfg!(desktop) || option_env!("OXBOT_ACCOUNTS_URL").is_some()
@@ -424,6 +484,10 @@ enum SignedIn {
     /// A first sign-in: ask the person's name, then sign in again with it
     /// (the same code).
     NeedsName,
+    /// Asked to start a family portal: waiting for oxbot's approval
+    /// (`approved`: approved, its computer is starting). The page keeps
+    /// `ticket` and checks back with `cloud_signup_check`.
+    Waiting { ticket: String, approved: bool },
     /// Signed in and paired.
     Paired { status: Status },
     /// Signed in, but the computer couldn't be reached: try again with
@@ -449,18 +513,59 @@ async fn cloud_sign_in(
         &device_name(),
     )
     .await
-    .map_err(|e| match e {
+    .map_err(cloud_error)?;
+    let link = match signed {
+        SignIn::NeedsName => return Ok(SignedIn::NeedsName),
+        SignIn::Waiting { ticket } => {
+            return Ok(SignedIn::Waiting {
+                ticket,
+                approved: false,
+            });
+        }
+        SignIn::Pair(link) => link,
+    };
+    paired_by_sign_in(&app, &device, link).await
+}
+
+/// Checks a request to start a family portal (`ticket`, from
+/// [`SignedIn::Waiting`]); once it's ready, pairs as the owner. An error:
+/// it wasn't approved, or it ended (the page forgets the ticket).
+#[tauri::command]
+async fn cloud_signup_check(
+    app: AppHandle,
+    device: State<'_, Arc<Device>>,
+    ticket: String,
+) -> Result<SignedIn, String> {
+    let got = oxbot_device::cloud::signup_status(&accounts_url(), ticket.trim(), &device_name())
+        .await
+        .map_err(cloud_error)?;
+    match got {
+        oxbot_device::cloud::SignUp::Waiting { approved } => {
+            Ok(SignedIn::Waiting { ticket, approved })
+        }
+        oxbot_device::cloud::SignUp::Pair(link) => paired_by_sign_in(&app, &device, link).await,
+    }
+}
+
+/// Words for a failed call to oxbot's cloud.
+fn cloud_error(e: DeviceError) -> String {
+    match e {
         DeviceError::Unreachable => {
             "Can't reach oxbot just now. Check this phone is online.".to_owned()
         }
         other => other.to_string(),
-    })?;
-    let link = match signed {
-        SignIn::NeedsName => return Ok(SignedIn::NeedsName),
-        SignIn::Pair(link) => link,
-    };
+    }
+}
+
+/// Pairs with the link a sign-in gave, keeping it to try again if the
+/// computer doesn't wake in time.
+async fn paired_by_sign_in(
+    app: &AppHandle,
+    device: &Device,
+    link: PairLink,
+) -> Result<SignedIn, String> {
     *device.signed_in.lock().await = Some(link.clone());
-    match pair_with(&app, &device, &link).await {
+    match pair_with(app, device, &link).await {
         Ok(status) => {
             device.signed_in.lock().await.take();
             Ok(SignedIn::Paired { status })
@@ -533,44 +638,52 @@ async fn device_forget(app: AppHandle, device: State<'_, Arc<Device>>) -> Result
     Ok(())
 }
 
-/// The home computer's page, or the copy from last time if the home computer can't be
-/// reached. `"unpaired"` if the home computer removed this phone.
+/// Signs this phone out of its home computer: unpaired there first (so its
+/// key stops working), then forgotten here. The person's chats stay on the
+/// home computer; pairing again (a code, or the owner's sign-in) brings
+/// them back.
+#[tauri::command]
+async fn device_sign_out(app: AppHandle, device: State<'_, Arc<Device>>) -> Result<(), String> {
+    if let Some(paired) = paired(&app, &device).await? {
+        oxbot_device::sign_out(&paired).await.map_err(|e| match e {
+            DeviceError::Unreachable => {
+                "Can't reach your computer to sign out. Try again when it's reachable.".to_owned()
+            }
+            other => format!("Couldn't sign out: {other}"),
+        })?;
+    }
+    forget(&app, &device).await;
+    Ok(())
+}
+
+/// The chat page (built into the app: never waits for the home computer).
+/// `"unpaired"` if this phone isn't paired.
 #[tauri::command]
 async fn device_page(app: AppHandle, device: State<'_, Arc<Device>>) -> Result<Page, String> {
-    let Some(paired) = paired(&app, &device).await? else {
+    if paired(&app, &device).await?.is_none() {
         return Err("unpaired".to_owned());
-    };
-    // A new page: it starts from the phone's copy of the chats again.
+    }
+    // A new page: it starts from the phone's copy of the data again.
     device
         .chats_shown
         .store(false, std::sync::atomic::Ordering::SeqCst);
-    match oxbot_device::fetch(&paired, "/").await {
-        Ok((host, page)) => {
-            remember_host(&app, &device, &host).await;
-            if let Ok(path) = data_path(&app, "page.html") {
-                let _ = write_whole(&path, &page);
-            }
-            Ok(Page {
-                html: String::from_utf8_lossy(&page).into_owned(),
-                cached: false,
-            })
-        }
-        Err(DeviceError::Unpaired) => {
-            forget(&app, &device).await;
-            Err("unpaired".to_owned())
-        }
-        Err(e) => match data_path(&app, "page.html").map(std::fs::read_to_string) {
-            Ok(Ok(html)) => Ok(Page { html, cached: true }),
-            _ => Err(e.to_string()),
-        },
+    // The home computer's page, kept by app versions before this one.
+    if let Ok(old) = data_path(&app, "page.html") {
+        let _ = std::fs::remove_file(old);
     }
+    Ok(Page {
+        html: built_in_page().to_owned(),
+    })
 }
 
 /// Opens the link to the home computer; what arrives goes to `events`. Replaces any
 /// link already open.
-/// The chats kept on the phone, shown at once (once per page): the page
-/// then asks the home computer only for what came after them.
-fn show_kept_chats(app: &AppHandle, device: &Device, person: &str, events: &Channel<Wire>) {
+/// Everything kept on the phone, shown the moment the page opens (once
+/// per page), whether the home computer is awake, waking or away: the
+/// bots, settings and the Home's lists, then the chats. The home
+/// computer's fresh answers replace them as they come, and the page asks
+/// it only for messages newer than these.
+fn show_kept(app: &AppHandle, device: &Device, person: &str, events: &Channel<Wire>) {
     if device
         .chats_shown
         .swap(true, std::sync::atomic::Ordering::SeqCst)
@@ -579,7 +692,7 @@ fn show_kept_chats(app: &AppHandle, device: &Device, person: &str, events: &Chan
     }
     let mut kept = Vec::new();
     with_copy(app, device, person, |copy| {
-        kept = copy.chats()?;
+        kept = copy.replay()?;
         Ok(())
     });
     for text in kept {
@@ -587,11 +700,14 @@ fn show_kept_chats(app: &AppHandle, device: &Device, person: &str, events: &Chan
     }
 }
 
+/// `wake`: whether to wake a home computer that's asleep (pages made before
+/// it always did); if not, the page hears [`Wire::Asleep`].
 #[tauri::command]
 async fn device_open(
     app: AppHandle,
     device: State<'_, Arc<Device>>,
     events: Channel<Wire>,
+    wake: Option<bool>,
 ) -> Result<(), String> {
     let device = Arc::clone(&device);
     let Some(paired) = paired(&app, &device).await? else {
@@ -601,17 +717,43 @@ async fn device_open(
         });
         return Ok(());
     };
+    show_kept(&app, &device, &paired.person, &events);
+    let asleep = oxbot_device::needs_wake(&paired.home_computer);
+    // Not asked to wake it: only if this phone missed something there
+    // (accounts says, without waking it), to catch up.
+    let catch_up = asleep
+        && !wake.unwrap_or(true)
+        && oxbot_device::missed_anything(&paired.home_computer)
+            .await
+            .unwrap_or_else(|err| {
+                tracing::info!(%err, "couldn't ask whether this phone missed anything");
+                false
+            });
+    if catch_up {
+        tracing::info!("this phone missed something: waking the home computer to catch up");
+    }
+    if asleep && !wake.unwrap_or(true) && !catch_up {
+        device.link.lock().await.take();
+        let _ = events.send(Wire::Asleep);
+        return Ok(());
+    }
     let (tx, mut outgoing) = mpsc::channel::<String>(64);
     *device.link.lock().await = Some(tx.clone());
-    show_kept_chats(&app, &device, &paired.person, &events);
+    let sleeps = paired.home_computer.wake.is_some();
     tauri::async_runtime::spawn(async move {
+        if asleep {
+            let _ = events.send(Wire::Waking);
+        }
         let socket = match oxbot_device::connect(&paired).await {
             Ok((host, socket)) => {
                 remember_host(&app, &device, &host).await;
                 // Connected: the Records copies catch up, out of the way.
-                let (app, device) = (app.clone(), Arc::clone(&device));
+                let (app, device, events) = (app.clone(), Arc::clone(&device), events.clone());
                 tauri::async_runtime::spawn(async move {
-                    if let Err(err) = sync_records(&app, &device).await {
+                    let progress = |done, total| {
+                        let _ = events.send(Wire::Records { done, total });
+                    };
+                    if let Err(err) = sync_records(&app, &device, progress).await {
                         tracing::warn!(%err, "couldn't sync the Records");
                     }
                 });
@@ -621,17 +763,6 @@ async fn device_open(
                 let unpaired = matches!(e, DeviceError::Unpaired);
                 if unpaired {
                     forget(&app, &device).await;
-                } else {
-                    // Away from the home computer: the bots and settings
-                    // from last time, to go with the chats shown already.
-                    let mut kept = Vec::new();
-                    with_copy(&app, &device, &paired.person, |copy| {
-                        kept = copy.latest()?;
-                        Ok(())
-                    });
-                    for text in kept {
-                        let _ = events.send(Wire::Msg { text });
-                    }
                 }
                 let _ = events.send(Wire::Closed {
                     reason: e.to_string(),
@@ -646,12 +777,17 @@ async fn device_open(
         // silence: ping every 15 s and give up after 35 s without a word.
         let mut beat = tokio::time::interval(HEARTBEAT);
         let mut heard = tokio::time::Instant::now();
+        // Something said either way (not pings): a home that sleeps closes
+        // the link after QUIET without it.
+        let mut said = tokio::time::Instant::now();
+        let mut quiet = false;
         let reason = loop {
             tokio::select! {
                 frame = stream.next() => {
                     heard = tokio::time::Instant::now();
                     match frame {
                         Some(Ok(Message::Text(text))) => {
+                            said = tokio::time::Instant::now();
                             with_copy(&app, &device, &paired.person, |copy| copy.record(&text, now_ms()));
                             if events.send(Wire::Msg { text: text.to_string() }).is_err() {
                                 break "the page went away".to_owned();
@@ -664,6 +800,7 @@ async fn device_open(
                 }
                 out = outgoing.recv() => match out {
                     Some(text) => {
+                        said = tokio::time::Instant::now();
                         if let Err(e) = sink.send(Message::Text(text.into())).await {
                             break e.to_string();
                         }
@@ -675,6 +812,10 @@ async fn device_open(
                     if heard.elapsed() > SILENCE {
                         break "the home computer stopped answering".to_owned();
                     }
+                    if sleeps && said.elapsed() > QUIET {
+                        quiet = true;
+                        break "quiet: letting the home computer sleep".to_owned();
+                    }
                     if let Err(e) = sink.send(Message::Ping(Vec::new().into())).await {
                         break e.to_string();
                     }
@@ -682,6 +823,11 @@ async fn device_open(
             }
         };
         let _ = sink.close().await;
+        if quiet {
+            tracing::info!("closed the quiet link, so the home computer can sleep");
+            let _ = events.send(Wire::Asleep);
+            return;
+        }
         let _ = events.send(Wire::Closed {
             reason,
             unpaired: false,
@@ -831,6 +977,7 @@ pub fn run() -> anyhow::Result<()> {
             device_pair,
             device_scan,
             device_forget,
+            device_sign_out,
             device_page,
             device_open,
             device_send,
@@ -841,6 +988,7 @@ pub fn run() -> anyhow::Result<()> {
             cloud_offered,
             cloud_send_code,
             cloud_sign_in,
+            cloud_signup_check,
             cloud_pair_again
         ])
         .run(tauri::generate_context!())

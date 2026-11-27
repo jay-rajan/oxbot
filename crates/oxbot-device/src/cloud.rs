@@ -5,6 +5,10 @@
 //! The answer is what a pairing QR code holds: the home's certificate to
 //! pin, its wake service with this device's own wake key, and a one-time
 //! pass in place of a pairing code. [`crate::pair`] then pairs as usual.
+//!
+//! Someone new asks to start a family portal the same way: their sign-in
+//! answers [`SignIn::Waiting`] with a ticket, and [`signup_status`] checks
+//! back until oxbot has approved them and their computer is up.
 
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +22,24 @@ pub enum SignIn {
     /// A first sign-in: ask the person's name, then send the same code
     /// again with it (it wasn't used up).
     NeedsName,
+    /// Asked to start a family portal: waiting for oxbot's approval. Check
+    /// back with [`signup_status`] and this ticket (keep it).
+    Waiting {
+        /// What to check back with.
+        ticket: String,
+    },
+}
+
+/// Where a request to start a family portal is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignUp {
+    /// Still waiting: for approval, or (`approved`) for its computer to start.
+    Waiting {
+        /// Approved; its computer is starting.
+        approved: bool,
+    },
+    /// Ready: pair with this, as after a sign-in.
+    Pair(PairLink),
 }
 
 /// Emails a sign-in code to `email`, if it may sign in. The answer is the
@@ -41,6 +63,21 @@ pub async fn send_code(accounts: &str, email: &str) -> Result<(), DeviceError> {
 }
 
 /// The sign-in answer, as accounts sends it.
+#[derive(Debug, Deserialize)]
+struct PendingReply {
+    pending: Pending,
+}
+
+#[derive(Debug, Deserialize)]
+struct Pending {
+    ticket: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct StatusReply {
+    status: String,
+}
+
 #[derive(Debug, Deserialize)]
 struct Finished {
     device: FinishedDevice,
@@ -96,12 +133,62 @@ pub async fn sign_in(
     )
     .await?;
     match status {
-        200 => {}
-        422 => return Ok(SignIn::NeedsName),
-        503 => return Err(DeviceError::Busy(service_message(&answer))),
-        _ => return Err(DeviceError::Refused(service_message(&answer))),
+        200 => pair_link(&answer).map(SignIn::Pair),
+        202 => {
+            let reply: PendingReply = serde_json::from_slice(&answer).map_err(|e| bad(&e))?;
+            Ok(SignIn::Waiting {
+                ticket: reply.pending.ticket,
+            })
+        }
+        422 => Ok(SignIn::NeedsName),
+        503 => Err(DeviceError::Busy(service_message(&answer))),
+        _ => Err(DeviceError::Refused(service_message(&answer))),
     }
-    let done: Finished = serde_json::from_slice(&answer).map_err(|e| bad(&e))?;
+}
+
+#[derive(Serialize)]
+struct Check<'a> {
+    ticket: &'a str,
+    device: &'a str,
+}
+
+/// Checks a request to start a family portal (the `ticket` from
+/// [`SignIn::Waiting`]), registering this device (`device`) for its owner
+/// once it's ready. The ticket is used up then.
+///
+/// # Errors
+/// Accounts can't be reached, or says no: not approved, or the request
+/// ended (its reason, in words).
+pub async fn signup_status(
+    accounts: &str,
+    ticket: &str,
+    device: &str,
+) -> Result<SignUp, DeviceError> {
+    let bad = |e: &dyn std::fmt::Display| DeviceError::BadReply(e.to_string());
+    let body = serde_json::to_vec(&Check { ticket, device }).map_err(|e| bad(&e))?;
+    let (status, answer) = post_service(
+        &format!("{}/api/v1/signup/status", base(accounts)),
+        None,
+        Some(body),
+    )
+    .await?;
+    match status {
+        200 => pair_link(&answer).map(SignUp::Pair),
+        202 => {
+            let reply: StatusReply = serde_json::from_slice(&answer).map_err(|e| bad(&e))?;
+            Ok(SignUp::Waiting {
+                approved: reply.status == "setting_up",
+            })
+        }
+        503 => Err(DeviceError::Busy(service_message(&answer))),
+        _ => Err(DeviceError::Refused(service_message(&answer))),
+    }
+}
+
+/// The pairing link in a sign-in's answer.
+fn pair_link(answer: &[u8]) -> Result<PairLink, DeviceError> {
+    let bad = |e: &dyn std::fmt::Display| DeviceError::BadReply(e.to_string());
+    let done: Finished = serde_json::from_slice(answer).map_err(|e| bad(&e))?;
     let fingerprint = done.home.fingerprint.to_ascii_lowercase();
     if fingerprint.len() != 64 || !fingerprint.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(bad(&"no certificate for the computer"));
@@ -109,7 +196,7 @@ pub async fn sign_in(
     if !Wake::usable(&done.home.wake_url) || done.device.wake_key.is_empty() {
         return Err(bad(&"no way to wake the computer"));
     }
-    Ok(SignIn::Pair(PairLink {
+    Ok(PairLink {
         home_computer: HomeComputer {
             // The wake service says where it is.
             hosts: Vec::new(),
@@ -121,7 +208,7 @@ pub async fn sign_in(
             }),
         },
         code: done.home.pairing_pass,
-    }))
+    })
 }
 
 fn base(accounts: &str) -> &str {

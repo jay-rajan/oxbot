@@ -6,7 +6,7 @@
 // opens that page straight away). The tab it was left on is kept for next time.
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { BackIcon, Dialog, DialogFrame, IconButton, Tabs } from "../../components/ui";
+import { BackIcon, Banner, Dialog, DialogFrame, IconButton, Tabs } from "../../components/ui";
 import type { SettingsTab } from "../../state/activity";
 import { local } from "../../state/store";
 import { useMedia } from "../Calendar/HomeMode";
@@ -175,6 +175,7 @@ export function SettingsDialog() {
         className={phone ? "settings-frame phone" : "settings-frame"}
         bodyClassName="settings-body"
       >
+        <WakeNote />
         {onMenu ? (
           <SettingsMenu
             go={(id) => {
@@ -213,5 +214,21 @@ export function SettingsDialog() {
         </div>
       </DialogFrame>
     </Dialog>
+  );
+}
+
+/** On a phone: a change made here waits for the home computer (still
+ *  starting); it's saved once it's up. Nothing is said otherwise. */
+function WakeNote() {
+  const { phone } = useApp();
+  const status = useSel((s) => s.connection.status);
+  const changes = useSel((s) => s.connection.heldChanges);
+  if (!phone || status === "open" || changes === 0) return null;
+  const name = phone.homeComputer || "the home computer";
+  const text = `Starting ${name}… This takes a few seconds; your change is saved as soon as it's up.`;
+  return (
+    <Banner className="settings-wake" id="settingsWake" role="status">
+      {text}
+    </Banner>
   );
 }

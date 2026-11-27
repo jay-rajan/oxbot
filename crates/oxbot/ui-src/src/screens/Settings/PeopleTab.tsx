@@ -11,7 +11,8 @@ import { Banner, Button, cx, ErrorText, IconButton, Input, List, ListRow, PlusIc
 import type { DeviceInfo, Person } from "../../net/protocol";
 import { local } from "../../state/store";
 import { ProfileFields, useProfileDraft } from "../Welcome/ProfileFields";
-import { profileEdit } from "../Welcome/profile";
+import { confirmMissing, profileEdit } from "../Welcome/profile";
+import { deviceBridge } from "../../web/address";
 import { doorHere, seenText } from "./format";
 import { useArm } from "./useArm";
 
@@ -387,20 +388,56 @@ function MeForm() {
       }
       setErr(null);
       send({ type: "set_profile", profile: r.edit });
+      toast("Saved.");
     }
-    toast("Saved.");
   };
   return (
+    <>
     <form id="meForm" className="profile-form" ref={formRef} onSubmit={save}>
       {view && draft ? <ProfileFields boxId="meFields" view={view} draft={draft} onChange={setDraft} /> : <div id="meFields" />}
       <ErrorText id="meErr" hidden={!err}>
         {err}
       </ErrorText>
       <div className="btn-row">
-        <Button kind="primary" type="submit">
+        <Button kind="primary" type="submit" disabled={confirmMissing(draft, view)}>
           Save
         </Button>
       </div>
     </form>
+    <SignOut />
+    </>
+  );
+}
+
+/** On a phone: sign this phone out of the home computer. Your chats and
+ *  bots stay there; pairing again brings them back. */
+function SignOut() {
+  const bridge = deviceBridge(window);
+  const { armed, fire } = useArm();
+  const [err, setErr] = useState<string | null>(null);
+  const signOut = bridge?.signOut;
+  if (!signOut) return null;
+  const go = async () => {
+    if (!fire("signOut")) return;
+    setErr(null);
+    try {
+      await signOut();
+    } catch (e) {
+      setErr(String(e));
+    }
+  };
+  return (
+    <div className="sign-out">
+      <p className="muted">
+        Sign this phone out of the home computer. Your chats and bots stay there; to come back, pair again with a code from an administrator (or, for a rented computer's owner,
+        sign in with your email).
+      </p>
+      <Button id="signOut" onClick={go}>
+        {armed === "signOut" ? "Yes, sign out" : "Sign out of this computer"}
+      </Button>
+      <ErrorText id="signOutErr" hidden={!err}>
+        {err}
+      </ErrorText>
+    </div>
   );
 }

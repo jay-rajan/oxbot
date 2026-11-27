@@ -21,8 +21,28 @@ import "./notes.css";
 
 const KIND_ICON: Record<string, string> = { pdf: "📄", image: "🖼️", text: "📝", document: "📃", sheet: "📊", slides: "📽️", video: "🎞️" };
 
+/** How far copying Records to this phone is: `done` of `total`, until a
+ *  moment after it finishes; null when nothing's being copied. */
+function useRecordsSync(): { done: number; total: number } | null {
+  const [at, setAt] = useState<{ done: number; total: number } | null>(null);
+  useEffect(() => {
+    let hide: ReturnType<typeof setTimeout> | undefined;
+    const stop = deviceBridge(window)?.onRecordsSync?.((done, total) => {
+      clearTimeout(hide);
+      setAt({ done, total });
+      if (done >= total) hide = setTimeout(() => setAt(null), 3000);
+    });
+    return () => {
+      clearTimeout(hide);
+      stop?.();
+    };
+  }, []);
+  return at;
+}
+
 export function NotesView() {
   const { send, dispatch, toast } = useApp();
+  const copying = useRecordsSync();
   const notes = useSel((s) => s.notes.notes);
   const loaded = useSel((s) => s.notes.loaded);
   const changed = useSel((s) => s.notes.changed);
@@ -80,6 +100,15 @@ export function NotesView() {
           <Button kind="quiet" size="sm" onClick={() => setDeleted(null)}>
             Dismiss
           </Button>
+        </div>
+      ) : null}
+      {copying ? (
+        <div className="cal-saved" role="status" id="recordsSync">
+          <span>
+            {copying.done < copying.total
+              ? `Copying Records to this phone: ${copying.done} of ${copying.total}…`
+              : "Records are up to date on this phone."}
+          </span>
         </div>
       ) : null}
       <div className="notes-find">

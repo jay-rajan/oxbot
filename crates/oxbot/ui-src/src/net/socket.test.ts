@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backoffMs, socketUrl } from "./socket";
+import { backoffMs, connect, socketUrl } from "./socket";
 
 describe("socket address", () => {
   it("carries the key", () => {
@@ -16,5 +16,55 @@ describe("socket address", () => {
   it("backs off up to 10 s (5 s on a phone)", () => {
     expect([0, 1, 2, 5].map((r) => backoffMs(r, false))).toEqual([500, 1000, 2000, 10000]);
     expect(backoffMs(9, true)).toBe(5000);
+  });
+});
+
+/** A stand-in for the phone app's socket: the test says what happens. */
+class FakePhoneSocket {
+  readyState = 0;
+  onopen: (() => void) | null = null;
+  onclose: (() => void) | null = null;
+  onmessage: ((e: { data: string }) => void) | null = null;
+  onwaking?: () => void;
+  onasleep?: () => void;
+  sent: string[] = [];
+  constructor(readonly wake: boolean) {}
+  send(text: string) { this.sent.push(text); }
+  close() { this.readyState = 3; }
+}
+
+describe("a home computer that sleeps", () => {
+  it("stays asleep until something wakes it, then connects", () => {
+    const made: FakePhoneSocket[] = [];
+    const socket = connect({
+      open: (wake) => {
+        const s = new FakePhoneSocket(wake);
+        made.push(s);
+        return s as unknown as WebSocket;
+      },
+      phone: true,
+    });
+    const seen: string[] = [];
+    socket.onStatus((s) => seen.push(s));
+    // The first open doesn't wake it: the app says it's asleep.
+    expect(made[0]?.wake).toBe(false);
+    made[0]!.readyState = 3;
+    made[0]!.onasleep?.();
+    // A drop of an asleep socket isn't retried; reconnectNow asks again, still without waking.
+    socket.reconnectNow();
+    expect(made.map((s) => s.wake)).toEqual([false, false]);
+    made[1]!.readyState = 3;
+    made[1]!.onasleep?.();
+    // Sending wakes it.
+    socket.wake();
+    const woken = made[2]!;
+    expect(woken.wake).toBe(true);
+    woken.onwaking?.();
+    woken.readyState = 1;
+    woken.onopen?.();
+    expect(seen).toEqual(["asleep", "connecting", "asleep", "connecting", "waking", "open"]);
+    // Connected: wake does nothing more.
+    socket.wake();
+    expect(made).toHaveLength(3);
   });
 });

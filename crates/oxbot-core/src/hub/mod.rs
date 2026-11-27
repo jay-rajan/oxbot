@@ -32,8 +32,8 @@ mod elements;
 mod engine_prefs;
 mod engines;
 mod home;
-mod kids;
 mod idle;
+mod kids;
 mod looped;
 mod meals;
 mod net_log;
@@ -131,6 +131,9 @@ pub struct HubConfig {
     /// [`Hub::person_named`]) and a name alone gets nobody new.
     #[cfg(any(test, feature = "test-people"))]
     pub enrol_named_viewers: bool,
+    /// The AI comes from oxbot's own service (a cloud home), not the
+    /// household's own AI account: there's no third party's terms to accept.
+    pub ai_from_service: bool,
     /// oxbot's own loop for `OpenRouter` bots: its model client and key.
     /// Codex bots need it too (its tools, routing, limits and meter).
     /// `None`: no bot can run here.
@@ -187,6 +190,7 @@ impl HubConfig {
             max_steps: 50,
             checkpoint_wait: Duration::from_mins(1),
             e2e: false,
+            ai_from_service: false,
             openrouter: None,
             codex: None,
             #[cfg(any(test, feature = "test-people"))]

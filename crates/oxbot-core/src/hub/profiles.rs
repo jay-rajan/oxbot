@@ -189,6 +189,7 @@ impl Hub {
             welcome: rec.as_ref().is_some_and(|r| r.welcome_due),
             owner_confirm: role == Role::Owner
                 && rec.as_ref().is_none_or(|r| r.owner_ok_ms.is_none()),
+            ai_from_service: self.config.ai_from_service,
         }))
     }
 

@@ -6,8 +6,15 @@
 // browser events come in from main.tsx (see ../web/).
 import type { ClientMsg, ServerMsg } from "./protocol";
 
-/** Where the connection is. */
-export type SocketStatus = "connecting" | "open" | "closed";
+/** Where the connection is. `waking`: still connecting, but the home
+ *  computer is being woken first (a cloud home asleep), which takes a while.
+ *  `asleep`: the home computer sleeps and nothing asked to wake it (see
+ *  [`Socket.wake`]); no retries until then. */
+export type SocketStatus = "connecting" | "waking" | "open" | "closed" | "asleep";
+
+/** The phone app's socket also says when the home computer is asleep, or
+ *  being woken. */
+type PhoneSocket = WebSocket & { onwaking?: () => void; onasleep?: () => void };
 
 /** WebSocket's readyState values (not read from a global, to stay neutral). */
 const OPEN = 1;
@@ -34,10 +41,16 @@ export function backoffMs(retry: number, phone: boolean): number {
   return Math.min(phone ? 5000 : 10000, 500 * 2 ** retry);
 }
 
+/** Asleep: how often to ask again (the phone app checks, without waking
+ *  it, whether anything changed there; if so it wakes it to catch up). */
+export const ASLEEP_CHECK_MS = 2 * 60 * 1000;
+
 /** How to connect. */
 export interface ConnectOptions {
-  /** Opens a new WebSocket (or a WebSocket-like object from the phone app). */
-  open: () => WebSocket;
+  /** Opens a new WebSocket (or a WebSocket-like object from the phone app).
+   *  `wake`: whether to wake a home computer that sleeps (only the phone
+   *  app's socket tells; a browser's always connects). */
+  open: (wake: boolean) => WebSocket;
   /** On a phone: retries come faster. */
   phone: boolean;
   /** After a drop, whether to wait for `reconnectNow` instead of retrying
@@ -56,6 +69,9 @@ export interface Socket {
   /** Tries now instead of waiting out the back-off (the network or the app
    *  is back). Does nothing while connected or connecting. */
   reconnectNow(): void;
+  /** Connects, waking a home computer that sleeps (something is to be
+   *  sent). Does nothing while connected or connecting. */
+  wake(): void;
 }
 
 /** Connects, and keeps reconnecting. */
@@ -76,9 +92,18 @@ export function connect(opts: ConnectOptions): Socket {
     return true;
   };
 
-  const open = () => {
+  let asleep = false;
+  const open = (wake = false) => {
+    asleep = false;
     setStatus("connecting");
-    ws = opts.open();
+    ws = opts.open(wake);
+    (ws as PhoneSocket).onwaking = () => setStatus("waking");
+    (ws as PhoneSocket).onasleep = () => {
+      asleep = true;
+      clearTimeout(retryTimer);
+      setStatus("asleep");
+      if (!opts.holdRetries?.()) retryTimer = setTimeout(() => open(), ASLEEP_CHECK_MS);
+    };
     ws.onopen = () => {
       retry = 0;
       setStatus("open");
@@ -124,6 +149,12 @@ export function connect(opts: ConnectOptions): Socket {
       clearTimeout(retryTimer);
       retry = 0;
       open();
+    },
+    wake() {
+      if (ws && ws.readyState !== CLOSED && !asleep) return;
+      clearTimeout(retryTimer);
+      retry = 0;
+      open(true);
     },
   };
 }

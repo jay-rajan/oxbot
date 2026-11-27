@@ -15,6 +15,9 @@ pub type Pending<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub struct PassHolder {
     /// The person's name.
     pub person: String,
+    /// The home's owner (the family's, to the service): their device pairs
+    /// as the home computer's person, an administrator.
+    pub owner: bool,
 }
 
 /// Keeps the service's list of devices in step with the home's.

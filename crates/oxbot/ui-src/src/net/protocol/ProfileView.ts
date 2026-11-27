@@ -67,6 +67,11 @@ can_edit_area: boolean,
 welcome: boolean, 
 /**
  * They're the owner and haven't confirmed they're 18 or older and
- * accept `OpenRouter`'s terms yet.
+ * accept the terms yet.
  */
-owner_confirm: boolean, };
+owner_confirm: boolean, 
+/**
+ * The home's AI comes from oxbot's own service (a rented computer):
+ * the owner accepts oxbot's terms only, not an AI account's.
+ */
+ai_from_service: boolean, };

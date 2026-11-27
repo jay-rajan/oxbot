@@ -29,10 +29,17 @@ pub struct Synced {
 /// Brings the copies in `dir` in line with `list`: fetches (with `fetch`)
 /// each record that's new or changed, removes those no longer listed. A
 /// record that fails stays as it was and is tried again next time.
+/// `progress(done, total)` hears how many of the fetches are done (first
+/// with 0, and only when there's something to fetch).
 ///
 /// # Errors
 /// `dir` can't be written.
-pub async fn sync<F, Fut>(dir: &Path, list: &[KeptRecord], mut fetch: F) -> std::io::Result<Synced>
+pub async fn sync<F, Fut>(
+    dir: &Path,
+    list: &[KeptRecord],
+    mut fetch: F,
+    mut progress: impl FnMut(usize, usize),
+) -> std::io::Result<Synced>
 where
     F: FnMut(i64) -> Fut,
     Fut: Future<Output = Result<Vec<u8>, DeviceError>>,
@@ -49,17 +56,23 @@ where
         }
         stays
     });
-    for record in list {
-        let current = kept.iter().any(|k| {
+    let current = |kept: &[KeptRecord], record: &KeptRecord| {
+        kept.iter().any(|k| {
             k.updated_ms == record.updated_ms
                 && k.size == record.size
                 && k.name == record.name
                 && file_of(dir, k).is_file()
-        });
-        if current {
-            continue;
-        }
-        match fetch(record.id).await {
+        })
+    };
+    let wanted: Vec<&KeptRecord> = list.iter().filter(|r| !current(&kept, r)).collect();
+    let total = wanted.len();
+    if total > 0 {
+        progress(0, total);
+    }
+    for (n, record) in wanted.into_iter().enumerate() {
+        let got = fetch(record.id).await;
+        progress(n + 1, total);
+        match got {
             Ok(bytes) => {
                 let folder = dir.join(record.id.to_string());
                 // Whatever was here before (an older name) goes.
@@ -161,7 +174,7 @@ mod tests {
             }
         };
         let list = [rec(1, "Report card.pdf", 10), rec(2, "x-ray.jpg", 10)];
-        let done = sync(&dir, &list, fetch).await.unwrap();
+        let done = sync(&dir, &list, fetch, |_, _| {}).await.unwrap();
         assert_eq!((done.fetched, done.removed), (2, 0));
         let one = copy_of(&dir, 1).unwrap();
         assert!(one.ends_with("1/Report card.pdf"), "{}", one.display());
@@ -169,13 +182,13 @@ mod tests {
 
         // Nothing changed: nothing fetched.
         asked.lock().unwrap().clear();
-        let done = sync(&dir, &list, fetch).await.unwrap();
+        let done = sync(&dir, &list, fetch, |_, _| {}).await.unwrap();
         assert_eq!(done, Synced::default());
         assert!(asked.lock().unwrap().is_empty());
 
         // One renamed, one no longer this phone's, one that fails.
         let list = [rec(1, "Report card Nov.pdf", 20), rec(9, "secret.pdf", 5)];
-        let done = sync(&dir, &list, fetch).await.unwrap();
+        let done = sync(&dir, &list, fetch, |_, _| {}).await.unwrap();
         assert_eq!((done.fetched, done.removed), (1, 1));
         assert_eq!(done.failed.len(), 1);
         assert!(copy_of(&dir, 2).is_none() && !dir.join("2").exists());

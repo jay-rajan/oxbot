@@ -136,10 +136,23 @@ function Offline() {
   const status = useSel((s) => s.connection.status);
   const ever = useSel((s) => s.connection.everConnected);
   const failed = useSel((s) => s.chat.failedOnce);
-  // Shown once a connection was lost (or never came), not while first connecting.
-  const hidden = status === "open" || (!ever && !failed);
-  const text = phone
-    ? `Not connected to ${phone.homeComputer || "the home computer"}. Waiting for home Wi-Fi…`
+  const message = useSel((s) => s.connection.sendWhenOpen);
+  const changes = useSel((s) => s.connection.heldChanges > 0);
+  const sending = message || changes;
+  const name = phone?.homeComputer || "the home computer";
+  // On a phone the page shows its own copy of everything while the home
+  // computer starts, so nothing is said about it: only a change or message
+  // waiting for it, or a home computer that can't be reached.
+  const quiet = !!phone && !sending && (status === "waking" || status === "asleep" || status === "connecting");
+  // Elsewhere: shown once a connection was lost (or never came), not while
+  // first connecting.
+  const hidden = status === "open" || quiet || (!ever && !failed && !sending);
+  const text = message
+    ? `Starting ${name}… This takes a few seconds; your message goes as soon as it's up.`
+    : sending
+    ? `Starting ${name}… This takes a few seconds; your change is saved as soon as it's up.`
+    : phone
+    ? `Can't reach ${name} right now. Trying again…`
     : !hasKey
       ? "This window isn't oxbot's own. Open oxbot from its app, or with the link `oxbot serve` printed."
       : "Lost the connection to oxbot. Reconnecting…";

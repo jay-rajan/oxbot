@@ -7,7 +7,7 @@ import { useApp, useSel } from "../../app/context";
 import { Button, Dialog, DialogForm, ErrorText } from "../../components/ui";
 import { KeepAwakeSwitch } from "../Settings/GeneralTab";
 import { ProfileFields, useProfileDraft } from "./ProfileFields";
-import { profileEdit } from "./profile";
+import { confirmMissing, profileEdit } from "./profile";
 import { Board } from "../../components/Board";
 import "./welcome.css";
 
@@ -61,7 +61,7 @@ function WelcomeForm() {
       titleId="welcomeTitle"
       onSubmit={save}
       footer={
-        <Button kind="primary" type="submit">
+        <Button kind="primary" type="submit" disabled={confirmMissing(draft, profile)}>
           Save and start
         </Button>
       }

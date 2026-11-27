@@ -56,7 +56,10 @@ impl Hub {
     /// oxbot's lines after a message for `person`: what they let bots know
     /// about them, and for a kid, [`KID_RULES`].
     pub(super) fn asker_lines(&self, person: Option<&PersonId>) -> Vec<String> {
-        let mut lines: Vec<String> = person.and_then(|p| self.about_line(p)).into_iter().collect();
+        let mut lines: Vec<String> = person
+            .and_then(|p| self.about_line(p))
+            .into_iter()
+            .collect();
         if self.is_kid(person) {
             lines.push(KID_RULES.to_owned());
         }
@@ -80,7 +83,9 @@ impl Hub {
         };
         let messages = vec![
             oxbot_llm::Message::system(CHECK_RULES),
-            oxbot_llm::Message::user(format!("The child's message:\n<message>\n{text}\n</message>")),
+            oxbot_llm::Message::user(format!(
+                "The child's message:\n<message>\n{text}\n</message>"
+            )),
         ];
         match engine
             .ask(

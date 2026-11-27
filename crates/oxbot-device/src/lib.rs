@@ -22,6 +22,7 @@
 
 pub mod cloud;
 pub mod copy;
+pub mod page;
 pub mod records;
 
 use std::sync::Arc;
@@ -276,6 +277,27 @@ pub async fn fetch(paired: &Paired, path: &str) -> Result<(String, Vec<u8>), Dev
     request(&paired.home_computer, "GET", path, Some(&paired.key), None).await
 }
 
+/// Signs this device out of the home computer: it's unpaired there (its
+/// key, and a cloud home's wake key for it, stop working). The person and
+/// their chats stay on the home computer. Already removed counts as done.
+///
+/// # Errors
+/// The home computer can't be reached, or refuses.
+pub async fn sign_out(paired: &Paired) -> Result<(), DeviceError> {
+    match request(
+        &paired.home_computer,
+        "POST",
+        "/sign-out",
+        Some(&paired.key),
+        Some(b""),
+    )
+    .await
+    {
+        Ok(_) | Err(DeviceError::Unpaired) => Ok(()),
+        Err(err) => Err(err),
+    }
+}
+
 /// The records this phone keeps a copy of (see [`records`]).
 ///
 /// # Errors
@@ -528,16 +550,63 @@ fn forget_woken(wake: &Wake) {
         .remove(&wake.url);
 }
 
-/// Where the home is, awake: from the last minute, or by asking its wake
-/// service (which starts it if it's asleep, and answers once it's ready).
-async fn woken(wake: &Wake) -> Result<Vec<String>, DeviceError> {
-    if let Some((at, hosts)) = woken_cache()
+/// Whether this device missed anything on `home_computer` since it was last
+/// connected, asked of its wake service's accounts (without waking it). A
+/// home that doesn't sleep, or a wake service that can't say: true.
+///
+/// # Errors
+/// Accounts can't be reached, or refused this device.
+pub async fn missed_anything(home_computer: &HomeComputer) -> Result<bool, DeviceError> {
+    let Some(wake) = &home_computer.wake else {
+        return Ok(true);
+    };
+    let Some(base) = wake.url.strip_suffix("/api/v1/wake") else {
+        return Ok(true);
+    };
+    let (status, body) =
+        post_service(&format!("{base}/api/v1/changes"), Some(&wake.key), None).await?;
+    match status {
+        200 => serde_json::from_slice::<serde_json::Value>(&body)
+            .map(|v| v["changed"].as_bool().unwrap_or(true))
+            .map_err(|e| DeviceError::BadReply(e.to_string())),
+        401 => Err(DeviceError::Unpaired),
+        // Accounts older than this: it can't say.
+        404 => Ok(true),
+        _ => Err(DeviceError::Refused(service_message(&body))),
+    }
+}
+
+/// Where the home is, if a wake service said so in the last minute.
+fn recently_woken(wake: &Wake) -> Option<Vec<String>> {
+    woken_cache()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(&wake.url)
-        && at.elapsed() < WAKE_KEPT
-    {
-        return Ok(hosts.clone());
+        .filter(|(at, _)| at.elapsed() < WAKE_KEPT)
+        .map(|(_, hosts)| hosts.clone())
+}
+
+/// Whether connecting to `home_computer` asks its wake service first (it
+/// may be asleep, and starting it takes a while): the page can say so.
+#[must_use]
+pub fn needs_wake(home_computer: &HomeComputer) -> bool {
+    home_computer
+        .wake
+        .as_ref()
+        .is_some_and(|wake| recently_woken(wake).is_none())
+}
+
+/// Where the home is, awake: from the last minute, or by asking its wake
+/// service (which starts it if it's asleep, and answers once it's ready).
+/// One wake at a time: a page and an upload opening together share it.
+async fn woken(wake: &Wake) -> Result<Vec<String>, DeviceError> {
+    static WAKING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    if let Some(hosts) = recently_woken(wake) {
+        return Ok(hosts);
+    }
+    let _one = WAKING.lock().await;
+    if let Some(hosts) = recently_woken(wake) {
+        return Ok(hosts);
     }
     let hosts = tokio::time::timeout(WAKE_TIMEOUT, wake_home(wake))
         .await
@@ -575,12 +644,21 @@ async fn wake_home(wake: &Wake) -> Result<Vec<String>, DeviceError> {
 }
 
 /// The reason in a cloud service's error answer
-/// (`{"error": {"message": …}}`), or its text.
+/// (`{"error": {"message": …}}`), or its text. A web page (a front end's
+/// own error) isn't shown to people.
 fn service_message(body: &[u8]) -> String {
-    serde_json::from_slice::<serde_json::Value>(body)
+    if let Some(message) = serde_json::from_slice::<serde_json::Value>(body)
         .ok()
         .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
-        .unwrap_or_else(|| String::from_utf8_lossy(body).trim().to_owned())
+    {
+        return message;
+    }
+    let text = String::from_utf8_lossy(body).trim().to_owned();
+    if text.starts_with('<') || text.is_empty() {
+        "oxbot's service had a problem. Try again in a minute.".to_owned()
+    } else {
+        text.chars().take(300).collect()
+    }
 }
 
 /// `POST url` to a cloud service (a wake service, or accounts), with
@@ -621,8 +699,12 @@ async fn post_service(
     if body.is_some() {
         req = req.header(hyper::header::CONTENT_TYPE, "application/json");
     }
+    let body = body.unwrap_or_default();
+    // Always said, even when empty: Google's front end refuses a POST
+    // without it (411), and hyper leaves it out for an empty body.
     let req = req
-        .body(Full::new(Bytes::from(body.unwrap_or_default())))
+        .header(hyper::header::CONTENT_LENGTH, body.len())
+        .body(Full::new(Bytes::from(body)))
         .map_err(|e| bad(&e))?;
     if url.scheme() == "https" {
         let mut roots = rustls::RootCertStore::empty();
@@ -927,6 +1009,33 @@ mod tests {
         assert!(sent.starts_with("POST /api/v1/login/finish "), "{sent}");
         assert!(sent.contains(r#""code":"123456""#), "{sent}");
 
+        // Someone new waits for approval, then checks back.
+        let (url, _) = wake_service(202, r#"{"pending":{"ticket":"t-1"}}"#).await;
+        let accounts = url.trim_end_matches("/api/v1/wake");
+        let got = cloud::sign_in(accounts, "a@b.c", "123456", "Asha", "Pixel")
+            .await
+            .unwrap();
+        assert_eq!(
+            got,
+            cloud::SignIn::Waiting {
+                ticket: "t-1".into()
+            }
+        );
+        let (url, mut asked) = wake_service(202, r#"{"status":"setting_up"}"#).await;
+        let accounts = url.trim_end_matches("/api/v1/wake");
+        let got = cloud::signup_status(accounts, "t-1", "Pixel")
+            .await
+            .unwrap();
+        assert_eq!(got, cloud::SignUp::Waiting { approved: true });
+        let sent = asked.recv().await.unwrap();
+        assert!(sent.starts_with("POST /api/v1/signup/status "), "{sent}");
+        let (url, _) = wake_service(200, answer).await;
+        let accounts = url.trim_end_matches("/api/v1/wake");
+        let got = cloud::signup_status(accounts, "t-1", "Pixel")
+            .await
+            .unwrap();
+        assert!(matches!(got, cloud::SignUp::Pair(link) if link.code == "p".repeat(43)));
+
         // A first sign-in without a name is asked for one.
         let (url, _) = wake_service(422, r#"{"error":{"code":422,"message":"name?"}}"#).await;
         let accounts = url.trim_end_matches("/api/v1/wake");
@@ -989,10 +1098,22 @@ mod tests {
         assert_eq!(wake_home(&wake).await.unwrap(), ["203.0.113.7:443"]);
         let request = asked.recv().await.unwrap();
         assert!(request.starts_with("POST /api/v1/wake "), "{request}");
-        assert!(
-            request
-                .to_ascii_lowercase()
-                .contains("authorization: bearer wake-secret")
+        let request = request.to_ascii_lowercase();
+        assert!(request.contains("authorization: bearer wake-secret"));
+        // Google's front end refuses a POST without it.
+        assert!(request.contains("content-length: 0"), "{request}");
+    }
+
+    #[test]
+    fn a_front_ends_error_page_isnt_shown() {
+        let page = b"<!DOCTYPE html><html><title>Error 411 (Length Required)</title>";
+        assert_eq!(
+            service_message(page),
+            "oxbot's service had a problem. Try again in a minute."
+        );
+        assert_eq!(
+            service_message(br#"{"error":{"code":503,"message":"Waking."}}"#),
+            "Waking."
         );
     }
 

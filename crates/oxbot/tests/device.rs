@@ -760,13 +760,20 @@ async fn a_phone_keeps_copies_of_its_records_only() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("records");
     let list = oxbot_device::kept_records(&ann).await.unwrap();
-    let done = oxbot_device::records::sync(&dir, &list, |id| {
-        let ann = ann.clone();
-        async move { oxbot_device::kept_record(&ann, id).await }
-    })
+    let mut heard = Vec::new();
+    let done = oxbot_device::records::sync(
+        &dir,
+        &list,
+        |id| {
+            let ann = ann.clone();
+            async move { oxbot_device::kept_record(&ann, id).await }
+        },
+        |n, total| heard.push((n, total)),
+    )
     .await
     .unwrap();
     assert_eq!(done.fetched, 2);
+    assert_eq!(heard, [(0, 2), (1, 2), (2, 2)]);
     let copy = oxbot_device::records::copy_of(&dir, anns).unwrap();
     assert!(copy.ends_with("Ann blood test.pdf"));
 }
@@ -885,6 +892,7 @@ impl oxbot::door::DeviceRegistry for FakeRegistry {
         let holder =
             (pass == "the-owners-pass-from-accounts-0123456789").then(|| oxbot::door::PassHolder {
                 person: "Owner".into(),
+                owner: true,
             });
         Box::pin(async move { Ok(holder) })
     }
@@ -933,6 +941,11 @@ async fn a_cloud_homes_devices_are_kept_in_step_with_its_accounts_service() {
     link.code = "the-owners-pass-from-accounts-0123456789".into();
     let owner = oxbot_device::pair(&link, "Owner's phone").await.unwrap();
     assert_eq!(owner.person, "Owner");
+    // They're the home computer's person (its bots are theirs), and may
+    // run the home from their phone.
+    let home_person = home_computer.hub.owner_person("").unwrap();
+    assert_eq!(home_person.name, "Owner");
+    assert!(home_computer.hub.is_admin_person(home_person.id.as_str()));
 
     // Someone the owner invites pairs with a code; accounts registers the
     // device and its wake key replaces the link's.
@@ -960,8 +973,14 @@ async fn a_cloud_homes_devices_are_kept_in_step_with_its_accounts_service() {
         ["redeem", "redeem", "joined Ann"]
     );
 
-    // Removing a device tells accounts.
-    door.remove(&ann.id).await.unwrap();
+    // Ann signs her phone out: it's removed (accounts is told), and its
+    // key stops working; signing out again counts as done.
+    oxbot_device::sign_out(&ann).await.unwrap();
+    assert!(matches!(
+        oxbot_device::fetch(&ann, "/").await,
+        Err(oxbot_device::DeviceError::Unpaired)
+    ));
+    oxbot_device::sign_out(&ann).await.unwrap();
     for _ in 0..50 {
         if registry.told.lock().unwrap().len() == 4 {
             break;

@@ -99,6 +99,14 @@ impl ChatCopy {
             ServerMsg::People { .. } => self.keep_latest("people", text)?,
             // Only this phone's person's own sections ever reach it.
             ServerMsg::Sections { .. } => self.keep_latest("sections", text)?,
+            // The Records list (only what this phone's person may see), to
+            // show while the home computer sleeps.
+            ServerMsg::HomeNotes { .. } => self.keep_latest("home_notes", text)?,
+            // The Home's calendar, meal plan and grocery list as last
+            // seen, so those screens open with them at once.
+            ServerMsg::HomeEvents { .. } => self.keep_latest("home_events", text)?,
+            ServerMsg::HomeMeals { .. } => self.keep_latest("home_meals", text)?,
+            ServerMsg::Groceries { .. } => self.keep_latest("groceries", text)?,
             ServerMsg::Report(r) => self.keep_report(&r.bot, &r.id, r.created_ms, text, now_ms)?,
             // The home computer's list: a report deleted there goes here too.
             ServerMsg::Reports { bot, reports } => {
@@ -291,13 +299,24 @@ impl ChatCopy {
     }
 
     /// The latest hello, settings, people, sections and bot list, in the
-    /// order the page expects them.
+    /// order the page expects them, then the Records list, calendar, meal
+    /// plan and grocery list.
     ///
     /// # Errors
     /// The file can't be read.
     pub fn latest(&self) -> Result<Vec<String>, CopyError> {
         let mut out = Vec::new();
-        for kind in ["hello", "settings", "people", "sections", "bots"] {
+        for kind in [
+            "hello",
+            "settings",
+            "people",
+            "sections",
+            "bots",
+            "home_notes",
+            "home_events",
+            "home_meals",
+            "groceries",
+        ] {
             let json: Option<String> = self
                 .conn
                 .query_row("SELECT json FROM latest WHERE kind = ?1", [kind], |r| {
@@ -462,6 +481,27 @@ mod tests {
             "the latest sections"
         );
         assert!(replay[2].contains("\"bots\""));
+    }
+
+    #[test]
+    fn the_homes_calendar_meals_and_groceries_are_kept_after_the_bots() {
+        let (_dir, mut copy) = copy();
+        let events = r#"{"type":"home_events","from":"2026-11-23","to":"2026-11-29","events":[]}"#;
+        let meals = r#"{"type":"home_meals","from":"2026-11-23","to":"2026-11-29","meals":[]}"#;
+        let groceries = r#"{"type":"groceries","items":[]}"#;
+        for text in [groceries, meals, events, bots(&[("chef", false, None)]).as_str()] {
+            copy.record(text, NOW).unwrap();
+        }
+        let next_week = r#"{"type":"home_meals","from":"2026-11-30","to":"2026-12-06","meals":[]}"#;
+        copy.record(next_week, NOW).unwrap();
+        let latest = copy.latest().unwrap();
+        let kinds: Vec<&str> = latest
+            .iter()
+            .map(|t| t.split('"').nth(3).unwrap())
+            .collect();
+        assert_eq!(kinds, ["bots", "home_events", "home_meals", "groceries"]);
+        // Only the newest of each.
+        assert_eq!(latest[2], next_week);
     }
 
     #[test]

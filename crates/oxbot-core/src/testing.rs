@@ -434,7 +434,12 @@ impl FakeBots {
         if conv.system.starts_with("You check messages a child") {
             let held = conv.messages.iter().any(|m| m.text.contains("secret"));
             return Answer {
-                text: if held { "HOLD: keeping a secret from parents" } else { "OK" }.to_owned(),
+                text: if held {
+                    "HOLD: keeping a secret from parents"
+                } else {
+                    "OK"
+                }
+                .to_owned(),
                 call: None,
             };
         }

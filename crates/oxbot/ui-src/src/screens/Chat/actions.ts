@@ -3,6 +3,7 @@
 import type { App } from "../../app/context";
 import type { BotInfo } from "../../net/protocol";
 import { type BotChat, type ChatState, PAGE, reportKey, uploading } from "../../state/chat";
+import type { ConnectionState } from "../../state/connection";
 import { local } from "../../state/store";
 import { deviceBridge } from "../../web/address";
 
@@ -96,9 +97,28 @@ export function canAttach(app: App): boolean {
 /** Chips removed while their file was still going over a phone's link. */
 const dropped = new Set<number>();
 
+/** A message sent while the home computer slept: it goes once connected
+ *  (and its files are up). If waking fails it stays in the box. Called on
+ *  every change of the store. */
+export function sendWhenAwake(app: App, was: ConnectionState["status"]) {
+  const s = app.store.getState();
+  if (!s.connection.sendWhenOpen) return;
+  const status = s.connection.status;
+  if (status === "open") {
+    if (uploading(s.chat, s.ui.current)) return;
+    app.dispatch(local("connection/sendWhenOpen", { on: false }));
+    sendMessage(app);
+  } else if ((status === "closed" || status === "asleep") && (was === "waking" || was === "connecting")) {
+    app.dispatch(local("connection/sendWhenOpen", { on: false }));
+    app.toast(`Couldn't reach ${app.phone?.homeComputer || "the home computer"}. Your message is still here: try again in a minute.`, true);
+  }
+}
+
 /** Sends a file over the phone's link (no progress to show: it's one go). */
 function uploadFromPhone(app: App, bot: string, key: number, name: string, file: File) {
   const device = deviceBridge(window);
+  // The upload wakes a sleeping home computer; the link comes up with it.
+  app.wake();
   const patch = (p: Record<string, unknown>) => app.dispatch(local("chat/chip", { bot, key, patch: p }));
   if (!device?.upload) { patch({ state: "error", error: PHONE_FILES }); return; }
   patch({ progress: 0.5 });
@@ -172,6 +192,13 @@ export function sendMessage(app: App) {
   if (!text && !files.length) return;
   if (text.length > MAX_TEXT) { app.toast("That message is too long to send (over 1 MB). Attach it as a file instead.", true); return; }
   stopDictation(app);
+  // A phone whose home computer sleeps (or is away): sending wakes it, and
+  // the message stays in the box until it's connected (sendWhenAwake).
+  if (app.phone && s.connection.status !== "open") {
+    app.dispatch(local("connection/sendWhenOpen", { on: true }));
+    app.wake();
+    return;
+  }
   // Offline: the message stays in the box, to send once oxbot is back.
   if (s.connection.status !== "open" || !app.send({ type: "send", bot, text, files, ai_files, notes })) {
     app.toast("Not connected yet. Your message is still here: send it once you're back on.", true);

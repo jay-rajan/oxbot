@@ -179,8 +179,15 @@ export function Sidebar() {
   };
 
 
-  // The server's name; "Reconnecting…" once a connection is lost (or never came).
-  const server = status !== "open" && (everConnected || status === "closed") ? "Reconnecting…" : serverName || "Connecting…";
+  // The server's name; "Reconnecting…" once a connection is lost (or never
+  // came). A phone's home computer starting up or asleep goes unmentioned:
+  // the phone shows its own copy meanwhile.
+  const server =
+    status === "waking" || status === "asleep"
+      ? serverName || "Connecting…"
+      : status !== "open" && (everConnected || status === "closed")
+        ? "Reconnecting…"
+        : serverName || "Connecting…";
 
   return (
     <>

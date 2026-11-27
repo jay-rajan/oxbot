@@ -22,6 +22,24 @@ export function useProfileDraft(view: ProfileView | null) {
 }
 
 type TextKey = "name";
+type Legal = "terms" | "privacy";
+
+/** A link inside a checkbox's text: opens the text without ticking the box. */
+function LegalLink({ children, onOpen }: { children: string; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      className="legal-link"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onOpen();
+      }}
+    >
+      {children}
+    </button>
+  );
+}
 
 /** `boxId` is the fields' box id ("welcomeFields", "meFields"): the colour
  *  radios and the photo picker are named after it. */
@@ -37,6 +55,13 @@ export function ProfileFields({
   onChange: (d: ProfileDraft) => void;
 }) {
   const set = (patch: Partial<ProfileDraft>) => onChange({ ...draft, ...patch });
+  // Which of the terms is open to read, right under the boxes.
+  const [reading, setReading] = useState<Legal | null>(null);
+  const openLegal = (which: Legal) => {
+    setReading(which);
+    requestAnimationFrame(() => document.getElementById(`${boxId}${which === "terms" ? "Terms" : "Privacy"}`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  };
+  const onToggle = (which: Legal, open: boolean) => setReading((cur) => (open ? which : cur === which ? null : cur));
 
   const field = (label: string, key: TextKey, max: number, hint: string, placeholder?: string) => (
     <Field label={label} hint={hint}>
@@ -63,12 +88,16 @@ export function ProfileFields({
             I'm 18 or older.
           </Checkbox>
           <Checkbox data-confirm="terms" checked={draft.terms} onChange={(e) => set({ terms: e.target.checked })}>
-            I accept oxbot's Terms of use and Privacy policy (below, and in Settings → Terms &amp; privacy), including how kid accounts work, and OpenRouter's terms (openrouter.ai/terms) for the
-            home's AI account.
+            I accept oxbot's <LegalLink onOpen={() => openLegal("terms")}>Terms of use</LegalLink> and{" "}
+            <LegalLink onOpen={() => openLegal("privacy")}>Privacy policy</LegalLink>, including how kid accounts work
+            {view.ai_from_service ? "." : <>, and OpenRouter's terms (openrouter.ai/terms) for the home's AI account.</>}
           </Checkbox>
-          <details className="legal-read">
-            <summary>Read oxbot's Terms of use and Privacy policy</summary>
+          <details className="legal-read" id={`${boxId}Terms`} open={reading === "terms"} onToggle={(e) => onToggle("terms", e.currentTarget.open)}>
+            <summary>Terms of use</summary>
             <TermsText />
+          </details>
+          <details className="legal-read" id={`${boxId}Privacy`} open={reading === "privacy"} onToggle={(e) => onToggle("privacy", e.currentTarget.open)}>
+            <summary>Privacy policy</summary>
             <PrivacyText />
           </details>
         </div>

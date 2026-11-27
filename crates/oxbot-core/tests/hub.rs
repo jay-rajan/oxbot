@@ -2579,7 +2579,12 @@ async fn the_same_plan_again_isnt_shown_twice() {
     });
     let config = HubConfig {
         plan_first: true,
-        ..testing::config(&bots, &tmp.path().join("home"), &fake, Some(program().await))
+        ..testing::config(
+            &bots,
+            &tmp.path().join("home"),
+            &fake,
+            Some(program().await),
+        )
     };
     let hub = Hub::new(all, Store::open_in_memory().unwrap(), config);
     hub.set_model_catalog(&testing::catalog(), 1).unwrap();
@@ -2766,9 +2771,13 @@ async fn a_message_during_a_check_in_keeps_the_paused_task_going() {
     hub.set_model_catalog(&testing::catalog(), 1).unwrap();
     hub.start_codex().await;
     let mut updates = hub.subscribe();
-    hub.send("poster", "find the times and set up a schedule", Some("Jay"))
-        .await
-        .unwrap();
+    hub.send(
+        "poster",
+        "find the times and set up a schedule",
+        Some("Jay"),
+    )
+    .await
+    .unwrap();
     let card = next_card(&mut updates).await;
     assert_eq!(card.kind, ApprovalKind::Checkpoint);
 
@@ -2783,7 +2792,10 @@ async fn a_message_during_a_check_in_keeps_the_paused_task_going() {
         .into_iter()
         .rfind(|r| r.contains("show me the report card too"))
         .unwrap();
-    assert!(asked.contains("finish what was left of that task"), "{asked}");
+    assert!(
+        asked.contains("finish what was left of that task"),
+        "{asked}"
+    );
     assert!(
         !hub.pending_approvals()
             .iter()
@@ -3192,28 +3204,47 @@ async fn a_kids_files_and_messages_wait_for_an_administrator() {
     // Jay runs the home; Leo is under 18.
     hub.owner_person("Jay").unwrap();
     hub.add_household_person("Leo").unwrap();
-    assert!(hub.set_household_kid("Jay", true).is_err(), "an administrator can't be a kid");
+    assert!(
+        hub.set_household_kid("Jay", true).is_err(),
+        "an administrator can't be a kid"
+    );
     hub.set_household_kid("Leo", true).unwrap();
-    assert!(hub.set_household_admin("Leo", true).is_err(), "a kid can't be an administrator");
+    assert!(
+        hub.set_household_admin("Leo", true).is_err(),
+        "a kid can't be an administrator"
+    );
     let (jay, leo) = (
         hub.resolve(&Viewer::device("Jay")).into_owned(),
         hub.resolve(&Viewer::device("Leo")).into_owned(),
     );
 
     // A photo: held, and the bot gets nothing until an administrator says yes.
-    let photo = upload(&hub, "other", &leo, "bug.txt", b"a green beetle").await.unwrap();
-    hub.send_files_as("other", "what bug is this?", std::slice::from_ref(&photo.id), &leo)
+    let photo = upload(&hub, "other", &leo, "bug.txt", b"a green beetle")
         .await
         .unwrap();
+    hub.send_files_as(
+        "other",
+        "what bug is this?",
+        std::slice::from_ref(&photo.id),
+        &leo,
+    )
+    .await
+    .unwrap();
     let held = held_card(&hub).await;
     assert_eq!(held.kind, ApprovalKind::KidMessage);
     assert!(held.detail.as_deref().unwrap().contains("bug.txt"));
     assert!(held.kid && held.asker.as_deref() == Some("Leo"));
-    assert!(oxbot_core::hub::answers(&held, &jay), "the administrator answers it");
+    assert!(
+        oxbot_core::hub::answers(&held, &jay),
+        "the administrator answers it"
+    );
     assert!(!oxbot_core::hub::answers(&held, &leo), "the kid doesn't");
     assert!(!hub.approval_visible(held.id, &leo));
     assert!(
-        !fake.requests().iter().any(|r| r.contains("what bug is this?")),
+        !fake
+            .requests()
+            .iter()
+            .any(|r| r.contains("what bug is this?")),
         "the bot saw nothing yet"
     );
     assert!(hub.answer(held.id, Answer::AllowOnce));
@@ -3236,7 +3267,12 @@ async fn a_kids_files_and_messages_wait_for_an_administrator() {
     assert_eq!(held.target, "keeping a secret from parents");
     assert!(hub.answer(held.id, Answer::Deny));
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-    assert!(!fake.requests().iter().any(|r| r.contains("secret from mom")));
+    assert!(
+        !fake
+            .requests()
+            .iter()
+            .any(|r| r.contains("secret from mom"))
+    );
     let notes: Vec<String> = hub
         .history("other", 0)
         .unwrap()
@@ -3246,7 +3282,10 @@ async fn a_kids_files_and_messages_wait_for_an_administrator() {
             _ => None,
         })
         .collect();
-    assert!(notes.contains(&"A parent said no to Leo's message.".to_owned()), "{notes:?}");
+    assert!(
+        notes.contains(&"A parent said no to Leo's message.".to_owned()),
+        "{notes:?}"
+    );
     hub.shutdown().await;
 }
 

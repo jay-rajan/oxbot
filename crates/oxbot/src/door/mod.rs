@@ -574,7 +574,14 @@ impl Door {
                     PairError::HomeComputer("its accounts service didn't answer".to_owned())
                 })?
                 .ok_or(PairError::WrongCode)?;
-            tracing::info!("a device paired with a pass");
+            tracing::info!(owner = holder.owner, "a device paired with a pass");
+            if holder.owner {
+                let owner = self
+                    .hub
+                    .owner_signed_in(&holder.person)
+                    .map_err(|e| PairError::HomeComputer(e.to_string()))?;
+                return self.paired(id, Some(&owner), &holder.person, &device, None);
+            }
             return self.paired(id, None, &holder.person, &device, None);
         }
         let (check, person_id) =

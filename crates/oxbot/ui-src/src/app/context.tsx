@@ -8,6 +8,8 @@ export interface App {
   store: Store;
   /** Sends if connected; says whether it went. */
   send(msg: ClientMsg): boolean;
+  /** Connects, waking a home computer that sleeps (a cloud home). */
+  wake(): void;
   dispatch(action: Action): void;
   /** Shows a message at the bottom (inside the open dialog, if any). */
   toast(text: string, error?: boolean): void;

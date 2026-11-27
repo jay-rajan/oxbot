@@ -420,28 +420,7 @@ fn report_style_hash() -> &'static str {
 
 /// `'sha256-…'` of `text`, as a CSP source.
 fn csp_hash(text: &str) -> String {
-    let digest = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
-    format!("'sha256-{}'", base64(digest.as_ref()))
-}
-
-/// Standard base64 with padding, for CSP hashes.
-fn base64(bytes: &[u8]) -> String {
-    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let n = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(char::from(ABC[(n >> (18 - 6 * i) & 63) as usize]));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
+    oxbot_device::page::hash(text)
 }
 
 /// The page's script and stylesheet, added to both routers so they're
@@ -606,12 +585,14 @@ pub fn door_router(state: AppState, door: &Arc<crate::door::Door>) -> Router {
     with_page_files(Router::new())
         // The phone app fetches `/` once and puts it in its own window, so
         // it gets the page with its script and styles inside (and their
-        // hashes in its own policy: see `inline_into`).
+        // hashes in its own policy: see `oxbot_device::page`).
         .route("/", get(|| async { Html(inline_page()) }))
         .route("/ws", get(ws_upgrade))
         // The records this phone keeps a copy of, and each one's file.
         .route("/records", get(kept_records))
         .route("/records/{id}", get(kept_record))
+        // The asking device signs itself out.
+        .route("/sign-out", post(sign_out))
         // Files sent from the phone, like the page's own uploads.
         .route(
             "/upload",
@@ -627,6 +608,26 @@ pub fn door_router(state: AppState, door: &Arc<crate::door::Door>) -> Router {
                 .route("/pair", post(crate::door::http::pair))
                 .with_state(Arc::clone(door)),
         )
+}
+
+/// `POST /sign-out`: the asking device signs out. It's unpaired: its key
+/// (and a cloud home's wake key for it) stop working. Its person and all
+/// their chats and bots stay; a new pairing code (or the owner's sign-in)
+/// brings them back.
+async fn sign_out(
+    State(state): State<AppState>,
+    Extension(auth): Extension<crate::door::http::DeviceAuth>,
+) -> Response {
+    let Some(door) = state.door.clone() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match door.remove(&auth.device.id).await {
+        Ok(()) => {
+            tracing::info!(device = auth.device.id, "a device signed out");
+            StatusCode::OK.into_response()
+        }
+        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response(),
+    }
 }
 
 /// `GET /records`: the records the asking phone keeps a copy of.
@@ -692,59 +693,12 @@ pub async fn serve(
         .await
 }
 
-/// The page as one file, its script and stylesheet inside, for the
-/// phone app (which loads the page through its own connection, not by
-/// address). Built once.
+/// The page as one file, its script and stylesheet inside, for phone
+/// apps made before they carried their own ([`oxbot_device::page`]).
+/// Built once.
 fn inline_page() -> &'static str {
     static PAGE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    PAGE.get_or_init(|| inline_into(page::INDEX_HTML, page::APP_JS, page::APP_CSS))
-}
-
-/// `html` with its `app.js` script and `app.css` link replaced by their
-/// contents. A `</script` inside the script is escaped so it can't end it.
-/// Right after `<head>` comes the page's own policy ([`inline_csp`]),
-/// before anything it covers.
-fn inline_into(html: &str, js: &str, css: &str) -> String {
-    let script = js.replace("</script", "<\\/script");
-    let style = css.replace("</style", "<\\/style");
-    let csp = inline_csp(&script, &style);
-    let mut page = String::with_capacity(html.len() + js.len() + css.len() + csp.len());
-    for line in html.split_inclusive('\n') {
-        let t = line.trim();
-        if t.starts_with("<head") {
-            page.push_str(line);
-            page.push_str("<meta http-equiv=\"Content-Security-Policy\" content=\"");
-            page.push_str(&csp);
-            page.push_str("\">\n");
-        } else if t.starts_with("<script") && t.contains("app.js") {
-            page.push_str("<script type=\"module\">");
-            page.push_str(&script);
-            page.push_str("</script>\n");
-        } else if t.starts_with("<link") && t.contains("app.css") {
-            page.push_str("<style>");
-            page.push_str(&style);
-            page.push_str("</style>\n");
-        } else {
-            page.push_str(line);
-        }
-    }
-    page
-}
-
-/// The policy of the page the phone app shows (in a `<meta>`: it isn't
-/// fetched by address, so no header reaches it): exactly the inlined
-/// `script` and `style` (by their hashes) and the reports' stylesheet,
-/// pictures from the page itself, and connections only to the phone app's
-/// own bridge (Tauri's `ipc:`, `http://ipc.localhost` on Android).
-fn inline_csp(script: &str, style: &str) -> String {
-    format!(
-        "default-src 'none'; script-src {script}; style-src {style} {report}; \
-         img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost; \
-         frame-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'",
-        script = csp_hash(script),
-        style = csp_hash(style),
-        report = report_style_hash(),
-    )
+    PAGE.get_or_init(|| oxbot_device::page::inline(page::INDEX_HTML, page::APP_JS, page::APP_CSS))
 }
 
 async fn ws_upgrade(
@@ -2925,12 +2879,7 @@ mod tests {
     }
 
     #[test]
-    fn base64_matches_the_standard_examples() {
-        assert_eq!(super::base64(b""), "");
-        assert_eq!(super::base64(b"f"), "Zg==");
-        assert_eq!(super::base64(b"fo"), "Zm8=");
-        assert_eq!(super::base64(b"foo"), "Zm9v");
-        assert_eq!(super::base64(b"foobar"), "Zm9vYmFy");
+    fn the_page_policy_allows_the_report_stylesheet() {
         // The page's policy allows the reports' stylesheet by its hash.
         assert!(super::page_csp(7878).contains("style-src 'self' 'sha256-"));
     }
@@ -2997,7 +2946,7 @@ mod tests {
     #[test]
     fn the_phone_gets_the_page_with_its_script_and_styles_inside() {
         let html = "<head>\n<script type=\"module\" crossorigin src=\"./app.js\"></script>\n<link rel=\"stylesheet\" crossorigin href=\"./app.css\">\n</head><div id=\"root\"></div>\n";
-        let page = super::inline_into(html, "let s = '</script>';", "a{color:red}");
+        let page = oxbot_device::page::inline(html, "let s = '</script>';", "a{color:red}");
         assert!(
             page.contains("<script type=\"module\">let s = '<\\/script>';</script>"),
             "{page}"

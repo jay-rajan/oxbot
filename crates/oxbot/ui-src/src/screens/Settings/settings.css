@@ -155,3 +155,4 @@
 .memory-x { flex: none; }
 .home-area { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-2); }
 .home-area > :first-child { flex: 1 1 260px; min-width: 0; }
+.sign-out { margin-top: var(--s-4); display: grid; gap: var(--s-2); justify-items: start; }

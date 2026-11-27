@@ -271,6 +271,7 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
         }),
         // Practice runs and test cases' files.
         data_dir: home.root().to_path_buf(),
+        ai_from_service: options.model_service.is_some(),
         ..HubConfig::new(home.bots_dir())
     };
     let hub = Hub::new(bots, store, config);

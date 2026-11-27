@@ -823,6 +823,31 @@ impl Hub {
         Ok(person)
     }
 
+    /// The home's owner, vouched for by a cloud home's accounts service
+    /// (their sign-in pass): the home computer's person, called `name` when
+    /// nobody else is, and an administrator. No one sits at a cloud home, so
+    /// its person stands for the owner until they sign in. Returns their id.
+    ///
+    /// # Errors
+    /// Fails if the database does.
+    pub fn owner_signed_in(&self, name: &str) -> Result<PersonId, HubError> {
+        let owner = self.owner_person_from(name, false)?;
+        let name = name.trim();
+        if !name.is_empty() && owner.name != name {
+            if self.store.rename_person(&owner.id, name)? {
+                tracing::info!(person = %owner.id, "the owner signed in: named as they asked");
+                let _ = self.updates.send(ServerMsg::ProfilesChanged);
+            } else {
+                tracing::warn!(person = %owner.id, "the owner's name is someone else's here; kept theirs");
+            }
+        }
+        if !self.store.is_admin(&owner.id)? {
+            self.store.set_admin(&owner.id, true)?;
+        }
+        self.announce_people();
+        Ok(owner.id)
+    }
+
     /// Remembers a newly paired device for the person called exactly `person`
     /// (made if new, and every client told; see [`Hub::device_person`]).
     /// `key_hash` is the hash of its key.

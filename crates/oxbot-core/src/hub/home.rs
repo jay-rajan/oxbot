@@ -516,10 +516,19 @@ mod tests {
         assert!(theirs.starts_with("Added"));
         let (ok, mine) = hub.events_i_added(&school);
         assert!(ok);
-        assert!(mine.contains("Hearing and Vision Clinic · 2026-11-23"), "{mine}");
-        assert!(!mine.contains("Movie night"), "another bot's event stays private");
+        assert!(
+            mine.contains("Hearing and Vision Clinic · 2026-11-23"),
+            "{mine}"
+        );
+        assert!(
+            !mine.contains("Movie night"),
+            "another bot's event stays private"
+        );
         // Only bots that may add events have it.
-        let set = tools::ToolSet { add_event: true, ..tools::ToolSet::default() };
+        let set = tools::ToolSet {
+            add_event: true,
+            ..tools::ToolSet::default()
+        };
         assert!(set.has(tools::EVENTS_I_ADDED_TOOL));
         assert!(!tools::ToolSet::default().has(tools::EVENTS_I_ADDED_TOOL));
     }

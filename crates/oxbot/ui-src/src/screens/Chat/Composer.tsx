@@ -63,7 +63,9 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
   const caret = useSel((s) => s.chat.caret);
   const chips = useSel((s) => (s.ui.current ? s.chat.drafts[s.ui.current] : undefined)) ?? NO_CHIPS;
   const micOk = useSel((s) => !!s.connection.settings?.dictation);
-  const connected = useSel((s) => s.connection.status === "open");
+  // A phone can send while its home computer sleeps (sending wakes it);
+  // not twice while it's waking.
+  const connected = useSel((s) => s.connection.status === "open" || (!!app.phone && !s.connection.sendWhenOpen));
   const box = useRef<HTMLTextAreaElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
