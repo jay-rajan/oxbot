@@ -8,3 +8,4 @@
 /e2e/baselines
 
 /scripts/camoufox/node_modules/
+/app/src-tauri/accounts-url

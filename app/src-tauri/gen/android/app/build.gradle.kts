@@ -14,12 +14,17 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// The test app (scripts/android-test-build.sh): its own id and name, so it
+// installs next to the real oxbot app, with its own pairing.
+val oxbotTest = System.getenv("OXBOT_ANDROID_TEST") == "1"
+
 android {
     compileSdk = 37
     namespace = "dev.oxbot.gate"
     defaultConfig {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
-        applicationId = "ai.laughtr.oxbot"
+        applicationId = if (oxbotTest) "ai.laughtr.oxbot.test" else "ai.laughtr.oxbot"
+        manifestPlaceholders["appLabel"] = if (oxbotTest) "oxbot test" else "@string/app_name"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
