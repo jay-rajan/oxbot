@@ -199,6 +199,10 @@ pub enum ClientMsg {
         /// Its own models, tried in this order (empty: automatic).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         models: Vec<String>,
+        /// Its own page beside its chat, by name (e.g. `Plan`), for a
+        /// ready-made bot that has one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view: Option<String>,
     },
     /// Set a bot's AI model (Free models / Paid models). Its maker or the
     /// home computer. Assistants' are set by the owner. `engine` is always Codex now.
@@ -219,6 +223,13 @@ pub enum ClientMsg {
     },
     /// Ask for Settings → Engines ([`ServerMsg::Engines`]).
     ListEngines,
+    /// Ask for Explore's ready-made bots ([`ServerMsg::ReadyBots`]).
+    ListReadyBots,
+    /// Ask for a bot's page ([`ServerMsg::BotView`]).
+    GetBotView {
+        /// Bot id.
+        bot: String,
+    },
     /// Start "Sign in with `OpenRouter`": the Mac's browser opens
     /// `OpenRouter`'s page, which comes back to oxbot with a new key. The
     /// home computer only.
@@ -926,6 +937,33 @@ pub enum EngineKind {
     Codex,
 }
 
+/// A ready-made bot in Explore: what it is, what it does and uses, what it
+/// asks first, and the instructions it starts with (`oxbot-core/catalog`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ReadyBot {
+    /// Its key (its file's name), e.g. `homework-tutor`.
+    pub key: String,
+    /// Its suggested name, e.g. `Homework Tutor`.
+    pub name: String,
+    /// Its shelf: `School`, `Learning`, `Home`, `Health`, `Fun` or `Work`.
+    pub kind: String,
+    /// One line, for its card.
+    pub blurb: String,
+    /// What it does, one step each.
+    pub does: Vec<String>,
+    /// What it uses: `web`, `photos`, `schedule`, `accounts`, `files`,
+    /// `calendar`, `groceries`, `records`.
+    pub uses: Vec<String>,
+    /// What it asks the first time.
+    pub asks: Vec<String>,
+    /// Its own page beside its chat, by name (e.g. `Plan`), if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+    /// The instructions it starts with.
+    pub instructions: String,
+}
+
 /// Settings → Engines: which engine does what, and whether it can run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -1361,6 +1399,19 @@ pub enum ServerMsg {
         /// Why it stopped early, for the user.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
+    },
+    /// A bot's page, as the bot wrote it (Markdown): the answer to
+    /// [`ClientMsg::GetBotView`].
+    BotView {
+        /// Bot id.
+        bot: String,
+        /// Its page; `None` until the bot has written one.
+        text: Option<String>,
+    },
+    /// Explore's ready-made bots: the answer to [`ClientMsg::ListReadyBots`].
+    ReadyBots {
+        /// By shelf, then name.
+        bots: Vec<ReadyBot>,
     },
     /// Settings → Engines. The home computer gets all of it; everyone else the
     /// notice and whether `OpenRouter` is ready. The answer to
@@ -1927,7 +1978,6 @@ pub struct PairReply {
     /// A cloud home's wake key for this device (from its accounts
     /// service), in place of the one in the pairing link.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "ts", ts(optional))]
     pub wake_key: Option<String>,
 }
 
@@ -2653,6 +2703,9 @@ pub struct BotInfo {
     /// The lead bot that created it: it's listed under that lead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub helper_of: Option<String>,
+    /// Its own page beside its chat, by name (e.g. `Plan`); none: chat only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
     /// Who it's shared with ([`BotInfo::private`] is anything but
     /// everyone).
     #[serde(default)]
@@ -3190,6 +3243,7 @@ mod tests {
                 private: false,
                 engine: None,
                 models: Vec::new(),
+                view: None,
             }
         );
         let msg: ClientMsg = serde_json::from_str(

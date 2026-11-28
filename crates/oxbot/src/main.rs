@@ -169,6 +169,7 @@ async fn bots(action: BotsAction) -> anyhow::Result<()> {
                     private: false,
                     engine: None,
                     models: Vec::new(),
+                    view: None,
                 };
                 match client::request(port, &msg).await? {
                     ServerMsg::Error { message } => bail!(message),

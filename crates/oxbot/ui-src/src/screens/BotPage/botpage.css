@@ -1,0 +1,11 @@
+/* A bot's own page: its Markdown, readable on a phone, in the Home view's
+   frame (calendar.css). */
+.botpage-avatar { width: 32px; height: 32px; display: grid; place-items: center; flex: none; border-radius: var(--r-md); background: color-mix(in srgb, var(--tint, var(--muted)) 14%, transparent); }
+.botpage-avatar svg { width: 22px; height: 22px; }
+.botpage-body { overflow-y: auto; padding: var(--s-4) var(--s-5) var(--s-6); }
+.botpage-doc { max-width: 52rem; margin: 0 auto; line-height: 1.55; }
+.botpage-doc h1 { font-size: var(--text-xl); margin: 0 0 var(--s-3); }
+.botpage-doc h2 { font-size: var(--text-lg); margin: var(--s-5) 0 var(--s-2); }
+.botpage-doc h3 { font-size: var(--text-md); margin: var(--s-4) 0 var(--s-2); }
+.botpage-empty { max-width: 28rem; margin: var(--s-6) auto; text-align: center; color: var(--muted); display: grid; gap: var(--s-3); justify-items: center; }
+@media (max-width: 720px) { .botpage-body { padding: var(--s-3) var(--s-3) var(--s-5); } }

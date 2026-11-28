@@ -404,14 +404,14 @@ function MeForm() {
         </Button>
       </div>
     </form>
-    <SignOut />
     </>
   );
 }
 
 /** On a phone: sign this phone out of the home computer. Your chats and
- *  bots stay there; pairing again brings them back. */
-function SignOut() {
+ *  bots stay there; pairing again brings them back. At the foot of the
+ *  Settings menu. */
+export function SignOut() {
   const bridge = deviceBridge(window);
   const { armed, fire } = useArm();
   const [err, setErr] = useState<string | null>(null);
@@ -433,7 +433,7 @@ function SignOut() {
         sign in with your email).
       </p>
       <Button id="signOut" onClick={go}>
-        {armed === "signOut" ? "Yes, sign out" : "Sign out of this computer"}
+        {armed === "signOut" ? "Yes, sign out" : "Sign out of this phone"}
       </Button>
       <ErrorText id="signOutErr" hidden={!err}>
         {err}

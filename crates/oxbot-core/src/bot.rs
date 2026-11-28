@@ -9,6 +9,7 @@
 //!                     settings (its model and daily limit)
 //!   instructions.md   appended to the bot's system prompt
 //!   work/             the bot's working folder: the only place it may touch
+//!   work/view.md      its page beside its chat, if it has one (`view`)
 //! ```
 //!
 //! A file from before Codex was the only engine says `engine = "claude"`,
@@ -464,6 +465,10 @@ pub struct Bot {
     /// The lead bot that created it, if one did: it's listed under that
     /// lead as its helper.
     pub helper_of: Option<BotId>,
+    /// Its own page beside its chat, by name (e.g. `Plan`): the bot keeps
+    /// it in [`Bot::view_file`], and the page shows it with a Plan / Chat
+    /// switch. `None`: chat only.
+    pub view: Option<String>,
     /// The bot's folder.
     pub dir: PathBuf,
 }
@@ -528,6 +533,9 @@ struct BotFile {
     /// The id of the lead bot that created it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     helper_of: Option<String>,
+    /// Its page's name (see [`Bot::view`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    view: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     openrouter: Option<LoopSettings>,
 }
@@ -696,6 +704,7 @@ impl Bot {
             browser_hidden: file.browser_hidden,
             lead: file.lead,
             helper_of: file.helper_of.and_then(|h| BotId::new(h).ok()),
+            view: file.view.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()),
             instructions,
             dir: dir.to_owned(),
         })
@@ -758,6 +767,7 @@ impl Bot {
             browser_hidden: true,
             lead: false,
             helper_of: None,
+            view: None,
         };
         write_file(&dir, &file)?;
         let md = dir.join("instructions.md");
@@ -769,6 +779,12 @@ impl Bot {
     #[must_use]
     pub fn work_dir(&self) -> PathBuf {
         self.dir.join("work")
+    }
+
+    /// Its page ([`Bot::view`]), as Markdown it writes itself.
+    #[must_use]
+    pub fn view_file(&self) -> PathBuf {
+        self.work_dir().join("view.md")
     }
 
     /// Who made it, as `viewer` is matched against it (see [`Viewer::maker`]).
@@ -875,6 +891,7 @@ impl Bot {
                 browser_hidden: self.browser_hidden,
                 lead: self.lead,
                 helper_of: self.helper_of.as_ref().map(ToString::to_string),
+                view: self.view.clone(),
             },
         )
     }

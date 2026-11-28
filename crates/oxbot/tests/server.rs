@@ -501,6 +501,7 @@ async fn bots_are_created_from_a_name() {
         instructions: "Summarize the news.".into(),
         engine: None,
         models: Vec::new(),
+        view: None,
     };
     send(&mut ws, &create).await;
     let (id, list) = created(&mut ws).await;

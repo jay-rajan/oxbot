@@ -411,6 +411,13 @@ fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Hub {
+    /// Explore's ready-made bots: the built-in ones and the family's own
+    /// (`catalog/` in oxbot's data folder).
+    #[must_use]
+    pub fn ready_bots(&self) -> Vec<oxbot_protocol::ReadyBot> {
+        crate::catalog::all(Some(&self.config.data_dir))
+    }
+
     /// A hub for `bots`, storing history in `store`. Must be called inside a
     /// Tokio runtime (it starts the idle-stop timer).
     #[must_use]

@@ -7,7 +7,7 @@ import { CalendarView } from "./screens/Calendar/CalendarView";
 import { NotesView } from "./screens/Notes/NotesView";
 import { MealsView } from "./screens/Meals/MealsView";
 import { GroceriesView } from "./screens/Meals/GroceriesView";
-import { useHomeMode, useSavedHomeMode } from "./screens/Calendar/HomeMode";
+import { pageOf, useHomeMode, useSavedHomeMode } from "./screens/Calendar/HomeMode";
 import { BotSettingsDialog } from "./screens/BotSettings/BotSettingsDialog";
 import { ChatMain } from "./screens/Chat/ChatMain";
 import { ReportDialog } from "./screens/Chat/ReportDialog";
@@ -15,6 +15,8 @@ import { CaseDialog } from "./screens/Compare/CaseDialog";
 import { CompareDialog } from "./screens/Compare/CompareDialog";
 import { PiecesDialog } from "./screens/Pieces/PiecesDialog";
 import { SettingsDialog } from "./screens/Settings/SettingsDialog";
+import { BotPage } from "./screens/BotPage/BotPage";
+import { ExploreDialog } from "./screens/Explore/ExploreDialog";
 import { NewBotDialog } from "./screens/Sidebar/NewBotDialog";
 import { PhoneTabs } from "./screens/Sidebar/PhoneTabs";
 import { Sidebar } from "./screens/Sidebar/Sidebar";
@@ -23,7 +25,7 @@ import { WelcomeDialog } from "./screens/Welcome/WelcomeDialog";
 import "./shell.css";
 
 export function App() {
-  const page = useSel((s) => s.ui.page);
+  const page = useSel(pageOf);
   const mode = useHomeMode();
   useSavedHomeMode();
   return (
@@ -35,10 +37,12 @@ export function App() {
         {page === "notes" ? <NotesView /> : null}
         {page === "meals" ? <MealsView /> : null}
         {page === "groceries" ? <GroceriesView /> : null}
+        {page === "view" ? <BotPage /> : null}
         <ChatMain />
       </div>
       <PhoneTabs />
       <NewBotDialog />
+      <ExploreDialog />
       <BotSettingsDialog />
       <ReportDialog />
       <SettingsDialog />

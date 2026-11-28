@@ -156,3 +156,8 @@
 .home-area { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-2); }
 .home-area > :first-child { flex: 1 1 260px; min-width: 0; }
 .sign-out { margin-top: var(--s-4); display: grid; gap: var(--s-2); justify-items: start; }
+
+/* The phone's Settings menu ends with signing this phone out. */
+.settings-menu .sign-out { margin-top: var(--s-4); justify-items: stretch; }
+.settings-menu .sign-out p { margin: 0; font-size: var(--text-sm); }
+.settings-menu .sign-out .btn { width: 100%; color: var(--danger); }

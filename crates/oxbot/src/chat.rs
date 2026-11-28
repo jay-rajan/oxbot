@@ -275,6 +275,8 @@ impl View {
             | ServerMsg::Report(_)
             | ServerMsg::Reports { .. }
             | ServerMsg::Engines(_)
+            | ServerMsg::ReadyBots { .. }
+            | ServerMsg::BotView { .. }
             | ServerMsg::OpenRouterAuth { .. }
             | ServerMsg::Meter { .. }
             | ServerMsg::Ratings { .. }

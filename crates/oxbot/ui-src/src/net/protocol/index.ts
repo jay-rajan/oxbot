@@ -50,6 +50,7 @@ export type { PairingCode } from "./PairingCode";
 export type { Person } from "./Person";
 export type { ProfileEdit } from "./ProfileEdit";
 export type { ProfileView } from "./ProfileView";
+export type { ReadyBot } from "./ReadyBot";
 export type { ReportInfo } from "./ReportInfo";
 export type { ReportView } from "./ReportView";
 export type { RouterUsage } from "./RouterUsage";

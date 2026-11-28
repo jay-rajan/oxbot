@@ -10,11 +10,12 @@ import { BackIcon, Banner, Dialog, DialogFrame, IconButton, Tabs } from "../../c
 import type { SettingsTab } from "../../state/activity";
 import { local } from "../../state/store";
 import { useMedia } from "../Calendar/HomeMode";
+import { useBackCloses } from "../../web/back";
 import { expose } from "../../web/testBridge";
 import { ActivityTab, askNet } from "./ActivityTab";
 import { GeneralTab } from "./GeneralTab";
 import { MemoryTab } from "./MemoryTab";
-import { PeopleTab } from "./PeopleTab";
+import { PeopleTab, SignOut } from "./PeopleTab";
 import { SchedulesTab } from "./SchedulesTab";
 import { WebsitesTab } from "./WebsitesTab";
 import { PrivacyText, TermsText } from "./Legal";
@@ -109,6 +110,7 @@ function SettingsMenu({ go }: { go: (tab: SettingsTab) => void }) {
           </button>
         ))}
       </nav>
+      <SignOut />
       <p className="set-foot">{[mac, version ? `version ${version}` : ""].filter(Boolean).join(" · ")}</p>
     </div>
   );
@@ -128,6 +130,8 @@ export function SettingsDialog() {
     if (open) setPaged(!!arg);
   }, [open, arg]);
   const onMenu = phone && !paged;
+  // Back from one of its pages goes to the menu, not out of Settings.
+  useBackCloses(open && phone && paged, () => setPaged(false));
   const onClose = useCallback(() => {
     dispatch(local("ui/close", { dialog: "settings" }));
     // The browser hands focus back to the sidebar button that opened it,

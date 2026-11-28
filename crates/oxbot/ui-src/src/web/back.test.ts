@@ -35,6 +35,21 @@ describe("Back closes the top window", () => {
     expect(entries).toBe(1);
   });
 
+  it("a window opened as another closes keeps Back inside the app", async () => {
+    // Settings opened from the drawer: the drawer closes and Settings opens
+    // in the same moment.
+    const closed: string[] = [];
+    const closeDrawer = addLayer(() => closed.push("drawer"));
+    closeDrawer();
+    addLayer(() => closed.push("settings"));
+    await settle();
+    expect(entries).toBe(2);
+    back();
+    await settle();
+    expect(closed).toEqual(["settings"]);
+    expect(entries).toBe(1);
+  });
+
   it("a window closed by its own button takes its entry out without closing another", async () => {
     const closed: string[] = [];
     addLayer(() => closed.push("drawer"));

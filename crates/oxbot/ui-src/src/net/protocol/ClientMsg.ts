@@ -135,7 +135,12 @@ engine: EngineKind | null,
 /**
  * Its own models, tried in this order (empty: automatic).
  */
-models: Array<string>, } | { "type": "set_engine", 
+models: Array<string>, 
+/**
+ * Its own page beside its chat, by name (e.g. `Plan`), for a
+ * ready-made bot that has one.
+ */
+view: string | null, } | { "type": "set_engine", 
 /**
  * Bot id.
  */
@@ -154,7 +159,11 @@ model: string | null,
  * Its own models, tried in this order (free and paid ids mixed;
  * empty: automatic). `None` keeps the list it has.
  */
-models: Array<string> | null, } | { "type": "list_engines" } | { "type": "open_router_sign_in" } | { "type": "open_router_sign_out" } | { "type": "refresh_models" } | { "type": "find_codex", 
+models: Array<string> | null, } | { "type": "list_engines" } | { "type": "list_ready_bots" } | { "type": "get_bot_view", 
+/**
+ * Bot id.
+ */
+bot: string, } | { "type": "open_router_sign_in" } | { "type": "open_router_sign_out" } | { "type": "refresh_models" } | { "type": "find_codex", 
 /**
  * Where the `codex` program is; empty to look for it.
  */

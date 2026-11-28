@@ -9,6 +9,20 @@ type Layer = { close: () => void };
 const open: Layer[] = [];
 /** Back steps the page took itself (a window closed by its own button). */
 let ours = 0;
+/** Entries of windows the page closed itself, not yet stepped back over:
+ *  a window opened in the same moment takes one over instead (the drawer
+ *  closing as Settings opens from it). Stepping back then would land after
+ *  the new window's entry and take that instead, leaving Back nothing to
+ *  close but the app. */
+let spare = 0;
+
+function stepBack() {
+  while (spare > 0) {
+    spare -= 1;
+    ours += 1;
+    history.back();
+  }
+}
 
 function onPop() {
   if (ours > 0) {
@@ -29,14 +43,15 @@ export function addLayer(close: () => void): () => void {
   }
   const layer = { close };
   open.push(layer);
-  history.pushState(history.state, "");
+  if (spare > 0) spare -= 1;
+  else history.pushState(history.state, "");
   return () => {
     const i = open.indexOf(layer);
     // Back closed it already: its entry is gone.
     if (i < 0) return;
     open.splice(i, 1);
-    ours += 1;
-    history.back();
+    spare += 1;
+    setTimeout(stepBack, 0);
   };
 }
 
@@ -54,4 +69,5 @@ export function useBackCloses(isOpen: boolean, close: () => void) {
 export function resetLayers() {
   open.length = 0;
   ours = 0;
+  spare = 0;
 }

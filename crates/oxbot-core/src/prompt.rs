@@ -281,6 +281,16 @@ pub fn system_prompt(bot: &Bot, caps: Capabilities) -> String {
     }
     p.push_str(RULES);
     p.push_str(CANT_DO);
+    if let Some(view) = &bot.view {
+        let _ = write!(
+            p,
+            "\nYou have a page called \"{view}\" beside your chat: the family switches to it to see \
+             your work at a glance. It shows the file view.md in your working folder, as Markdown. Keep \
+             it current: whenever what it shows changes, write the whole file again (a title, short \
+             sections, lists, tables and links; it's often read on a phone). Say in the chat, in one \
+             line, when you've updated it.\n"
+        );
+    }
     let instructions = bot.instructions.trim();
     if !instructions.is_empty() {
         let _ = write!(p, "\nThe user's instructions for you:\n{instructions}\n");
@@ -309,6 +319,7 @@ mod tests {
             browser_hidden: false,
             lead: false,
             helper_of: None,
+            view: None,
             instructions: instructions.into(),
             dir: PathBuf::from("/x"),
         }
@@ -430,5 +441,16 @@ mod tests {
             "shown in part: read_result reads them again. For a task with several parts, keep a \
              to-do list with update_todo.\n- Before you click"
         ));
+    }
+
+    #[test]
+    fn a_bot_with_a_page_is_told_to_keep_it() {
+        let mut b = bot("Plan the week.");
+        assert!(!system_prompt(&b, Capabilities { browser: true }).contains("view.md"));
+        b.view = Some("Plan".into());
+        let p = system_prompt(&b, Capabilities { browser: true });
+        assert!(p.contains("page called \"Plan\"") && p.contains("view.md"), "{p}");
+        // The person's own instructions still come last.
+        assert!(p.ends_with("The user's instructions for you:\nPlan the week.\n"));
     }
 }

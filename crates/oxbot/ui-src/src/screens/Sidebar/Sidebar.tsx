@@ -26,6 +26,7 @@ export function Sidebar() {
   const everConnected = useSel((s) => s.connection.everConnected);
   const serverName = useSel((s) => s.connection.serverName);
   const homeComputer = useSel((s) => !!s.connection.settings?.home_computer);
+  const people = useSel((s) => s.home.people);
   const warnings = useSel((s) => s.sidebar.warnings);
   const query = useSel((s) => s.sidebar.query);
   const seen = useSel((s) => s.sidebar.seen);
@@ -298,6 +299,14 @@ export function Sidebar() {
             );
           })}
         </nav>
+        {/* Your bots, with Explore (ready-made bots to add) beside the heading. */}
+        <div className="bots-head">
+          <span className="side-label">Your bots</span>
+          <button type="button" className="explore-btn" id="exploreBtn" onClick={() => { dispatch(local("ui/side", { open: false })); dispatch(local("ui/open", { dialog: "explore" })); }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true"><path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2L12 18.5l-2.2-5.3L4.5 11l5.3-2.2z" /></svg>
+            Explore
+          </button>
+        </div>
         <BotList openMenu={openMenu} closeMenu={closeMenu} askName={askName} />
         <div className="side-foot">
           <IconButton className="gear" id="settingsBtn" label="Settings" onClick={() => toSettings()}>
@@ -314,22 +323,24 @@ export function Sidebar() {
             kind="quiet"
             className="foot-btn reveal"
             id="deviceBtn"
-            aria-label="People"
-            title="People: add a person by scanning a QR code from their phone"
-            hidden={!homeComputer}
+            aria-label={`People: ${people.length}`}
+            title={homeComputer ? "People: add a person by scanning a QR code from their phone" : "People"}
+            hidden={!homeComputer && people.length === 0}
             onClick={() => toSettings("setPeople")}
             icon={
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1" />
-                <rect x="14" y="3.5" width="6.5" height="6.5" rx="1" />
-                <rect x="3.5" y="14" width="6.5" height="6.5" rx="1" />
-                <path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM18 14h2.5M14 18v2.5" strokeLinecap="round" />
-                <rect x="5.8" y="5.8" width="1.9" height="1.9" fill="currentColor" stroke="none" />
-                <rect x="16.3" y="5.8" width="1.9" height="1.9" fill="currentColor" stroke="none" />
-                <rect x="5.8" y="16.3" width="1.9" height="1.9" fill="currentColor" stroke="none" />
-              </svg>
+              // Each person's initial, in their color (the first few).
+              <span className="people-stack" aria-hidden="true">
+                {people.slice(0, 3).map((p) => (
+                  <span key={p.name} className="mini-face" style={vars({ tint: p.color })}>
+                    {p.name.trim().charAt(0).toUpperCase() || "?"}
+                  </span>
+                ))}
+              </span>
             }
           >
+            <span className="count" id="peopleCount">
+              <Pill>{String(people.length)}</Pill>
+            </span>
             <span className="label">People</span>
           </Button>
           <Button

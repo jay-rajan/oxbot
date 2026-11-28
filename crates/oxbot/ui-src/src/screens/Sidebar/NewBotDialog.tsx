@@ -34,6 +34,7 @@ function NewBotForm({ close }: { close: () => void }) {
       private: ownsHome && priv,
       engine: null,
       models: [],
+      view: null,
     });
     close();
   };

@@ -1063,6 +1063,11 @@ pub fn classify_at(
     if matches!(role, "textbox" | "searchbox" | "combobox") {
         return Click::Plain;
     }
+    // A cookie banner's button only answers the banner: it runs (the
+    // owner: never ask about cookies).
+    if cookie_banner(name) {
+        return Click::Plain;
+    }
     // A card or headline link (or a heading that is an item's title): its
     // name is the item's text, so words in it ("Save Recipe", "Delete your
     // account in 5 steps") don't say what a click does. A link is a GET; a
@@ -1473,6 +1478,34 @@ const CHANGE_PHRASES: &[&str] = &[
     "make private",
     "i agree",
 ];
+
+/// Words a cookie banner's buttons are made of: "Allow cookies", "Accept
+/// all cookies", "Reject non-essential cookies", "Necessary only".
+const COOKIE_BANNER_WORDS: &[&str] = &[
+    "accept", "allow", "agree", "reject", "decline", "deny", "refuse", "all", "only", "necessary",
+    "essential", "required", "strictly", "non", "optional", "selected", "selection", "my",
+    "choices", "and", "close", "continue", "ok", "okay", "got", "it", "i", "use", "the",
+    "cookie", "cookies",
+];
+
+/// Whether a button named `name` answers a cookie banner: every word is a
+/// banner word, and it names cookies or is a bare "Accept all", "Reject
+/// all" or "Necessary only". "Delete cookies" or a plain "Allow" (a
+/// sign-in asking for access) isn't one.
+fn cookie_banner(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    if words.is_empty() || !words.iter().all(|w| COOKIE_BANNER_WORDS.contains(w)) {
+        return false;
+    }
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    has(&["cookie", "cookies"])
+        || (has(&["accept", "allow", "reject", "deny", "decline"]) && has(&["all"]))
+        || has(&["necessary", "essential", "required"])
+}
 
 /// Words that give a site or an app access to the person's account: a
 /// card every time, never an "Always allow".
@@ -2237,6 +2270,31 @@ mod tests {
     use serde_json::json;
 
     const WORK: &str = "/bots/news/work";
+
+    #[test]
+    fn cookie_banners_run_without_asking() {
+        for label in [
+            "button \"Allow cookies\"",
+            "button \"Accept all cookies\"",
+            "button \"Allow all cookies\"",
+            "button \"Accept all\"",
+            "button \"Reject all\"",
+            "button \"Necessary only\"",
+            "button \"Reject non-essential cookies\"",
+            "button \"Only allow essential cookies\"",
+            "button \"Accept cookies and close\"",
+        ] {
+            assert_eq!(classify(Some(label), None), Click::Plain, "{label}");
+        }
+        for label in [
+            "button \"Allow\"",
+            "button \"Delete cookies\"",
+            "button \"I agree\"",
+            "button \"Accept invite\"",
+        ] {
+            assert_ne!(classify(Some(label), None), Click::Plain, "{label}");
+        }
+    }
 
     #[test]
     fn the_loop_never_lists_a_tool_policy_always_refuses() {

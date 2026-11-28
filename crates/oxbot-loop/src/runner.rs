@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use oxbot_engine::{Activity, CallKind, CallRecord, EngineEvent, ModelChoice, Privacy};
 use oxbot_llm::{
-    ChatDelta, ChatModel, ChatRequest, ChatResponse, ErrorKind, KEYCHAIN_WAITING, LlmError,
-    Message, Provider, ProviderPrefs, RetryClass, ToolSpec, complete,
+    ChatDelta, ChatModel, ChatRequest, ChatResponse, ErrorKind, KEYCHAIN_WAITING, KeyCell,
+    LlmError, Message, Provider, ProviderPrefs, RetryClass, ToolSpec, complete,
 };
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -32,6 +32,9 @@ pub trait ModelCaller: Send + Sync {
 }
 
 /// Waits before retrying the same model after a network or server error.
+/// How long a turn waits for a renewing key (see [`Caller::renew`]).
+const RENEW_WAIT: Duration = Duration::from_secs(20);
+
 const RETRY_WAITS: [Duration; 3] = [
     Duration::from_secs(1),
     Duration::from_secs(4),
@@ -104,6 +107,9 @@ pub(crate) struct Caller<'a> {
     pub routing: TurnRouting,
     pub zdr_dropped: bool,
     pub same_retries: usize,
+    /// Times this turn waited for a renewing key (a home's token) after
+    /// the service refused or there was none.
+    pub renewals: u8,
     pub cooled_for: Duration,
     /// What the service said about the last request that failed.
     pub last_error: Option<String>,
@@ -476,6 +482,34 @@ impl Caller<'_> {
     }
 
     /// What to do after `err` on `route`.
+    /// A renewing key (a home's identity token) was refused or missing:
+    /// drop it so its owner gets a new one, wait for that (up to
+    /// [`RENEW_WAIT`]), and try again, twice at most in a turn. A home
+    /// never asks anyone to sign in.
+    async fn renew(&mut self, key: KeyCell, err: &LlmError) -> Next {
+        if self.renewals < 2 {
+            self.renewals += 1;
+            if err.kind == ErrorKind::Unauthorized {
+                key.clear();
+            }
+            self.activity(Activity::Retrying);
+            let wait = async {
+                while !key.is_set() {
+                    tokio::time::sleep(Duration::from_millis(250)).await;
+                }
+            };
+            tokio::select! {
+                () = wait => return Next::Again,
+                () = tokio::time::sleep(RENEW_WAIT) => {}
+                () = self.cancel.cancelled() => return Next::Stop(Stop::Cancelled),
+            }
+        }
+        Next::Stop(Stop::Fail(
+            "oxbot's AI service didn't accept this home just now. Try again in a minute."
+                .to_owned(),
+        ))
+    }
+
     pub(crate) async fn after_error(&mut self, route: &Route, err: &LlmError) -> Next {
         let model = &route.primary.id;
         if self.routing.sticky.as_ref() == Some(model) {
@@ -537,6 +571,9 @@ impl Caller<'_> {
                         // Not refused: the kept key isn't read yet.
                         return Next::Stop(Stop::Fail(KEYCHAIN_WAITING.to_owned()));
                     }
+                    if key.renews() {
+                        return self.renew(key.clone(), err).await;
+                    }
                     key.clear();
                 }
                 Next::Stop(Stop::Fail(
@@ -546,7 +583,12 @@ impl Caller<'_> {
                 ))
             }
             RetryClass::OutOfCredits => Next::Stop(Stop::Fail(
-                "OpenRouter says this key is out of credits or over its limit.".to_owned(),
+                if self.shared.setup.key.as_ref().is_some_and(KeyCell::renews) {
+                    // A home: the service says why in its own words.
+                    format!("oxbot's AI service: {}", err.message)
+                } else {
+                    "OpenRouter says this key is out of credits or over its limit.".to_owned()
+                },
             )),
             RetryClass::Refused => Next::Stop(Stop::Fail(format!(
                 "The model's provider refused this request ({}).",
@@ -605,6 +647,7 @@ impl ModelCaller for HelperCaller<'_> {
                 },
                 zdr_dropped: false,
                 same_retries: 0,
+                renewals: 0,
                 cooled_for: Duration::ZERO,
                 last_error: None,
                 data_policy: false,

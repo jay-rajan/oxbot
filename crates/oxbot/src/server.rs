@@ -1969,6 +1969,13 @@ async fn handle_messages(
             Vec::new()
         }
         ClientMsg::ListEngines => vec![ServerMsg::Engines(state.engines_for(viewer))],
+        ClientMsg::GetBotView { bot } => match state.hub.bot_view(&bot, viewer) {
+            Ok(text) => vec![ServerMsg::BotView { bot, text }],
+            Err(e) => reply(Err(e)),
+        },
+        ClientMsg::ListReadyBots => vec![ServerMsg::ReadyBots {
+            bots: state.hub.ready_bots(),
+        }],
         other => return Err(other),
     })
 }
@@ -2457,6 +2464,7 @@ async fn create_bot(
         private,
         engine,
         models,
+        view,
     } = msg
     else {
         return Vec::new();
@@ -2504,6 +2512,13 @@ async fn create_bot(
     {
         out.push(ServerMsg::Error {
             message: format!("Made {}, but couldn't switch its AI model: {e}", info.name),
+        });
+    }
+    if let Some(view) = view.as_deref()
+        && let Err(e) = state.hub.set_bot_view(&info.id, view, &viewer).await
+    {
+        out.push(ServerMsg::Error {
+            message: format!("Made {}, but couldn't give it its {view} page: {e}", info.name),
         });
     }
     if !models.is_empty()
@@ -2818,6 +2833,10 @@ fn forward(msg: ServerMsg, client: &mut Client) -> Option<ServerMsg> {
         | ServerMsg::UsageAlert(_)
         // Made for each viewer in [`for_viewer`].
         | ServerMsg::Engines(_)
+        // The same for everyone.
+        | ServerMsg::ReadyBots { .. }
+        // Only ever an answer to the client that asked.
+        | ServerMsg::BotView { .. }
         | ServerMsg::Error { .. } => Some(msg),
     }
 }
@@ -4339,6 +4358,7 @@ mod tests {
             private: true,
             engine: Some(oxbot_protocol::EngineKind::Codex),
             models: Vec::new(),
+            view: None,
         };
         let replies = handle(make, &state, &mut client, &out).await;
         assert!(

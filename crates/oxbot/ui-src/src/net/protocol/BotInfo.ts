@@ -96,6 +96,10 @@ lead: boolean,
  */
 helper_of: string | null, 
 /**
+ * Its own page beside its chat, by name (e.g. `Plan`); none: chat only.
+ */
+view: string | null, 
+/**
  * Who it's shared with ([`BotInfo::private`] is anything but
  * everyone).
  */

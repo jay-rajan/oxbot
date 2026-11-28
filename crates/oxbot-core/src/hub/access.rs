@@ -96,6 +96,7 @@ impl Hub {
                 info.browser_hidden = b.browser_hidden;
                 info.lead = b.lead;
                 info.helper_of = b.helper_of.as_ref().map(ToString::to_string);
+                info.view.clone_from(&b.view);
                 Ok(BotInfo {
                     busy: busy.contains(&b.id),
                     last_seq: seq.last,
@@ -189,6 +190,40 @@ impl Hub {
             ));
         }
         Ok(bot)
+    }
+
+    /// Gives a bot just made from a ready-made one its page (see
+    /// [`Bot::view`]); `viewer` must be able to change it.
+    ///
+    /// # Errors
+    /// The bot is gone or theirs to change only by someone else, or its
+    /// file can't be written.
+    pub async fn set_bot_view(&self, id: &str, view: &str, viewer: &Viewer) -> Result<(), HubError> {
+        let bot = self.bot_to_manage(id, viewer)?;
+        let view = view.trim();
+        let view = (!view.is_empty()).then(|| view.chars().take(24).collect::<String>());
+        self.update_bot(&bot.id, |b| b.view = view)?;
+        self.announce_bots().await;
+        Ok(())
+    }
+
+    /// A bot's page as it wrote it (`None` until it has), if `viewer` may
+    /// see the bot. At most 256 KB is read.
+    ///
+    /// # Errors
+    /// [`HubError::UnknownBot`] if they can't see it.
+    pub fn bot_view(&self, id: &str, viewer: &Viewer) -> Result<Option<String>, HubError> {
+        use std::io::Read as _;
+        let bot = self.bot_for(id, viewer)?;
+        if bot.view.is_none() {
+            return Ok(None);
+        }
+        let Ok(file) = std::fs::File::open(bot.view_file()) else {
+            return Ok(None);
+        };
+        let mut text = String::new();
+        let _ = file.take(256 * 1024).read_to_string(&mut text);
+        Ok((!text.trim().is_empty()).then_some(text))
     }
 
     /// Applies `change` to bot `id` as it is now and saves it, all under the

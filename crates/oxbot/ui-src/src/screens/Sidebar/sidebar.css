@@ -164,3 +164,27 @@
 .home-icon[data-home="home-groceries"] { --tint: var(--home-groceries); --tint-soft: var(--home-groceries-soft); }
 .home-icon[data-home="home-notes"] { --tint: var(--home-notes); --tint-soft: var(--home-notes-soft); }
 .home-icon { flex: none; }
+
+/* "Your bots", with Explore beside it. */
+.bots-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-1) var(--s-4); flex: none; }
+.side-label { color: var(--faint); font-size: var(--text-xs); font-weight: var(--weight-mid); text-transform: uppercase; letter-spacing: .05em; }
+.explore-btn {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--accent-soft); color: var(--accent); font-family: inherit; font-size: var(--text-sm); font-weight: var(--weight-mid);
+}
+.explore-btn svg { width: 16px; height: 16px; }
+.explore-btn:hover { background: color-mix(in srgb, var(--accent) 18%, var(--accent-soft)); }
+.explore-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* People, between Settings and the websites: each person's initial in
+   their color, overlapping, and how many there are. */
+.side-foot #deviceBtn .btn-icon { width: auto; height: auto; }
+.people-stack { display: flex; }
+.mini-face {
+  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--tint, var(--muted)); color: var(--accent-ink);
+  font-size: var(--text-xs); font-weight: var(--weight-bold); line-height: 1;
+  box-shadow: 0 0 0 2px var(--side);
+}
+.mini-face + .mini-face { margin-left: -6px; }
+#deviceBtn .count { margin-left: var(--s-1); line-height: 0; }

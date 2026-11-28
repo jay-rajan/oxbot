@@ -13,7 +13,7 @@ import { Cards, Waiting } from "../Cards/Cards";
 import { addFiles, follow, isLocked, openEngines, openReport, stopDictation } from "./actions";
 import { Composer } from "./Composer";
 import { Log } from "./Log";
-import { HomeMode } from "../Calendar/HomeMode";
+import { HomeMode, pageOf } from "../Calendar/HomeMode";
 import { HOME_ICONS, HomeIcon } from "../Sidebar/HomeIcon";
 import "./chat.css";
 
@@ -243,7 +243,11 @@ export function ChatMain() {
   const { dispatch } = app;
   const current = useSel((s) => s.ui.current);
   const sideOpen = useSel((s) => s.ui.sideOpen);
-  const homeView = useSel((s) => (s.ui.page === "calendar" ? "Calendar" : s.ui.page === "notes" ? "Records" : s.ui.page === "meals" ? "Plan" : s.ui.page === "groceries" ? "List" : null));
+  const homeView = useSel((s) => {
+    const page = pageOf(s);
+    if (page === "view") return (s.ui.current && s.bots.byId[s.ui.current]?.view) || null;
+    return page === "calendar" ? "Calendar" : page === "notes" ? "Records" : page === "meals" ? "Plan" : page === "groceries" ? "List" : null;
+  });
   const info = useSel((s) => (s.ui.current ? s.bots.byId[s.ui.current] : undefined));
   const chat = useSel((s) => (s.ui.current ? s.chat.bots[s.ui.current] : undefined));
   const dictating = useSel((s) => !!s.chat.dictating);

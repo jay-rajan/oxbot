@@ -19,7 +19,8 @@ export type DialogName =
   | "name"
   | "case"
   | "compare"
-  | "pieces";
+  | "pieces"
+  | "explore";
 
 export interface UiState {
   /** The open bot's id. */
@@ -34,7 +35,8 @@ export interface UiState {
   /** The sidebar on a narrow screen. */
   sideOpen: boolean;
   /** What the main column shows: the open bot's chat, or a Home view. */
-  page: "chat" | "calendar" | "notes" | "meals" | "groceries";
+  /** "view": a bot's own page (see `pageOf`), never stored here. */
+  page: "chat" | "calendar" | "notes" | "meals" | "groceries" | "view";
   /** How a Home view and its bot's chat share the screen. Each view keeps its own (none yet: Split). */
   homeMode: Record<string, HomeMode>;
 }

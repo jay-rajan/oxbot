@@ -327,6 +327,8 @@ impl LoopEngine {
     /// [`NotReady`] with what's missing, in words for the person.
     pub fn ready(&self) -> Result<(), NotReady> {
         match &self.shared.setup.key {
+            // A home's own token: a turn waits for it (see the runner).
+            Some(key) if key.renews() => Ok(()),
             Some(key) if key.is_loading() => Err(NotReady(oxbot_llm::KEYCHAIN_WAITING.to_owned())),
             Some(key) if !key.is_set() => Err(NotReady(
                 "The home's AI account (OpenRouter) isn't connected yet. The owner can connect it \

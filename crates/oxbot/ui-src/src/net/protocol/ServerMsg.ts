@@ -22,6 +22,7 @@ import type { NetTotals } from "./NetTotals";
 import type { PairingCode } from "./PairingCode";
 import type { Person } from "./Person";
 import type { ProfileView } from "./ProfileView";
+import type { ReadyBot } from "./ReadyBot";
 import type { ReportInfo } from "./ReportInfo";
 import type { ReportView } from "./ReportView";
 import type { RunInfo } from "./RunInfo";
@@ -191,7 +192,19 @@ done: boolean,
 /**
  * Why it stopped early, for the user.
  */
-error: string | null, } | { "type": "engines" } & EnginesView | { "type": "open_router_auth", 
+error: string | null, } | { "type": "bot_view", 
+/**
+ * Bot id.
+ */
+bot: string, 
+/**
+ * Its page; `None` until the bot has written one.
+ */
+text: string | null, } | { "type": "ready_bots", 
+/**
+ * By shelf, then name.
+ */
+bots: Array<ReadyBot>, } | { "type": "engines" } & EnginesView | { "type": "open_router_auth", 
 /**
  * The page's address.
  */

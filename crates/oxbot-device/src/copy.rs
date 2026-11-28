@@ -107,6 +107,8 @@ impl ChatCopy {
             ServerMsg::HomeEvents { .. } => self.keep_latest("home_events", text)?,
             ServerMsg::HomeMeals { .. } => self.keep_latest("home_meals", text)?,
             ServerMsg::Groceries { .. } => self.keep_latest("groceries", text)?,
+            // Explore's ready-made bots, to look through while it sleeps.
+            ServerMsg::ReadyBots { .. } => self.keep_latest("ready_bots", text)?,
             ServerMsg::Report(r) => self.keep_report(&r.bot, &r.id, r.created_ms, text, now_ms)?,
             // The home computer's list: a report deleted there goes here too.
             ServerMsg::Reports { bot, reports } => {
@@ -316,6 +318,7 @@ impl ChatCopy {
             "home_events",
             "home_meals",
             "groceries",
+            "ready_bots",
         ] {
             let json: Option<String> = self
                 .conn
