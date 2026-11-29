@@ -290,6 +290,14 @@ struct Runtime {
     /// The running turn stopped to check in after this many steps (see
     /// [`checkpoints`]).
     checkpoint: Option<u32>,
+    /// A bot with a page: when its page last changed as this turn began
+    /// (inner `None`: no page file yet). At the turn's end, a changed page
+    /// is announced to every device; one left untouched gets a page check
+    /// (see [`checkpoints`]), unless this turn was the check.
+    page_before: Option<Option<std::time::SystemTime>>,
+    /// This turn is a page check: a bare "OK" (nothing changed) stays out
+    /// of the chat.
+    page_check: bool,
 }
 
 /// Cards waiting for the user, with who to tell.
@@ -986,8 +994,10 @@ mod tests {
         hub.person_named("Sam").unwrap();
 
         let flags = |list: &[oxbot_protocol::BotInfo], id: &str| {
-            let b = list.iter().find(|b| b.id == id).unwrap();
-            (b.locked, b.can_manage)
+            // A bot they can't open isn't listed: (locked, can't manage).
+            list.iter()
+                .find(|b| b.id == id)
+                .map_or((true, false), |b| (b.locked, b.can_manage))
         };
         for (viewer, bank, old, assistant) in [
             (
@@ -1103,8 +1113,7 @@ mod tests {
         ));
         assert!(!hub.bot("groceries").unwrap().private);
 
-        // Private to Jay (the owner): Ben sees neither its activity nor
-        // what it's for.
+        // Private to Jay (the owner): Ben doesn't see it at all.
         hub.create_bot_with("Diary", "Keep my notes.", Some("Jay"), false)
             .await
             .unwrap();
@@ -1112,8 +1121,7 @@ mod tests {
             .await
             .unwrap();
         let list = hub.bots_for(&ben).await.unwrap();
-        let seen = list.iter().find(|b| b.id == "diary").unwrap();
-        assert!(seen.locked && seen.instructions.is_empty());
+        assert!(!list.iter().any(|b| b.id == "diary"), "not even listed");
     }
 
     /// A hub that, like a normal build, never makes a person from a name.

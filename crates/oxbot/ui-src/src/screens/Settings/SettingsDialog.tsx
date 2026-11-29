@@ -88,7 +88,7 @@ const ICONS: Record<SettingsTab, ReactNode> = {
 };
 
 /** The phone's first page: each part of Settings, with a word on what's in it. */
-function SettingsMenu({ go }: { go: (tab: SettingsTab) => void }) {
+function SettingsMenu({ go, pop }: { go: (tab: SettingsTab) => void; pop: boolean }) {
   const owner = useSel((s) => !!s.connection.settings?.owner);
   const sites = useSel((s) => s.home.homeSites.length + (owner ? s.home.mySites.length : 0));
   const people = useSel((s) => s.home.people.length);
@@ -97,7 +97,7 @@ function SettingsMenu({ go }: { go: (tab: SettingsTab) => void }) {
   const version = useSel((s) => s.connection.settings?.version);
   const about: Record<SettingsTab, string> = {
     setGeneral: "AI, notifications, about",
-    setUsage: "AI use this month, and its limit",
+    setUsage: "AI use this month, by bot",
     setSignins: sites ? `${sites} signed in` : "Sites your bots sign in to",
     setPeople: people ? `${people} of 6 people · join by QR code` : "Add the family; they join by QR code",
     setMemory: "What bots remember about each person",
@@ -106,7 +106,7 @@ function SettingsMenu({ go }: { go: (tab: SettingsTab) => void }) {
     setLegal: "Your data, and kid accounts",
   };
   return (
-    <div className="settings-menu">
+    <div className={pop ? "settings-menu pop" : "settings-menu"}>
       <nav className="set-card" aria-label="Settings">
         {TABS.map(([id, name]) => (
           <button key={id} type="button" className="set-row nav" data-tab={id} onClick={() => go(id)}>
@@ -135,12 +135,21 @@ export function SettingsDialog() {
   const phone = useMedia(PHONE);
   // On a phone: the menu, or one page. Opening to a named page skips the menu.
   const [paged, setPaged] = useState(false);
+  // How the last move went, so it slides that way (none on opening: the sheet rises).
+  const [move, setMove] = useState<"push" | "pop" | null>(null);
   useEffect(() => {
-    if (open) setPaged(!!arg);
+    if (open) {
+      setPaged(!!arg);
+      setMove(null);
+    }
   }, [open, arg]);
   const onMenu = phone && !paged;
+  const back = useCallback(() => {
+    setPaged(false);
+    setMove("pop");
+  }, []);
   // Back from one of its pages goes to the menu, not out of Settings.
-  useBackCloses(open && phone && paged, () => setPaged(false));
+  useBackCloses(open && phone && paged, back);
   const onClose = useCallback(() => {
     dispatch(local("ui/close", { dialog: "settings" }));
     // The browser hands focus back to the sidebar button that opened it,
@@ -173,7 +182,7 @@ export function SettingsDialog() {
         title={
           phone && paged ? (
             <>
-              <IconButton label="Back to Settings" id="appBack" className="set-back" onClick={() => setPaged(false)}>
+              <IconButton label="Back to Settings" id="appBack" className="set-back" onClick={back}>
                 <BackIcon />
               </IconButton>
               {TABS.find(([id]) => id === tab)?.[1] ?? "Settings"}
@@ -191,9 +200,11 @@ export function SettingsDialog() {
         <WakeNote />
         {onMenu ? (
           <SettingsMenu
+            pop={phone && move === "pop"}
             go={(id) => {
               dispatch(local("activity/tab", { tab: id }));
               setPaged(true);
+              setMove("push");
             }}
           />
         ) : null}
@@ -213,7 +224,7 @@ export function SettingsDialog() {
             dispatch(local("activity/tab", { tab: id }));
           }}
         />
-        <div className="settings-panes" hidden={onMenu}>
+        <div className={phone && move === "push" ? "settings-panes push" : "settings-panes"} hidden={onMenu}>
           <GeneralTab hidden={tab !== "setGeneral"} />
           <UsageTab hidden={!open || tab !== "setUsage"} />
           <WebsitesTab hidden={tab !== "setSignins"} />

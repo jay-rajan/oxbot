@@ -1,9 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { SetupReport } from "../../net/protocol";
-import { bytes, doorHere, fixParts, missingChecks, money, setupReady, siteRows, swappedText } from "./format";
+import { botShares, bytes, doorHere, fixParts, missingChecks, money, setupReady, siteRows, swappedText } from "./format";
 import { machineKind } from "./PeopleTab";
 
 describe("format", () => {
+  it("bots compared with the busiest", () => {
+    const paid = botShares([
+      { bot: "a", cost_usd: 1, requests: 90 },
+      { bot: "b", cost_usd: 4, requests: 10 },
+      { bot: "c", cost_usd: 0, requests: 0 },
+    ]);
+    expect(paid.byCost).toBe(true);
+    expect(paid.rows.map((r) => [r.bot, r.share])).toEqual([["b", 100], ["a", 25]]);
+    const free = botShares([{ bot: "a", cost_usd: 0, requests: 5 }, { bot: "b", cost_usd: 0, requests: 20 }]);
+    expect(free.byCost).toBe(false);
+    expect(free.rows.map((r) => r.share)).toEqual([100, 25]);
+    expect(botShares([]).rows).toEqual([]);
+  });
   it("money and bytes", () => {
     expect(money(0)).toBe("$0.00");
     expect(money(0.004)).toBe("<$0.01");

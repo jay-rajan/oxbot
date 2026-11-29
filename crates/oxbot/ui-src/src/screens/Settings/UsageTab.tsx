@@ -5,7 +5,7 @@
 import { type FormEvent, useEffect, useRef } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, Field, Hint, Input, pct, Section, vars } from "../../components/ui";
-import { money } from "./format";
+import { botShares, money } from "./format";
 
 /** How often the numbers are read again while the tab is open, in ms. */
 const EVERY_MS = 60_000;
@@ -40,6 +40,7 @@ export function UsageTab({ hidden }: { hidden: boolean }) {
   const parts = [!managed && key?.is_free_tier ? "No credit bought: free models only" : limit ? `${money(used)} of ${money(limit)} limit this month` : `${money(used)} this month · no limit`];
   if (managed && key) parts.push(`${money(key.usage_daily_usd)} today`);
   if (!managed && key?.free_limit) parts.push(`${key.free_used ?? 0} of ${key.free_limit} free questions today`);
+  const byBot = botShares(or?.bots_this_month ?? []);
   const capShown = !managed && !!or?.signed_in && admin && !key?.is_free_tier;
 
   // The limit field follows the server, except while it's being typed in.
@@ -82,6 +83,28 @@ export function UsageTab({ hidden }: { hidden: boolean }) {
           </>
         )}
       </Section>
+      {!!or?.signed_in && (
+        <Section id="usageBots" title="By bot">
+          {!byBot.rows.length ? (
+            <Hint id="usageBotsNone">No bot has used the AI this month yet.</Hint>
+          ) : (
+            <>
+              <ul className="bot-use" id="usageBotList">
+                {byBot.rows.map((r) => (
+                  <li key={r.bot}>
+                    <span className="bot-use-name">{r.name}</span>
+                    <small className="bot-use-num">{byBot.byCost ? money(r.cost_usd) : `${r.requests} ${r.requests === 1 ? "question" : "questions"}`}</small>
+                    <div className="meter-bar">
+                      <i style={vars({ fill: pct(r.share, 100) })} />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <Hint id="usageBotsHint">This month, compared with the bot that used the most.</Hint>
+            </>
+          )}
+        </Section>
+      )}
     </div>
   );
 }

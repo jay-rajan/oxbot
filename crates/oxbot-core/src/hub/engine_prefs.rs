@@ -172,6 +172,40 @@ impl Hub {
         rows
     }
 
+    /// This month's (UTC) AI use per bot, the most costly first, named as
+    /// the family sees them.
+    #[must_use]
+    pub fn bot_usage_this_month(&self) -> Vec<oxbot_protocol::BotSpend> {
+        let first = oxbot_loop::meter::utc_month_start(crate::store::now_ms());
+        let totals = self.store.bot_totals_since(&first).unwrap_or_else(|err| {
+            tracing::warn!(%err, "couldn't read this month's use per bot");
+            Vec::new()
+        });
+        totals
+            .into_iter()
+            .map(|(bot, t)| oxbot_protocol::BotSpend {
+                name: self.usage_name(&bot),
+                bot,
+                requests: t.requests,
+                cost_usd: t.cost_usd,
+            })
+            .collect()
+    }
+
+    /// A bot's name on the usage list: a person's own Assistant by its
+    /// person, a deleted bot by its id.
+    fn usage_name(&self, id: &str) -> String {
+        let Ok(bot) = self.bot(id) else {
+            return id.to_owned();
+        };
+        if crate::bot::is_personal_assistant(id)
+            && let Some(name) = bot.owner.as_ref().and_then(|p| self.person_name(p))
+        {
+            return format!("{name}'s {}", bot.name);
+        }
+        bot.name.clone()
+    }
+
     /// Sets an `OpenRouter` bot's own cap on model requests a day (`None`:
     /// the household's).
     ///

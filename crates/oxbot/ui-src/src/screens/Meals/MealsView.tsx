@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, IconButton, MenuIcon } from "../../components/ui";
-import { addDays, weekday, weekStart } from "../../state/calendar";
+import { addDays, shortDay, weekStart } from "../../state/calendar";
 import { byDaySlot, SLOTS } from "../../state/meals";
 import { local } from "../../state/store";
 import { longDay, today } from "../Calendar/CalendarView";
@@ -14,7 +14,6 @@ import { type MealDraft, MealDialog, SLOT_NAME } from "./MealDialog";
 import "../Calendar/calendar.css";
 import "./meals.css";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function MealsView() {
   const { send, dispatch } = useApp();
@@ -85,7 +84,7 @@ export function MealsView() {
                 <span className="meal-slot" />
                 {days.map((d) => (
                   <span key={d} className={`meal-day${d === now ? " today" : ""}`} role="columnheader">
-                    <span className="cal-wd">{WEEKDAYS[weekday(d)]}</span> <span className="cal-dn">{Number(d.slice(8))}</span>
+                    <span className="cal-wd">{shortDay(d)}</span> <span className="cal-dn">{Number(d.slice(8))}</span>
                   </span>
                 ))}
               </div>

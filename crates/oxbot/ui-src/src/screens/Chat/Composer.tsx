@@ -9,7 +9,7 @@ import type { Chip } from "../../state/chat";
 import { HOME_LEADS } from "../../state/sidebar";
 import { local } from "../../state/store";
 import { FileDialog } from "../Notes/FileDialog";
-import { NOTES_BOT, PHONE_FILES, addFiles, canAttach, isLocked, removeChip, sendMessage, sizeText, startDictation, stopDictation } from "./actions";
+import { NOTES_BOT, PHONE_FILES, addFiles, canAttach, isLocked, onAttachMenu, removeChip, sendMessage, sizeText, startDictation, stopDictation } from "./actions";
 
 const MIC_TITLE = "Dictate with the home computer's microphone (the audio stays on the home computer)";
 const NO_CHIPS: Chip[] = [];
@@ -101,12 +101,14 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
   }, [hints, input]);
   const idle = hints ? hints[roll % hints.length] : current === NOTES_BOT ? "Ask, or attach a file" : "Message";
 
-  // On a phone, + opens a small menu: Photos, Take a photo, or Files.
+  // On a phone, + opens a small menu: Camera, Photos or Files.
   const touch = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
   const [attachMenu, setAttachMenu] = useState(false);
   const photoInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
   const attachPop = useRef<HTMLDivElement>(null);
+  // A bot page's photo button lands here with the menu open.
+  useEffect(() => onAttachMenu(() => setAttachMenu(true)), []);
   useEffect(() => {
     if (!attachMenu) return;
     const away = (ev: PointerEvent) => {
@@ -181,11 +183,11 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
           />
           {attachMenu ? (
             <div className="menu-pop attach-menu" role="menu" ref={attachPop}>
+              <button type="button" className="menu-item" role="menuitem" onClick={() => { setAttachMenu(false); photoInput.current?.click(); }}>
+                Camera
+              </button>
               <button type="button" className="menu-item" role="menuitem" onClick={() => { setAttachMenu(false); galleryInput.current?.click(); }}>
                 Photos
-              </button>
-              <button type="button" className="menu-item" role="menuitem" onClick={() => { setAttachMenu(false); photoInput.current?.click(); }}>
-                Take a photo
               </button>
               <button type="button" className="menu-item" role="menuitem" onClick={() => { setAttachMenu(false); fileInput.current?.click(); }}>
                 Files

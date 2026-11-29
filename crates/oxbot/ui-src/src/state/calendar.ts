@@ -2,7 +2,7 @@
 // day being looked at, and the last change this page made (for Undo).
 // Also the date work the views share: days are "2026-11-16" strings,
 // counted in whole days (UTC), so a clock change never moves an event.
-import type { HomeEventInfo } from "../net/protocol";
+import type { HomeEventInfo, WeekStart } from "../net/protocol";
 import type { Action } from "./store";
 
 export type CalView = "day" | "week" | "month" | "list";
@@ -83,10 +83,27 @@ export function dayOf(n: number): string {
 
 export const addDays = (day: string, n: number) => dayOf(dayNum(day) + n);
 
-/** Monday 0 … Sunday 6. */
-export const weekday = (day: string) => (dayNum(day) + 3) % 7;
+/** The home's first day of the week: 0 Sunday (the default), 1 Monday.
+ *  Set from the home's settings (Settings → General) before the views draw. */
+let firstDay = 0;
+export function setWeekStart(start: WeekStart | null | undefined) {
+  firstDay = start === "monday" ? 1 : 0;
+}
+/** The home's first day of the week, as Date.getDay() counts (0 Sunday). */
+export const weekFirstDay = () => firstDay;
 
-/** The Monday of `day`'s week. */
+const SHORT_DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** `day`'s place in its week: 0 the week's first day … 6 its last. */
+export const weekday = (day: string) => (dayNum(day) + 11 - firstDay) % 7;
+
+/** "Mon" for a Monday. */
+export const shortDay = (day: string) => SHORT_DAYS[(dayNum(day) + 4) % 7] ?? "";
+
+/** One letter per day, in the home's week order: S M T W T F S. */
+export const weekLetters = () => Array.from({ length: 7 }, (_, i) => SHORT_DAYS[(i + firstDay) % 7]?.[0] ?? "");
+
+/** The first day of `day`'s week (a Sunday, or a Monday if the home chose). */
 export const weekStart = (day: string) => addDays(day, -weekday(day));
 
 /** `day` in `months` months, on the same day of the month or the month's last. */
@@ -105,11 +122,11 @@ export function rangeOf(view: CalView, day: string): [string, string] {
     case "day":
       return [day, day];
     case "week": {
-      const mon = weekStart(day);
-      return [mon, addDays(mon, 6)];
+      const first = weekStart(day);
+      return [first, addDays(first, 6)];
     }
     case "month": {
-      // Whole weeks around the month, Monday first.
+      // Whole weeks around the month, from the home's first day.
       const first = `${day.slice(0, 8)}01`;
       const last = addDays(addMonths(first, 1), -1);
       return [weekStart(first), addDays(weekStart(last), 6)];

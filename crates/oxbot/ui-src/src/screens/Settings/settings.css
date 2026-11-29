@@ -2,13 +2,19 @@
    only the panes scroll. Layout only; the look comes from the pieces. */
 .dlg.settings-dlg { height: min(640px, calc(var(--usable-h) - var(--s-6))); }
 .settings-body.dlg-body {
+  overflow-x: hidden;
   display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 0;
   padding: 0; overflow: hidden; align-content: stretch;
   border-top: 1px solid var(--line);
 }
 .settings-tabs { padding: var(--s-3) var(--s-2); border-right: 1px solid var(--line); overflow-y: auto; }
 .settings-panes { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-4) var(--s-5) var(--s-5); }
-.settings-pane { display: grid; gap: var(--s-5); align-content: start; min-width: 0; }
+.settings-pane { display: grid; gap: var(--s-5); align-content: start; min-width: 0; animation: fade-in var(--slow) var(--ease); }
+.settings-panes.push { animation: page-in var(--page) var(--ease); }
+.settings-menu.pop { animation: page-back var(--page) var(--ease); }
+.settings-panes.push > .settings-pane { animation: none; }
+@keyframes page-in { from { transform: translateX(100%); } }
+@keyframes page-back { from { transform: translateX(-30%); opacity: .4; } }
 
 /* A phone: a menu of the parts first, then each as its own page; a grey
    page with each section on a white card, like a phone's own settings. */
@@ -65,6 +71,12 @@
 .meter-bar { height: 6px; border-radius: var(--r-full); background: var(--sunken); overflow: hidden; }
 .meter-bar i { display: block; height: 100%; width: var(--fill, 0%); background: var(--ok); transition: width var(--slow) var(--ease); }
 .meter-bar i.high { background: var(--warn); }
+.bot-use { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
+.bot-use li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-1) var(--s-2); align-items: baseline; }
+.bot-use-name { overflow-wrap: anywhere; }
+.bot-use-num { color: var(--muted); font-variant-numeric: tabular-nums; }
+.bot-use .meter-bar { grid-column: 1 / -1; }
+.bot-use .meter-bar i { background: var(--accent); }
 .cap-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-2); }
 .cap-form .field { flex: 0 1 240px; }
 .about-line { overflow-wrap: anywhere; }

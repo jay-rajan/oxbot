@@ -59,6 +59,7 @@ impl Hub {
         let mut lines: Vec<String> = person
             .and_then(|p| self.about_line(p))
             .into_iter()
+            .chain(self.family_line())
             .collect();
         if self.is_kid(person) {
             lines.push(KID_RULES.to_owned());

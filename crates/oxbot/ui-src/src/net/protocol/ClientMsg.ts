@@ -17,6 +17,7 @@ import type { SignInInput } from "./SignInInput";
 import type { Target } from "./Target";
 import type { TrialNetwork } from "./TrialNetwork";
 import type { ViewEdit } from "./ViewEdit";
+import type { WeekStart } from "./WeekStart";
 
 /**
  * A message from a client (terminal or phone) to the server.
@@ -426,7 +427,11 @@ on: boolean, } | { "type": "set_keep_awake",
 /**
  * On or off.
  */
-on: boolean, } | { "type": "set_home_area", 
+on: boolean, } | { "type": "set_week_start", 
+/**
+ * Sunday or Monday.
+ */
+day: WeekStart, } | { "type": "set_home_area", 
 /**
  * The area, at most 100 characters.
  */

@@ -282,14 +282,14 @@ async fn a_phone_pairs_once_and_then_acts_as_its_person() {
     .await;
     assert_eq!(settings.you, "Ann");
     assert!(!settings.home_computer);
-    // Sam's private bot is listed but locked; Home-computer-only jobs are refused.
+    // Sam's private bot isn't listed; Home-computer-only jobs are refused.
     send(&mut phone, &ClientMsg::ListBots).await;
     let bots = wait_for(&mut phone, |m| match m {
         ServerMsg::Bots { bots } => Some(bots.clone()),
         _ => None,
     })
     .await;
-    assert!(bots.iter().any(|b| b.id == "bank" && b.private));
+    assert!(!bots.iter().any(|b| b.id == "bank"));
     // Pairing and the home's networks: administrators only.
     for admin_only in [
         ClientMsg::StartPairing {

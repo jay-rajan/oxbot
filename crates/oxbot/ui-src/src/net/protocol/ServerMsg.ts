@@ -353,7 +353,11 @@ title: string,
  * The bot that made the change (the Calendar bot, asked in its
  * chat), sent to everyone who sees it; none for this client's own.
  */
-bot: string | null, } | { "type": "home_changed" } | { "type": "home_meals", 
+bot: string | null, } | { "type": "home_changed" } | { "type": "bot_view_changed", 
+/**
+ * Bot id.
+ */
+bot: string, } | { "type": "home_meals", 
 /**
  * First day asked for.
  */

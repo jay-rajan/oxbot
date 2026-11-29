@@ -107,6 +107,8 @@
   /* Motion */
   --fast: 120ms;
   --slow: 220ms;
+  /* A sheet rising or a page sliding in: slow enough to follow. */
+  --page: 340ms;
   --ease: cubic-bezier(.2, .7, .2, 1);
 
   color-scheme: light;

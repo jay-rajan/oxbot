@@ -1,14 +1,16 @@
 // A bot's own page (a ready-made bot's Plan, To-do or Progress): what the
 // bot keeps in view.md, shown beside its chat like a Home view, with the
 // same switch (Split on a wide screen, the page or the chat). It's asked
-// for when it opens and again whenever the bot finishes a turn.
+// for when it opens, on (re)connecting, when the home says it changed (the
+// bot rewrote it, or someone ticked an item on another device), when the
+// app comes back to the screen, and whenever the bot finishes a turn.
 import { useEffect, useMemo, useRef } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, IconButton, MenuIcon, vars } from "../../components/ui";
 import { avatarColor, avatarSvg } from "../../components/brand";
 import { local } from "../../state/store";
-import { HomeMode } from "../Calendar/HomeMode";
-import { addFiles, canAttach, PHONE_FILES } from "../Chat/actions";
+import { HomeMode, useHomeMode } from "../Calendar/HomeMode";
+import { askAttachMenu, canAttach, PHONE_FILES } from "../Chat/actions";
 import { MdView } from "../Chat/Log";
 import { type Ctx, PageView } from "./layouts";
 import { brokenPage, readPage } from "./page";
@@ -23,12 +25,24 @@ export function BotPage() {
   const info = useSel((s) => (s.ui.current ? s.bots.byId[s.ui.current] : undefined));
   const text = useSel((s) => (s.ui.current ? s.home.botViews[s.ui.current] : undefined));
   const status = useSel((s) => s.connection.status);
+  const mode = useHomeMode();
+  const changed = useSel((s) => (s.ui.current ? (s.home.botViewChanged[s.ui.current] ?? 0) : 0));
   const busy = !!info?.busy;
   const wasBusy = useRef(busy);
 
-  // Asked for when it opens, when connected, and after each turn.
+  // Asked for when it opens, when connected, when it changed, and after each turn.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `changed` is the cue to ask again
   useEffect(() => {
     if (id && status === "open") send({ type: "get_bot_view", bot: id });
+  }, [id, status, changed, send]);
+  // Back on screen (a phone woken, the app reopened): it may have changed meanwhile.
+  useEffect(() => {
+    if (!id || status !== "open") return;
+    const again = () => {
+      if (document.visibilityState === "visible") send({ type: "get_bot_view", bot: id });
+    };
+    document.addEventListener("visibilitychange", again);
+    return () => document.removeEventListener("visibilitychange", again);
   }, [id, status, send]);
   useEffect(() => {
     if (wasBusy.current && !busy && id && status === "open") send({ type: "get_bot_view", bot: id });
@@ -43,6 +57,8 @@ export function BotPage() {
 
   if (!id || !info?.view) return null;
   const toChat = () => dispatch(local("ui/homeMode", { page: "view", mode: "chat" }));
+  const settingsLabel = info.can_manage ? "Bot settings" : "Reports";
+  const openSettings = () => dispatch(local("ui/open", { dialog: "botSettings" }));
   const ctx: Ctx = {
     say: (words) => {
       if (status !== "open" || !send({ type: "send", bot: id, text: words, files: [], ai_files: [], notes: [] })) {
@@ -58,14 +74,14 @@ export function BotPage() {
     clear: (all) => {
       if (!send({ type: "edit_bot_view", bot: id, edit: { kind: "clear", all } })) app.toast("Not connected yet.", true);
     },
-    photo: (files) => {
-      if (!files?.length) return;
+    attach: () => {
       if (!canAttach(app)) {
         app.toast(PHONE_FILES, true);
         return;
       }
-      addFiles(app, files);
-      toChat();
+      // The page alone (a phone): show the chat first.
+      if (mode === "full") toChat();
+      askAttachMenu();
     },
   };
   return (
@@ -74,9 +90,12 @@ export function BotPage() {
         <IconButton className="menu cal-menu" label="Bots" onClick={() => dispatch(local("ui/side", { open: true }))}>
           <MenuIcon />
         </IconButton>
-        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: oxbot's own SVG */}
-        <span className="avatar botpage-avatar" style={vars({ tint: avatarColor(id) })} dangerouslySetInnerHTML={{ __html: avatarSvg(id, false) }} />
-        <h1>{info.name}</h1>
+        {/* The bot's icon and name open its settings (or its reports), as in its chat. */}
+        <button type="button" className="botpage-who" id="botPageWho" title={settingsLabel} aria-label={`${info.name}: ${settingsLabel}`} onClick={openSettings}>
+          {/* biome-ignore lint/security/noDangerouslySetInnerHtml: oxbot's own SVG */}
+          <span className="avatar botpage-avatar" style={vars({ tint: avatarColor(id) })} dangerouslySetInnerHTML={{ __html: avatarSvg(id, false) }} />
+          <h1>{info.name}</h1>
+        </button>
         <HomeMode where="view" view={info.view} />
       </header>
       <div className="cal-body botpage-body">

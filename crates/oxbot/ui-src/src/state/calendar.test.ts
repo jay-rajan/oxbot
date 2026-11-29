@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { HomeEventInfo } from "../net/protocol";
-import { addDays, addMonths, type Occurrence, occurrences, placeDay, rangeOf, step, weekday, weekStart } from "./calendar";
+import { afterEach } from "vitest";
+import { addDays, addMonths, type Occurrence, occurrences, placeDay, rangeOf, setWeekStart, shortDay, step, weekday, weekLetters, weekStart } from "./calendar";
 
 function ev(id: number, starts: string, more: Partial<HomeEventInfo["event"]> = {}): HomeEventInfo {
   return {
@@ -18,7 +19,25 @@ function ev(id: number, starts: string, more: Partial<HomeEventInfo["event"]> = 
 const days = (m: Map<string, unknown[]>) => [...m.keys()].sort();
 
 describe("days", () => {
-  it("counts weeks from Monday and months by their last day", () => {
+  afterEach(() => setWeekStart("sunday"));
+
+  it("starts weeks on Sunday unless the home chose Monday", () => {
+    // Sunday, November 29, 2026.
+    expect(weekStart("2026-11-29")).toBe("2026-11-29");
+    expect(weekStart("2026-12-05")).toBe("2026-11-29");
+    expect(weekday("2026-11-29")).toBe(0);
+    expect(rangeOf("week", "2026-12-02")).toEqual(["2026-11-29", "2026-12-05"]);
+    expect(rangeOf("month", "2026-11-19")).toEqual(["2026-11-01", "2026-12-05"]);
+    expect(weekLetters().join("")).toBe("SMTWTFS");
+    expect(shortDay("2026-11-29")).toBe("Sun");
+    setWeekStart("monday");
+    expect(weekStart("2026-11-29")).toBe("2026-11-23");
+    expect(weekLetters().join("")).toBe("MTWTFSS");
+    expect(shortDay("2026-11-29")).toBe("Sun");
+  });
+
+  it("counts weeks from Monday when set, and months by their last day", () => {
+    setWeekStart("monday");
     expect(weekday("2026-11-16")).toBe(0);
     expect(weekday("2026-11-22")).toBe(6);
     expect(weekStart("2026-11-20")).toBe("2026-11-16");
@@ -28,6 +47,7 @@ describe("days", () => {
   });
 
   it("gives each view its days, and steps by them", () => {
+    setWeekStart("monday");
     expect(rangeOf("week", "2026-11-19")).toEqual(["2026-11-16", "2026-11-22"]);
     // November 2026 starts on a Sunday and ends on a Monday: whole weeks.
     expect(rangeOf("month", "2026-11-19")).toEqual(["2026-10-26", "2026-12-06"]);

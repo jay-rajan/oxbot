@@ -39,5 +39,5 @@ small { font-size: var(--text-sm); color: var(--muted); }
 .person-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; background: var(--person, var(--muted)); }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0ms !important; }
+  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
 }

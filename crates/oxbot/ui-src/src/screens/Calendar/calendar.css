@@ -115,6 +115,12 @@
 .app.home.mode-full > .chat, .app.home.mode-chat > .cal { display: none; }
 .app.home.mode-full > .cal, .app.home.mode-chat > .chat { grid-column: 2; grid-row: 1; border: 0; }
 .app.home:not(.mode-chat) > .chat .home-mode { display: none; }
+/* Switching between a view and its chat: the one coming in slides a little
+   from its side (the view from the left, the chat from the right). */
+.app.home.mode-full > .cal { animation: home-from-left var(--page) var(--ease); }
+.app.home.mode-chat > .chat { animation: home-from-right var(--page) var(--ease); }
+@keyframes home-from-left { from { opacity: 0; transform: translateX(-24px); } }
+@keyframes home-from-right { from { opacity: 0; transform: translateX(24px); } }
 .home-mode .seg-option span { padding-left: var(--s-2); padding-right: var(--s-2); }
 /* Always at the top right of its header; the calendar's own controls go
    on the row below. */
@@ -205,3 +211,4 @@
 @media (min-width: 900px) { .cal-week { display: none; } }
 @media (max-width: 899px) { .cal-week-grid { display: none; } }
 @media (max-width: 720px) { .cal-tg { --gut: 48px; --hour: 44px; } }
+.app.home { overflow-x: clip; }

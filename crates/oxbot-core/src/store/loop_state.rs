@@ -308,6 +308,35 @@ impl Store {
         })
     }
 
+    /// Requests and money per bot on UTC days from `first_day`
+    /// (`YYYY-MM-DD`) on: this month's, from its first day. The most
+    /// costly first.
+    ///
+    /// # Errors
+    /// Fails if SQLite fails.
+    pub fn bot_totals_since(&self, first_day: &str) -> Result<Vec<(String, CallTotals)>, StoreError> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT bot, COUNT(*), SUM(prompt_tokens), SUM(completion_tokens), SUM(cost_usd)
+             FROM model_calls
+             WHERE day >= ?1 AND outcome != 'cancelled' AND provider != 'anthropic'
+             GROUP BY bot ORDER BY SUM(cost_usd) DESC, COUNT(*) DESC, bot",
+        )?;
+        let rows = stmt.query_map([first_day], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                CallTotals {
+                    requests: to_u32(r.get(1)?),
+                    prompt_tokens: to_u64(r.get(2)?),
+                    completion_tokens: to_u64(r.get(3)?),
+                    cost_usd: r.get(4)?,
+                    main_model: String::new(),
+                },
+            ))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
     fn totals_by(&self, day: &str, column: &str) -> Result<Vec<(String, CallTotals)>, StoreError> {
         let column = if column == "bot" { "bot" } else { "person" };
         let conn = self.conn();
@@ -580,6 +609,12 @@ mod tests {
         assert!((store.spend_since("2026-11-01").unwrap() - 0.25).abs() < 1e-9);
         assert!((store.spend_since("2026-10-01").unwrap() - 0.25).abs() < 1e-9);
         assert!(store.spend_since("2026-11-03").unwrap().abs() < 1e-9);
+        // This month per bot: the costly one first, cancelled and Claude's left out.
+        let month = store.bot_totals_since("2026-11-01").unwrap();
+        let order: Vec<(&str, u32)> = month.iter().map(|(b, t)| (b.as_str(), t.requests)).collect();
+        assert_eq!(order, [("news", 2), ("scout", 3)]);
+        assert!((month[0].1.cost_usd - 0.25).abs() < 1e-9);
+        assert_eq!(store.bot_totals_since("2026-11-03").unwrap().len(), 0);
         assert_eq!(store.bot_requests("2026-11-03", "scout").unwrap(), 0);
         let usage = store.day_usage(day).unwrap();
         let scout = &usage.bots.iter().find(|(b, _)| b == "scout").unwrap().1;

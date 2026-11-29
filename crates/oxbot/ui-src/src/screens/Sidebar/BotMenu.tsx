@@ -119,6 +119,18 @@ export function BotMenu({
     const b = byId[id];
     if (b) {
       const name = b.name || id;
+      // Its settings (or, for one they don't manage, its reports), as the
+      // name at the top of its chat opens them.
+      if (!b.locked) {
+        items.push({
+          label: b.can_manage ? "Bot settings" : "Reports",
+          act: () => {
+            close();
+            dispatch(local("ui/select", { bot: id }));
+            dispatch(local("ui/open", { dialog: "botSettings" }));
+          },
+        });
+      }
       // Pinned bots sit under the Home items, on this device.
       if (!HOME_LEADS.some((h) => h.id === id)) {
         const on = pinned.includes(id);

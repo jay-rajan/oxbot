@@ -573,6 +573,13 @@ pub enum ClientMsg {
         /// On or off.
         on: bool,
     },
+    /// Administrators only: the first day of the week for every calendar
+    /// in the home, and for bots. Everyone gets the new
+    /// [`ServerMsg::Settings`].
+    SetWeekStart {
+        /// Sunday or Monday.
+        day: WeekStart,
+    },
     /// Administrators only: set the home's area (city, region), which bots
     /// use for local results; empty clears it. The asker gets the new
     /// [`ServerMsg::Settings`].
@@ -1081,6 +1088,10 @@ pub struct OpenRouterView {
     /// Paid spending this calendar month (UTC), in US dollars.
     #[serde(default)]
     pub spent_this_month_usd: f64,
+    /// This calendar month's (UTC) AI use per bot, the most costly first
+    /// (Settings → Usage → By bot).
+    #[serde(default)]
+    pub bots_this_month: Vec<BotSpend>,
     /// What to change on `OpenRouter`'s site when the account's privacy
     /// settings rule out the free models lately.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1145,6 +1156,44 @@ pub struct ModelList {
     pub about: String,
     /// The models, in the order they're tried.
     pub models: Vec<String>,
+}
+
+/// The first day of a week, for the whole home (Settings → General).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum WeekStart {
+    /// Sunday to Saturday (the default).
+    #[default]
+    Sunday,
+    /// Monday to Sunday.
+    Monday,
+}
+
+impl WeekStart {
+    /// Its name: "Sunday".
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Sunday => "Sunday",
+            Self::Monday => "Monday",
+        }
+    }
+}
+
+/// One bot's AI use this month.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct BotSpend {
+    /// Bot id.
+    pub bot: String,
+    /// Its name as the family sees it ("Sam's Assistant" for a person's
+    /// own; its id if it was deleted since).
+    pub name: String,
+    /// Model requests.
+    pub requests: u32,
+    /// US dollars (free models: 0).
+    pub cost_usd: f64,
 }
 
 /// One row of today's `OpenRouter` use: a bot's, or a person's.
@@ -1594,6 +1643,13 @@ pub enum ServerMsg {
     /// Something in the Home changed: a client showing it asks again.
     /// Says nothing about what.
     HomeChanged,
+    /// A bot's page changed (the bot rewrote it, or someone ticked an
+    /// item): a client showing it asks again ([`ClientMsg::GetBotView`]).
+    /// Sent to everyone who sees the bot.
+    BotViewChanged {
+        /// Bot id.
+        bot: String,
+    },
     /// The Meal Plan's dishes: the answer to [`ClientMsg::HomeMeals`].
     HomeMeals {
         /// First day asked for.
@@ -1700,6 +1756,9 @@ pub struct AppSettings {
     /// empty when nobody has set it. Administrators change it.
     #[serde(default)]
     pub home_area: String,
+    /// The first day of the week for every calendar in the home.
+    #[serde(default)]
+    pub week_start: WeekStart,
     /// Whether oxbot tells the user when use passes 50% and 80% of the
     /// household's `OpenRouter` limits.
     #[serde(default = "yes")]
@@ -3154,6 +3213,10 @@ mod tests {
                 format!(r#"{{"type":"{tag}"}}"#)
             );
         }
+        assert_eq!(
+            serde_json::to_string(&ClientMsg::SetWeekStart { day: WeekStart::Monday }).unwrap(),
+            r#"{"type":"set_week_start","day":"monday"}"#
+        );
         // Missing settings take the defaults: paid models on (within the
         // monthly limit). Toggles since removed (asking every provider not
         // to keep data, removing personal details) are ignored.
@@ -3557,6 +3620,7 @@ mod tests {
             home_computer: true,
             admin: true,
             home_area: String::new(),
+            week_start: WeekStart::Sunday,
             usage_alerts: true,
             dictation: false,
             owner: true,

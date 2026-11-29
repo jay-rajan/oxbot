@@ -375,10 +375,9 @@ impl Viewer {
         )
     }
 
-    /// The bot list as they get it: every bot is listed (name, maker,
-    /// lock), but a private bot they can't open shows nothing of what it's
-    /// doing (no activity, no message counts). Each says whether they may
-    /// manage it and whether it's locked to them, so clients don't decide.
+    /// The bot list as they get it: a private bot they can't open isn't
+    /// listed at all (not even its name). Each says whether they may manage
+    /// it, so clients don't decide.
     #[must_use]
     pub fn redact(&self, mut bots: Vec<oxbot_protocol::BotInfo>) -> Vec<oxbot_protocol::BotInfo> {
         for b in &mut bots {
@@ -396,6 +395,7 @@ impl Viewer {
                 b.instructions.clear();
             }
         }
+        bots.retain(|b| !b.locked);
         bots
     }
 

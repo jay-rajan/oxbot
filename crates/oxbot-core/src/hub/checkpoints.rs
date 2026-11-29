@@ -4,6 +4,10 @@
 //! turn in the same conversation. A task has no step limit, the chat stays
 //! up to date, and the person can stop it any time with Stop.
 //!
+//! Page checks: a bot with a page that ends a turn without touching it is
+//! asked once to bring it up to date, or answer OK if nothing it shows
+//! changed (that OK stays out of the chat).
+//!
 //! [`HubConfig::max_steps`]: super::HubConfig::max_steps
 
 use std::sync::Arc;
@@ -12,6 +16,7 @@ use oxbot_protocol::EventKind;
 
 use super::engines::ChainOrigin;
 use super::Hub;
+use crate::bot::Bot;
 use crate::id::BotId;
 
 /// What the chat says when a long task carries on after a check-in.
@@ -21,7 +26,64 @@ pub(super) const CONTINUING: &str = "Continuing…";
 pub(super) const CARRY_ON: &str = "(oxbot: carry on. Go on with the task where you left off, \
      and when it's done, give your full answer, briefly.)";
 
+/// What a bot is told after a turn that left its page untouched.
+pub(super) const PAGE_CHECK: &str = "(oxbot: you didn't update your page this time. If anything \
+     it shows has changed, update it now and say so in one line, without naming its file. If \
+     nothing changed, answer with just: OK)";
+
+/// When `bot`'s page file last changed (`None`: it has none yet).
+pub(super) fn page_changed_at(bot: &Bot) -> Option<std::time::SystemTime> {
+    [bot.view_data_file(), bot.view_file()]
+        .iter()
+        .filter_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
+        .max()
+}
+
+/// A page check's answer that nothing changed: kept out of the chat.
+pub(super) fn nothing_changed(text: &str) -> bool {
+    let t = text.trim().trim_matches(|c: char| c == '*' || c == '.' || c == '!');
+    t.eq_ignore_ascii_case("ok")
+}
+
 impl Hub {
+    /// After a turn of a bot with a page (`before`: when the page last
+    /// changed as it began, and for whom it ran): a changed page goes to
+    /// every device showing it; one left untouched gets one check, if
+    /// `may_check` (the turn went well, nothing's waiting, and it wasn't
+    /// the check itself).
+    pub(super) fn page_after_turn(
+        self: &Arc<Self>,
+        bot_id: &BotId,
+        before: Option<(Option<std::time::SystemTime>, ChainOrigin)>,
+        may_check: bool,
+        seq: u64,
+    ) {
+        let Some((before, origin)) = before else {
+            return;
+        };
+        let untouched = self
+            .bot(bot_id.as_str())
+            .is_ok_and(|b| page_changed_at(&b) == before);
+        if !untouched {
+            let _ = self.updates.send(oxbot_protocol::ServerMsg::BotViewChanged { bot: bot_id.to_string() });
+        } else if may_check {
+            self.check_page(bot_id, origin, seq);
+        }
+    }
+
+    /// After a turn of `bot_id` for `origin` that ended at `seq` without
+    /// touching its page: one page check.
+    pub(super) fn check_page(self: &Arc<Self>, bot_id: &BotId, origin: ChainOrigin, seq: u64) {
+        let hub = Arc::clone(self);
+        let bot_id = bot_id.clone();
+        tokio::spawn(async move {
+            tracing::info!(bot = %bot_id, "its page wasn't updated; asking it to check");
+            if let Err(err) = hub.continue_task(&bot_id, origin, seq, PAGE_CHECK).await {
+                tracing::info!(bot = %bot_id, %err, "couldn't check its page");
+            }
+        });
+    }
+
     /// `bot_id` stopped to check in after `steps` steps of a task for
     /// `origin`: it carries on, with a note in the chat.
     pub(super) fn offer_more(self: &Arc<Self>, bot_id: &BotId, steps: u32, origin: ChainOrigin) {
@@ -43,8 +105,23 @@ impl Hub {
             return;
         };
         tracing::info!(bot = %bot_id, steps, "carrying on after a check-in");
-        if let Err(err) = self.continue_task(bot_id, origin, note.seq).await {
+        if let Err(err) = self.continue_task(bot_id, origin, note.seq, CARRY_ON).await {
             tracing::info!(bot = %bot_id, %err, "couldn't carry on after a check-in");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::nothing_changed;
+
+    #[test]
+    fn only_a_bare_ok_stays_out_of_the_chat() {
+        for quiet in ["OK", "ok.", " **OK** ", "Ok!"] {
+            assert!(nothing_changed(quiet), "{quiet}");
+        }
+        for shown in ["OK, I moved maths to Tuesday.", "Updated the plan.", ""] {
+            assert!(!nothing_changed(shown), "{shown}");
         }
     }
 }

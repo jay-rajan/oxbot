@@ -2,7 +2,8 @@
 // the home's AI account, startup, and about.
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Banner, Button, cx, Field, Hint, Input, Section, Switch, vars } from "../../components/ui";
+import { Banner, Button, cx, Field, Hint, Input, Section, Segmented, Switch, vars } from "../../components/ui";
+import type { WeekStart } from "../../net/protocol";
 import { local } from "../../state/store";
 import { isOwner } from "../Compare/devTools";
 import { fixParts, missingChecks, setupReady } from "./format";
@@ -65,6 +66,11 @@ function SetupSection() {
   );
 }
 
+const WEEK_STARTS = [
+  ["sunday", "Sunday"],
+  ["monday", "Monday"],
+] as const;
+
 // The home's area: one for the whole home, which bots use for local results
 // (weather, shops, events). Administrators change it; everyone sees it.
 function HomeSection() {
@@ -92,6 +98,17 @@ function HomeSection() {
       ) : (
         <Hint id="homeAreaView">{area ? `Home area: ${area}. Set by the home's administrators.` : "No home area yet. The home's administrators set it."}</Hint>
       )}
+      <Field label="Weeks start on" hint={settings.admin ? "For every calendar in the home, and the bots' plans." : "Set by the home's administrators."}>
+        <Segmented<WeekStart>
+          id="weekStart"
+          name="weekStart"
+          label="Weeks start on"
+          options={WEEK_STARTS}
+          value={settings.week_start ?? "sunday"}
+          disabled={!settings.admin}
+          onChange={(day) => send({ type: "set_week_start", day })}
+        />
+      </Field>
     </Section>
   );
 }

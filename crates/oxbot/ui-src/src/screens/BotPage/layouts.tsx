@@ -4,8 +4,9 @@
 // the page on the home computer at once; a button says its words to the
 // bot in its chat, as the person, so anything that sends, submits or
 // spends still goes through oxbot's confirm card.
-import { type ReactNode, useMemo, useRef, useState } from "react";
-import { Button } from "../../components/ui";
+import { type ReactNode, useMemo, useState } from "react";
+import { weekLetters } from "../../state/calendar";
+import { Button, IconButton, PlusIcon } from "../../components/ui";
 import { cx } from "../../components/ui/cx";
 import { pct, vars } from "../../components/ui/vars";
 import {
@@ -39,8 +40,8 @@ export interface Ctx {
   tick: (item: Item) => void;
   /** Clear ticked items, or every item with a tick box. */
   clear: (all: boolean) => void;
-  /** A photo for the bot's chat. */
-  photo: (files: FileList | null) => void;
+  /** Opens the chat's + menu (Camera, Photos, Files) for the bot. */
+  attach: () => void;
 }
 
 export function PageView({ page, ctx }: { page: Page; ctx: Ctx }) {
@@ -138,25 +139,15 @@ function Acts({ acts, ctx }: { acts: Act[]; ctx: Ctx }) {
   );
 }
 
+// The red + ("Log a meal", like New bot's) goes to the chat with its + menu open:
+// Camera, Photos or Files, and the photo goes to the bot there.
 function Camera({ label, ctx }: { label: string; ctx: Ctx }) {
-  const input = useRef<HTMLInputElement>(null);
   return (
-    <>
-      <button type="button" className="vw-fab" onClick={() => input.current?.click()}>
-        📷 {label}
-      </button>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        hidden
-        onChange={(e) => {
-          ctx.photo(e.target.files);
-          e.target.value = "";
-        }}
-      />
-    </>
+    <div className="vw-camera">
+      <IconButton className="vw-fab" label={label} title={label} onClick={ctx.attach}>
+        <PlusIcon />
+      </IconButton>
+    </div>
   );
 }
 
@@ -300,7 +291,7 @@ function CalendarLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
         </button>
       </div>
       <div className="vw-month" role="grid" aria-label={monthName(day)}>
-        {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+        {weekLetters().map((d, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: the weekday letters repeat
           <span key={i} className="vw-mh">
             {d}

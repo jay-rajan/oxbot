@@ -300,6 +300,7 @@ impl View {
             | ServerMsg::DeletedEvents { .. }
             | ServerMsg::HomeSaved { .. }
             | ServerMsg::HomeChanged
+            | ServerMsg::BotViewChanged { .. }
             | ServerMsg::Profile(_)
             | ServerMsg::Memory { .. }
             | ServerMsg::ProfilesChanged => {}

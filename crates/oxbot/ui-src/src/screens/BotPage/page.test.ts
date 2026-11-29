@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setWeekStart } from "../../state/calendar";
 import { against, brokenPage, checkItems, monthOf, readPage, startDay, weekOf, words } from "./page";
 
 describe("a bot's data page", () => {
@@ -10,11 +11,15 @@ describe("a bot's data page", () => {
     expect(brokenPage("# Plan")).toBe(false);
   });
 
-  it("finds weeks and months from Monday", () => {
+  it("finds weeks and months from Sunday, or Monday if the home chose", () => {
+    expect(weekOf("2026-12-03")).toEqual(["2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05"]);
+    expect(monthOf("2026-11-28")[0]?.[0]).toBe("2026-11-01");
+    setWeekStart("monday");
     expect(weekOf("2026-12-03")).toEqual(["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]);
     const nov = monthOf("2026-11-28");
     expect(nov[0]?.slice(0, 7)).toEqual(Array(6).fill(null).concat(["2026-11-01"]));
     expect(nov.every((w) => w.length === 7)).toBe(true);
+    setWeekStart("sunday");
   });
 
   it("opens on today, or the nearest day before it", () => {

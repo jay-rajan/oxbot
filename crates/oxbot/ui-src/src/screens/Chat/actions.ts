@@ -8,6 +8,26 @@ import { local } from "../../state/store";
 import { deviceBridge } from "../../web/address";
 
 /** Whether it's someone else's private bot (listed, but it won't open). */
+/** The chat's + menu was asked for from elsewhere (a bot page's photo
+ *  button): the composer opens it as soon as it can. */
+let attachAsked = false;
+const ATTACH_EVENT = "oxbot-attach-menu";
+export function askAttachMenu() {
+  attachAsked = true;
+  globalThis.dispatchEvent(new Event(ATTACH_EVENT));
+}
+/** Calls `open` now if the + menu was asked for, and whenever it is. */
+export function onAttachMenu(open: () => void): () => void {
+  const take = () => {
+    if (!attachAsked) return;
+    attachAsked = false;
+    open();
+  };
+  take();
+  globalThis.addEventListener(ATTACH_EVENT, take);
+  return () => globalThis.removeEventListener(ATTACH_EVENT, take);
+}
+
 export const isLocked = (info: BotInfo | undefined) => !!info?.locked;
 
 /** Starts following a bot: its latest page if we have nothing yet, else

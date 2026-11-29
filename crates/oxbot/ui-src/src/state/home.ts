@@ -25,6 +25,8 @@ export interface HomeState {
   readyBots: ReadyBot[] | null;
   /** Bots' own pages, by bot (null: none written yet). */
   botViews: Record<string, string | null>;
+  /** Bumped per bot when its page changed on the home (the page asks again). */
+  botViewChanged: Record<string, number>;
   /** This person's own profile. */
   profile: ProfileView | null;
   /** Bumped when someone's profile changed (Settings → People asks again). */
@@ -59,6 +61,7 @@ export const initialHome: HomeState = {
   people: [],
   readyBots: null,
   botViews: {},
+  botViewChanged: {},
   profile: null,
   profilesChanged: 0,
   memory: {},
@@ -100,6 +103,8 @@ export function homeReducer(state: HomeState, action: Action): HomeState {
       return { ...state, readyBots: msg.bots };
     case "bot_view":
       return { ...state, botViews: { ...state.botViews, [msg.bot]: msg.text } };
+    case "bot_view_changed":
+      return { ...state, botViewChanged: { ...state.botViewChanged, [msg.bot]: (state.botViewChanged[msg.bot] ?? 0) + 1 } };
     case "profile":
       return { ...state, profile: untagged(msg) };
     case "memory":

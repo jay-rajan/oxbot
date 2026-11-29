@@ -2,6 +2,8 @@
 // leniently. The app draws it with one of six layouts (layouts.tsx); the
 // bot only fills it in. catalog/README.md describes it for bot authors.
 
+import { weekFirstDay } from "../../state/calendar";
+
 export type Tone = "ok" | "warn" | "bad" | "info" | "plain";
 
 /** A button: tapping it says `say` to the bot, in its chat, as the person. */
@@ -113,10 +115,10 @@ export function startDay(days: Record<string, Day> | undefined, today: string): 
   return before[before.length - 1] ?? keys[0] ?? today;
 }
 
-/** The Monday-to-Sunday week holding `day`. */
+/** The week holding `day`, from the home's first day (Sunday unless set). */
 export function weekOf(day: string): string[] {
   const d = fromYmd(day);
-  const back = (d.getDay() + 6) % 7;
+  const back = (d.getDay() + 7 - weekFirstDay()) % 7;
   d.setDate(d.getDate() - back);
   return Array.from({ length: 7 }, (_, i) => {
     const x = new Date(d);
@@ -125,11 +127,11 @@ export function weekOf(day: string): string[] {
   });
 }
 
-/** The month holding `day` as weeks from Monday, with null before the 1st and after the end. */
+/** The month holding `day` as weeks from the home's first day, with null before the 1st and after the end. */
 export function monthOf(day: string): (string | null)[][] {
   const d = fromYmd(day);
   const first = new Date(d.getFullYear(), d.getMonth(), 1);
-  const lead = (first.getDay() + 6) % 7;
+  const lead = (first.getDay() + 7 - weekFirstDay()) % 7;
   const count = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
   const cells: (string | null)[] = Array.from({ length: lead }, () => null);
   for (let i = 1; i <= count; i++) cells.push(ymd(new Date(d.getFullYear(), d.getMonth(), i)));

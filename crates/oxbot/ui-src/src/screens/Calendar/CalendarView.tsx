@@ -13,7 +13,7 @@ import {
   type Occurrence,
   rangeOf,
   step,
-  weekday,
+  shortDay,
 } from "../../state/calendar";
 import { local } from "../../state/store";
 import { DeletedDialog } from "./DeletedDialog";
@@ -30,7 +30,6 @@ const VIEWS = [
   ["list", "List"],
 ] as const;
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Today, on this device's clock. */
 export function today(): string {
@@ -124,7 +123,7 @@ export function CalendarView() {
     return (
       <section key={d} className={`cal-day${d === now ? " today" : ""}`} aria-label={longDay(d)}>
         <button type="button" className="cal-date" onClick={() => go(d)} title={`Open ${longDay(d)}`}>
-          <span className="cal-wd">{WEEKDAYS[weekday(d)]}</span>
+          <span className="cal-wd">{shortDay(d)}</span>
           <span className="cal-dn">{Number(d.slice(8))}</span>
         </button>
         <div className="cal-events">
@@ -166,7 +165,7 @@ export function CalendarView() {
     const month = day.slice(0, 7);
     body = (
       <div className="cal-month">
-        {WEEKDAYS.map((w) => (
+        {Array.from({ length: 7 }, (_, i) => shortDay(addDays(from, i))).map((w) => (
           <div key={w} className="cal-month-wd" aria-hidden="true">
             {w}
           </div>

@@ -2,6 +2,7 @@
 // Same structure, ids and classes as the hand-written page, so the
 // end-to-end tests apply as they are. The frame's layout is in shell.css.
 import { useSel } from "./app/context";
+import { setWeekStart } from "./state/calendar";
 import { Toast } from "./components/ui";
 import { CalendarView } from "./screens/Calendar/CalendarView";
 import { NotesView } from "./screens/Notes/NotesView";
@@ -26,6 +27,9 @@ import "./shell.css";
 
 export function App() {
   const page = useSel(pageOf);
+  // Every calendar's first day, set before the views below draw.
+  const weekStartsOn = useSel((s) => s.connection.settings?.week_start);
+  setWeekStart(weekStartsOn);
   const mode = useHomeMode();
   useSavedHomeMode();
   return (

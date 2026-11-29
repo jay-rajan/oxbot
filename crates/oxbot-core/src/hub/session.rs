@@ -354,13 +354,19 @@ impl Hub {
                 self.record(bot, EventKind::Note { text })?;
             }
             EngineEvent::TextDelta(text) => {
+                // A page check's answer is shown only once it's whole.
+                if self.runtimes.lock().await.get(bot).is_some_and(|r| r.page_check) {
+                    return Ok(());
+                }
                 let _ = self.updates.send(ServerMsg::Delta {
                     bot: bot.to_string(),
                     text,
                 });
             }
             EngineEvent::Assistant { text, tool_uses } => {
-                if !text.trim().is_empty() {
+                let quiet = super::checkpoints::nothing_changed(&text)
+                    && self.runtimes.lock().await.get(bot).is_some_and(|r| r.page_check);
+                if !text.trim().is_empty() && !quiet {
                     self.record(bot, EventKind::AssistantMessage { text })?;
                 }
                 self.tools_called(bot, &tool_uses).await;
@@ -404,12 +410,16 @@ impl Hub {
                 if !ok {
                     self.record(bot, EventKind::Error { message: text })?;
                 }
-                self.record(bot, EventKind::TurnDone { ok, duration_ms })?;
+                let done = self.record(bot, EventKind::TurnDone { ok, duration_ms })?;
                 let mut check_in = None;
+                let mut page_before = None;
+                let mut was_check = false;
                 let meter = if let Some(runtime) = self.runtimes.lock().await.get_mut(bot) {
                     if let Some(steps) = runtime.checkpoint.take() {
                         check_in = Some((steps, runtime.origin.clone()));
                     }
+                    page_before = runtime.page_before.take().map(|t| (t, runtime.origin.clone()));
+                    was_check = std::mem::take(&mut runtime.page_check);
                     runtime.busy = false;
                     runtime.permit = None;
                     runtime.plan_shown = None;
@@ -431,9 +441,13 @@ impl Hub {
                 // A message sent while it worked that didn't go in goes
                 // now; else a task that stopped to check in may carry on.
                 let waiting = lock(&self.queued).get(bot).is_some_and(|q| !q.is_empty());
-                if let (true, false, Some((steps, origin))) = (ok, waiting, check_in) {
+                let offered = if let (true, false, Some((steps, origin))) = (ok, waiting, check_in) {
                     self.offer_more(bot, steps, origin);
-                }
+                    true
+                } else {
+                    false
+                };
+                self.page_after_turn(bot, page_before, ok && !waiting && !was_check && !offered, done.seq);
                 self.run_queued(bot);
             }
             EngineEvent::Checkpoint { steps } => {
@@ -555,6 +569,8 @@ fn new_runtime(
     visited: BTreeMap<String, Visit>,
 ) -> Runtime {
     let mut runtime = Runtime {
+        page_before: None,
+        page_check: false,
         session,
         engine: EngineKind::Codex,
         gate_mode: GateMode::Live,

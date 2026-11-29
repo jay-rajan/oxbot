@@ -6,6 +6,22 @@ use std::fmt::Write as _;
 use crate::bot::Bot;
 
 
+/// oxbot's note after each message to a bot with a page: keep the page in
+/// step with what the message changes. `None` for a bot without one.
+#[must_use]
+pub fn page_reminder(bot: &Bot, week_start: oxbot_protocol::WeekStart) -> Option<String> {
+    let view = bot.view.as_deref()?;
+    let (first, last) = match week_start {
+        oxbot_protocol::WeekStart::Sunday => ("Sunday", "Saturday"),
+        oxbot_protocol::WeekStart::Monday => ("Monday", "Sunday"),
+    };
+    Some(format!(
+        "[oxbot] Your \"{view}\" page must match the chat: if this changes anything it shows, \
+         update it before you answer and say so in one line, as \"Updated your {view}.\" Never \
+         name its file or folder. This home's weeks run {first} to {last}."
+    ))
+}
+
 /// How a bot with a page writes it as data, for one of the app's layouts
 /// (screens/BotPage/page.ts in the app reads it).
 const PAGE_DATA: &str = "
@@ -14,7 +30,8 @@ reader), write view.json in your working folder instead of view.md: the app draw
 be valid JSON in exactly this shape (every field optional except layout); read it back after \
 writing to check it parses. The app saves ticks and clears ticked items in that file itself, \
 so always read view.json before you rewrite it and keep each item's `id` and `done`; never \
-bring back items the family cleared unless they ask.
+bring back items the family cleared unless they ask. The family only ever sees the page: in \
+the chat call it by its name, never by its file or folder (no \"view.json\").
 
 {\"layout\": \"calendar|plan|trail|checklist|cards|reader\",
  \"title\": \"...\", \"subtitle\": \"...\", \"badge\": {\"text\": \"...\", \"tone\": \"ok|warn|bad|info|plain\"},
@@ -86,9 +103,17 @@ const UNDERSTAND_FIRST: &str = "\nUnderstand the task first:\n\
          - The home area in the [oxbot] line is the whole household's: use it for everyone in the home, \
          unless the person names another place for this task. Use the site for its country (walmart.ca, \
          not walmart.com, in Canada) and local results, prices and currency.\n\
-         - If something the task needs is missing or you're unsure (no home area for a store, a salon \
-         or anything nearby; which day or time; which store), ask the person one short question first, \
-         and wait. Don't guess, and don't ask what you already know.\n\
+         - Ask as little as you can. Assume what you can reasonably assume: who it's for from the family \
+         in the [oxbot] line (all of them, for a family task), no allergies or special needs unless \
+         you're told, and sensible defaults for the rest (a balanced pace, a middle budget, the usual \
+         way to get around). Don't ask about something that wouldn't change your answer.\n\
+         - Ask only what you can't assume and the answer depends on (where, which dates, which store, \
+         no home area for something nearby): all of it in one short message, and wait. Then go ahead, \
+         and say in one line what you assumed so they can correct it. Ask a second time only if you \
+         truly can't go on without it. Never ask what you already know.\n\
+         - If your instructions list things to ask first, those are things to find out: take them from \
+         what you know or assume them, and ask only the ones that matter and are missing.\n\
+         - When they bring something up later (an allergy, a change of pace), change the plan then.\n\
          - If the person tells you where the home is and the home area says \"not set yet\", offer \
          once to save it for everyone with save_home_area.\n\
          - Keep to what the person asked, and don't narrow what they left open. Stay on the service \
@@ -484,9 +509,11 @@ mod tests {
     fn a_bot_with_a_page_is_told_to_keep_it() {
         let mut b = bot("Plan the week.");
         assert!(!system_prompt(&b, Capabilities { browser: true }).contains("view.md"));
+        assert!(page_reminder(&b, oxbot_protocol::WeekStart::Sunday).is_none(), "no page, no reminder");
         b.view = Some("Plan".into());
         let p = system_prompt(&b, Capabilities { browser: true });
         assert!(p.contains("page called \"Plan\"") && p.contains("view.md"), "{p}");
+        assert!(page_reminder(&b, oxbot_protocol::WeekStart::Sunday).is_some_and(|r| r.contains("\"Plan\" page must match") && r.contains("Sunday to Saturday")));
         // The person's own instructions still come last.
         assert!(p.ends_with("The user's instructions for you:\nPlan the week.\n"));
     }

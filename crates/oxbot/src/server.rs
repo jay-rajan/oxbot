@@ -156,6 +156,7 @@ impl AppState {
             admin: viewer.sees_all(),
             usage_alerts: self.hub.usage_alerts_on(),
             home_area: self.hub.home_area_text(),
+            week_start: self.hub.week_start(),
             // The Mac's own microphone: the home computer's alone.
             dictation: viewer.home_computer && self.dictation.available(),
             owner: self.hub.is_owner_viewer(viewer),
@@ -260,6 +261,7 @@ impl AppState {
             prefs: self.hub.engine_prefs(),
             usage: self.hub.openrouter_usage_today(),
             spent_this_month_usd: self.hub.paid_spent_this_month(),
+            bots_this_month: self.hub.bot_usage_this_month(),
             data_policy: self
                 .hub
                 .openrouter_data_policy_blocked()
@@ -277,14 +279,13 @@ impl AppState {
     }
 
     /// Reads the key's limit and use again (unless just read) and tells
-    /// everyone (Settings → Usage).
+    /// everyone (Settings → Usage), with this month's use per bot.
     pub async fn refresh_usage(&self) {
         let Some(account) = self.openrouter.clone() else {
             return;
         };
-        if account.refresh_key_info_if_stale().await {
-            self.openrouter_changed();
-        }
+        account.refresh_key_info_if_stale().await;
+        self.openrouter_changed();
     }
 
     /// Reads `OpenRouter`'s model list and the key's limits again, keeps the
@@ -1446,12 +1447,14 @@ async fn serve_client(
     first.extend(state.hub.sections_for(&client.viewer));
     // Only once there are devices, so clients that don't know devices (an older
     // `oxbot chat`) never see the message on a home computer that has none.
-    if let Some(door) = state.door.as_ref().filter(|_| client.viewer.sees_all()) {
-        let devices = door.devices();
+    if let Some(door) = state.door.as_ref() {
+        let devices = devices_for(&client.viewer, door.devices());
         if !devices.is_empty() {
             first.push(ServerMsg::Devices { devices });
         }
-        first.push(ServerMsg::Door(door.state()));
+        if client.viewer.sees_all() {
+            first.push(ServerMsg::Door(door.state()));
+        }
     }
     // The log names every bot, site and person: the home computer's only.
     if let Some(relay) = state.logs.as_ref().filter(|_| client.viewer.home_computer) {
@@ -2178,6 +2181,14 @@ async fn handle_home_computer(
         }
         ClientMsg::CheckForUpdate => update_request(state, viewer, false),
         ClientMsg::InstallUpdate => update_request(state, viewer, true),
+        // Every open calendar changes: everyone gets their settings again.
+        ClientMsg::SetWeekStart { day } => match state.hub.set_week_start(day) {
+            Ok(()) => {
+                state.hub.announce(ServerMsg::Settings(state.settings()));
+                Vec::new()
+            }
+            Err(e) => error(&e),
+        },
         ClientMsg::SetHomeArea { area } => match state.hub.set_home_area(&area) {
             Ok(()) => vec![ServerMsg::Settings(state.settings_for(viewer))],
             Err(e) => error(&e),
@@ -2355,6 +2366,7 @@ fn admin_only(msg: &ClientMsg) -> bool {
             | ClientMsg::SetKid { .. }
             | ClientMsg::SetUsageAlerts { .. }
             | ClientMsg::SetHomeArea { .. }
+            | ClientMsg::SetWeekStart { .. }
             // The Mac's own sleep.
             | ClientMsg::SetKeepAwake { .. }
             // The app's own updates.
@@ -2756,6 +2768,7 @@ fn forward(msg: ServerMsg, client: &mut Client) -> Option<ServerMsg> {
         | ServerMsg::Memory { .. }
         | ServerMsg::NetLog { .. } => None,
         ServerMsg::Report(ref r) => client.sees(&r.bot).then_some(msg),
+        ServerMsg::BotViewChanged { ref bot } => client.sees(bot).then_some(msg),
         ServerMsg::Bots { bots } => {
             client.see(&bots);
             Some(ServerMsg::Bots {
@@ -2805,11 +2818,14 @@ fn forward(msg: ServerMsg, client: &mut Client) -> Option<ServerMsg> {
         | ServerMsg::Dictation { .. }
         | ServerMsg::SignInFrame { .. }
         => client.viewer.home_computer.then_some(msg),
-        // Pairing and devices: the home computer's and the administrators'.
+        // Pairing: the home computer's and the administrators'. Everyone
+        // else learns only who has a phone.
         ServerMsg::Pairing(_)
         | ServerMsg::PairingClosed
-        | ServerMsg::Devices { .. }
         | ServerMsg::Door(_) => client.viewer.sees_all().then_some(msg),
+        ServerMsg::Devices { devices } => Some(ServerMsg::Devices {
+            devices: devices_for(&client.viewer, devices),
+        }),
         // Comparisons of engines and models: the owner's alone. Practice
         // runs are never a chat's events.
         ServerMsg::Ratings { .. }
@@ -2878,13 +2894,41 @@ fn refresh_admin(state: &AppState, client: &mut Client) -> Vec<ServerMsg> {
     client.viewer = fresh;
     client.visible = state.hub.visible_ids(&client.viewer);
     let mut out = vec![ServerMsg::Settings(state.settings_for(&client.viewer))];
-    if let Some(door) = state.door.as_ref().filter(|_| client.viewer.sees_all()) {
+    if let Some(door) = state.door.as_ref() {
         out.push(ServerMsg::Devices {
-            devices: door.devices(),
+            devices: devices_for(&client.viewer, door.devices()),
         });
-        out.push(ServerMsg::Door(door.state()));
+        if client.viewer.sees_all() {
+            out.push(ServerMsg::Door(door.state()));
+        }
     }
     out
+}
+
+/// The devices list as `viewer` gets it: all of it for the home computer
+/// and administrators; for anyone else only who has a phone, one entry per
+/// person with nothing about the phone itself.
+fn devices_for(
+    viewer: &Viewer,
+    devices: Vec<oxbot_protocol::DeviceInfo>,
+) -> Vec<oxbot_protocol::DeviceInfo> {
+    if viewer.sees_all() {
+        return devices;
+    }
+    let mut people: Vec<String> = devices.into_iter().map(|d| d.person).collect();
+    people.sort();
+    people.dedup();
+    people
+        .into_iter()
+        .map(|person| oxbot_protocol::DeviceInfo {
+            id: String::new(),
+            person,
+            name: String::new(),
+            paired_ms: 0,
+            last_seen_ms: 0,
+            online: false,
+        })
+        .collect()
 }
 
 async fn send<S>(sink: &mut S, msg: &ServerMsg) -> Result<(), S::Error>
@@ -3121,6 +3165,26 @@ mod tests {
     }
 
     #[test]
+    fn everyone_learns_who_has_a_phone_and_only_admins_which() {
+        let phone = |id: &str, person: &str| oxbot_protocol::DeviceInfo {
+            id: id.into(),
+            person: person.into(),
+            name: "Pixel".into(),
+            paired_ms: 1,
+            last_seen_ms: 2,
+            online: true,
+        };
+        let all = vec![phone("a", "Sam"), phone("b", "Sam"), phone("c", "Ann")];
+        assert_eq!(devices_for(&Viewer::home_computer("Jay"), all.clone()), all);
+        let seen = devices_for(&Viewer::device("Ben"), all);
+        assert_eq!(
+            seen.iter().map(|d| d.person.as_str()).collect::<Vec<_>>(),
+            ["Ann", "Sam"]
+        );
+        assert!(seen.iter().all(|d| d.id.is_empty() && d.name.is_empty() && !d.online));
+    }
+
+    #[test]
     fn nothing_about_a_private_bot_reaches_anyone_else() {
         let bots = [
             info("mine", Some("Sam"), true),
@@ -3139,11 +3203,8 @@ mod tests {
         let Some(ServerMsg::Bots { bots: seen }) = forward(busy, &mut ann) else {
             panic!("a list")
         };
-        assert_eq!(seen.len(), 2, "a private bot is listed by name");
-        assert!(
-            seen[0].private && !seen[0].busy && seen[0].last_reply_seq == 0,
-            "but shows nothing of what it does"
-        );
+        assert_eq!(seen.len(), 1, "a private bot isn't listed, not even by name");
+        assert_eq!(seen[0].id, "shared");
         assert!(!ann.sees("mine"));
         let Some(ServerMsg::Bots { bots: seen }) = forward(list, &mut home_computer) else {
             panic!("a list")
@@ -3243,7 +3304,7 @@ mod tests {
         );
         assert!(j.sees("garden") && s.sees("garden") && !a.sees("garden"));
         // The list as each gets it: Sam may use it, not change it; Ann
-        // sees a lock and nobody's names.
+        // doesn't get it at all.
         let Some(ServerMsg::Bots { bots: for_sam }) = forward(
             ServerMsg::Bots {
                 bots: bots.to_vec(),
@@ -3261,7 +3322,7 @@ mod tests {
         ) else {
             panic!("a list")
         };
-        assert!(for_ann[0].locked && for_ann[0].members.is_empty());
+        assert!(for_ann.is_empty(), "not even listed");
         let json = serde_json::to_string(&for_sam).unwrap();
         assert!(
             !json.contains(sam.as_str()) && !json.contains(jay.as_str()),

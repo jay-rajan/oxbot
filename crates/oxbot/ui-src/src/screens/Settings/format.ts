@@ -2,6 +2,19 @@
 // wrote them. Pure, so they're tested on their own.
 import type { DoorState, DeviceInfo, SetupCheck, SetupReport, SiteInfo } from "../../net/protocol";
 
+/** Each bot's share of the busiest bot's use, 0–100: by cost, or by
+ *  questions when nothing cost money (free models only). */
+export function botShares<T extends { cost_usd: number; requests: number }>(bots: T[]): { byCost: boolean; rows: (T & { share: number })[] } {
+  const byCost = bots.some((b) => b.cost_usd > 0);
+  const size = (b: T) => (byCost ? b.cost_usd : b.requests);
+  const top = Math.max(0, ...bots.map(size));
+  const rows = bots
+    .filter((b) => size(b) > 0)
+    .map((b) => ({ ...b, share: top ? (size(b) / top) * 100 : 0 }))
+    .sort((a, b) => b.share - a.share);
+  return { byCost, rows };
+}
+
 /** Dollars: "<$0.01" for a sliver, else two decimals. */
 export const money = (c: number): string => (c > 0 && c < 0.01 ? "<$0.01" : `$${c.toFixed(2)}`);
 

@@ -225,7 +225,8 @@ function PeopleRows() {
         const devs = devices.filter((g) => g.person === p.name);
         const owner = p.role === "owner";
         const role = p.admin ? "admin" : p.role === "kid" ? "kid account" : "";
-        const devText = devs.map((g) => `${g.name}, ${seenText(g)}`).join(" · ") || "No phone yet";
+        // Administrators see each phone; everyone else, only whether there's one.
+        const devText = !devs.length ? "No phone yet" : admin ? devs.map((g) => `${g.name}, ${seenText(g)}`).join(" · ") : "Connected to a phone";
         const mine = p.name === you;
         const canEdit = mine || admin;
         const isOpen = personOpen === p.name;

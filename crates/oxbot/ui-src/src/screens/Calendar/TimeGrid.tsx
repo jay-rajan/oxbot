@@ -4,10 +4,9 @@
 // an event then. It opens scrolled to the morning (or to now, today).
 import { type MouseEvent, type ReactNode, useEffect, useRef } from "react";
 import { vars } from "../../components/ui";
-import { type Occurrence, placeDay, weekday } from "../../state/calendar";
+import { type Occurrence, placeDay, shortDay } from "../../state/calendar";
 import { longDay } from "./CalendarView";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 /** An hour as this device writes it, short: "5 PM" (or "17"). */
@@ -73,7 +72,7 @@ export function TimeGrid({
             disabled={!onDay}
             aria-label={longDay(d)}
           >
-            <span className="cal-wd">{WEEKDAYS[weekday(d)]}</span>
+            <span className="cal-wd">{shortDay(d)}</span>
             <span className="cal-dn">{Number(d.slice(8))}</span>
           </button>
         ))}

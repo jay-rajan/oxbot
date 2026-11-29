@@ -454,6 +454,7 @@ impl Hub {
         bot: &BotId,
         origin: ChainOrigin,
         seq: u64,
+        text: &'static str,
     ) -> Result<u64, HubError> {
         let permit = Arc::clone(&self.turns)
             .acquire_owned()
@@ -461,7 +462,7 @@ impl Hub {
             .map_err(|_| HubError::Busy(bot.clone()))?;
         self.claim(bot).await?;
         let sent = Sent {
-            text: super::checkpoints::CARRY_ON,
+            text,
             files: &[],
             from: None,
             origin: &origin,
@@ -560,6 +561,12 @@ impl Hub {
             message.push_str("\n\n");
             message.push_str(&line);
         }
+        // A bot with a page keeps it in step with the chat: said once in
+        // its instructions isn't enough for every model.
+        if let Some(line) = crate::prompt::page_reminder(bot, self.week_start()) {
+            message.push_str("\n\n");
+            message.push_str(&line);
+        }
         let turn = TurnInput {
             text: message,
             user_seq,
@@ -586,6 +593,8 @@ impl Hub {
         runtime.permit = Some(permit);
         runtime.last_active = Instant::now();
         runtime.origin = origin;
+        runtime.page_check = text == super::checkpoints::PAGE_CHECK;
+        runtime.page_before = bot.view.is_some().then(|| super::checkpoints::page_changed_at(bot));
         let question = if text.is_empty() {
             files
                 .iter()

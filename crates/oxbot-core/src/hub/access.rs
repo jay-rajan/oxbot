@@ -254,6 +254,8 @@ impl Hub {
         let text = serde_json::to_string_pretty(&page)
             .map_err(|e| HubError::NotAllowed(e.to_string()))?;
         std::fs::write(&path, &text).map_err(|e| HubError::NotAllowed(format!("Couldn't save the page: {e}")))?;
+        // Every other device showing it picks up the tick.
+        let _ = self.updates.send(ServerMsg::BotViewChanged { bot: id.to_owned() });
         drop(bot);
         self.bot_view(id, viewer)
     }
@@ -894,8 +896,7 @@ mod tests {
             Err(HubError::UnknownBot(_))
         ));
         let for_ann = hub.bots_for(&ann).await.unwrap();
-        let g = listed(&for_ann, "garden");
-        assert!(g.locked && !g.can_task && g.members.is_empty());
+        assert!(!for_ann.iter().any(|b| b.id == "garden"), "not even listed");
 
         // Its maker and the owner always may.
         assert!(hub.bot_for("garden", &jay).is_ok() && hub.bot_to_manage("garden", &jay).is_ok());
