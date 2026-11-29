@@ -235,6 +235,7 @@ impl AppState {
                 limit_usd: k.limit_usd,
                 remaining_usd: k.remaining_usd,
                 usage_daily_usd: k.usage_daily_usd,
+                usage_monthly_usd: k.usage_monthly_usd,
                 is_free_tier: k.is_free_tier,
                 free_used: k.free_daily.map(|q| q.used),
                 free_limit: k.free_daily.map(|q| q.limit),
@@ -250,6 +251,7 @@ impl AppState {
             });
         OpenRouterView {
             signed_in: account.is_some_and(crate::openrouter_auth::OpenRouter::signed_in),
+            managed: account.is_some_and(|a| a.key_cell().renews()),
             key_in_file: account.is_some_and(crate::openrouter_auth::OpenRouter::key_in_file),
             key,
             paid_models,
@@ -272,6 +274,17 @@ impl AppState {
         self.hub.announce(ServerMsg::Engines(
             self.engines_for(&self.home_computer_viewer()),
         ));
+    }
+
+    /// Reads the key's limit and use again (unless just read) and tells
+    /// everyone (Settings → Usage).
+    pub async fn refresh_usage(&self) {
+        let Some(account) = self.openrouter.clone() else {
+            return;
+        };
+        if account.refresh_key_info_if_stale().await {
+            self.openrouter_changed();
+        }
     }
 
     /// Reads `OpenRouter`'s model list and the key's limits again, keeps the
@@ -1973,6 +1986,10 @@ async fn handle_messages(
             Ok(text) => vec![ServerMsg::BotView { bot, text }],
             Err(e) => reply(Err(e)),
         },
+        ClientMsg::EditBotView { bot, edit } => match state.hub.edit_bot_view(&bot, &edit, viewer) {
+            Ok(text) => vec![ServerMsg::BotView { bot, text }],
+            Err(e) => reply(Err(e)),
+        },
         ClientMsg::ListReadyBots => vec![ServerMsg::ReadyBots {
             bots: state.hub.ready_bots(),
         }],
@@ -2186,6 +2203,7 @@ async fn handle_home_computer(
         ClientMsg::OpenRouterSignIn
         | ClientMsg::OpenRouterSignOut
         | ClientMsg::RefreshModels
+        | ClientMsg::RefreshUsage
         | ClientMsg::SetEnginePrefs { .. } => handle_openrouter(msg, state).await,
         ClientMsg::FindCodex { path } => match state.hub.find_codex(&path).await {
             Ok(()) => {
@@ -2221,6 +2239,9 @@ async fn handle_openrouter(msg: ClientMsg, state: &AppState) -> Vec<ServerMsg> {
             let Some(account) = account else {
                 return Vec::new();
             };
+            if account.key_cell().renews() {
+                return error(&"This home's AI comes with its plan: there's nothing to sign out of.");
+            }
             let done = account.sign_out().await;
             // Codex bots reach OpenRouter on this key.
             state.hub.stop_engine_sessions(EngineKind::Codex).await;
@@ -2236,6 +2257,11 @@ async fn handle_openrouter(msg: ClientMsg, state: &AppState) -> Vec<ServerMsg> {
                 }],
                 Err(e) => error(&e),
             }
+        }
+        ClientMsg::RefreshUsage => {
+            let state = state.clone();
+            tokio::spawn(async move { state.refresh_usage().await });
+            Vec::new()
         }
         ClientMsg::RefreshModels => {
             // Reading the list can take a while: don't hold the connection.
@@ -2337,6 +2363,7 @@ fn admin_only(msg: &ClientMsg) -> bool {
             // The household's OpenRouter account and settings.
             | ClientMsg::OpenRouterSignOut
             | ClientMsg::RefreshModels
+            | ClientMsg::RefreshUsage
             | ClientMsg::SetEnginePrefs { .. }
             // Websites with fine-grained control (one step at a time).
             | ClientMsg::SetFineGrainedSite { .. }

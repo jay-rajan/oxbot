@@ -35,8 +35,23 @@ The person can read and change it before adding the bot.
 
 A bot with a `view` gets a page beside its chat, with a switch between the
 page and the chat (like the Calendar's List and Chat). The bot keeps the page
-itself, as Markdown in `view.md` in its folder; say so in its instructions,
-and what the page shows.
+itself, in its folder, one of two ways:
+
+- **A layout** (`view.json`): the app draws it. Say in the instructions
+  "Your X page uses the *calendar|plan|trail|checklist|cards|reader* layout
+  (view.json)" and what goes where; the bot is given the file's full shape
+  (`PAGE_DATA` in `src/prompt.rs`, read by the app's
+  `screens/BotPage/page.ts`).
+  - **calendar**: a month of days with totals against a target (Calorie Tracker)
+  - **plan**: a week of days with tick boxes (AI Study Planner)
+  - **trail**: a breadcrumb of steps, a timeline of stops (Trip Planner)
+  - **checklist**: tick, add, clear done, clear all (Home Organizer)
+  - **cards**: groups of cards with a status, in tabs (Insurance Claims)
+  - **reader**: a story in pages, words to sound out (Bedtime Stories)
+
+  The app ticks and clears items in the file itself; a button says its
+  words to the bot in its chat.
+- **Markdown** (`view.md`): shown as written, for anything else.
 
 What `uses` can say:
 

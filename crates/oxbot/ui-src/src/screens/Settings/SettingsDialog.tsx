@@ -17,12 +17,14 @@ import { GeneralTab } from "./GeneralTab";
 import { MemoryTab } from "./MemoryTab";
 import { PeopleTab, SignOut } from "./PeopleTab";
 import { SchedulesTab } from "./SchedulesTab";
+import { UsageTab } from "./UsageTab";
 import { WebsitesTab } from "./WebsitesTab";
 import { PrivacyText, TermsText } from "./Legal";
 import "./settings.css";
 
 const TABS: (readonly [SettingsTab, string, string?])[] = [
   ["setGeneral", "General"],
+  ["setUsage", "Usage", "usageTab"],
   ["setSignins", "Websites"],
   ["setPeople", "People", "peopleTab"],
   ["setMemory", "Memory", "memoryTab"],
@@ -40,6 +42,12 @@ const ICONS: Record<SettingsTab, ReactNode> = {
       <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
       <circle cx="16" cy="7" r="2" />
       <circle cx="10" cy="17" r="2" />
+    </svg>
+  ),
+  setUsage: (
+    <svg {...line}>
+      <path d="M4.5 17a8 8 0 1 1 15 0" />
+      <path d="M12 13l3.5-4" />
     </svg>
   ),
   setSignins: (
@@ -89,6 +97,7 @@ function SettingsMenu({ go }: { go: (tab: SettingsTab) => void }) {
   const version = useSel((s) => s.connection.settings?.version);
   const about: Record<SettingsTab, string> = {
     setGeneral: "AI, notifications, about",
+    setUsage: "AI use this month, and its limit",
     setSignins: sites ? `${sites} signed in` : "Sites your bots sign in to",
     setPeople: people ? `${people} of 6 people · join by QR code` : "Add the family; they join by QR code",
     setMemory: "What bots remember about each person",
@@ -206,6 +215,7 @@ export function SettingsDialog() {
         />
         <div className="settings-panes" hidden={onMenu}>
           <GeneralTab hidden={tab !== "setGeneral"} />
+          <UsageTab hidden={!open || tab !== "setUsage"} />
           <WebsitesTab hidden={tab !== "setSignins"} />
           <PeopleTab hidden={tab !== "setPeople"} />
           <MemoryTab hidden={!open || tab !== "setMemory"} />

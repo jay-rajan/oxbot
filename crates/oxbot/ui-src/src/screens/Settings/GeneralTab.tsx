@@ -1,11 +1,11 @@
 // Settings → General: what's missing on the home computer, notifications,
 // the home's AI account, startup, and about.
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Banner, Button, cx, Field, Hint, Input, pct, Section, Switch, vars } from "../../components/ui";
+import { Banner, Button, cx, Field, Hint, Input, Section, Switch, vars } from "../../components/ui";
 import { local } from "../../state/store";
 import { isOwner } from "../Compare/devTools";
-import { fixParts, missingChecks, money, setupReady } from "./format";
+import { fixParts, missingChecks, setupReady } from "./format";
 
 export const KEYCHAIN_WAITING = "Waiting for the Mac's Keychain: allow oxbot in the dialog.";
 
@@ -118,100 +118,68 @@ function NotifySection() {
   );
 }
 
-// The home's AI account, this month's use, and (with credit bought) the
-// monthly limit for paid AI. Models are picked automatically.
+// The home's AI: connected or not (this month's use and the limit are in
+// Settings → Usage). A cloud home's AI comes with its plan: nothing to
+// connect or sign out of. Models are picked automatically.
 function AiSection() {
-  const { send, toast } = useApp();
+  const { send } = useApp();
   const settings = useSel((s) => s.connection.settings);
   const engines = useSel((s) => s.home.engines);
   const orAuthUrl = useSel((s) => s.home.orAuthUrl);
-  const capRef = useRef<HTMLInputElement>(null);
-  const capFormRef = useRef<HTMLFormElement>(null);
 
   const homeComputer = !!settings?.home_computer;
   // An administrator manages the account from any device; connecting it
   // happens in the home computer's browser.
   const admin = !!settings?.admin;
   const or = engines?.openrouter ?? null;
+  const managed = !!or?.managed;
   const waiting = !!settings?.keychain_waiting;
   const signed = !!or?.signed_in;
   const ready = !!settings?.openrouter_ready;
   const owner = settings?.owner_name || engines?.owner || "the owner";
-  const status = waiting
-    ? KEYCHAIN_WAITING
-    : !or
-      ? ready
-        ? "Connected to OpenRouter."
-        : "Checking…"
-      : !signed
-        ? homeComputer
-          ? "Not connected. Bots need an AI account to think."
-          : admin
-            ? "Not connected. Connect it on the home computer."
-            : `Not connected yet; ask ${owner}.`
-        : "Connected to OpenRouter · free models first";
-
-  // This month's paid AI against its limit, and today's free questions.
-  const prefs = or?.prefs;
-  const key = or?.key ?? null;
-  const cap = (prefs?.paid_monthly_cents ?? 0) / 100;
-  const spent = or?.spent_this_month_usd ?? 0;
-  const used = cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
-  const parts = [key?.is_free_tier ? "No credit bought: free models only" : `${money(spent)} of ${money(cap)} paid AI this month`];
-  if (key?.free_limit) parts.push(`${key.free_used ?? 0} of ${key.free_limit} free questions today`);
-  const capShown = signed && admin && !key?.is_free_tier;
-
-  // The limit field follows the server, except while it's being typed in.
-  useEffect(() => {
-    const input = capRef.current;
-    if (input && signed && !capFormRef.current?.contains(document.activeElement)) input.value = String(Math.round(cap));
-  }, [signed, cap]);
+  const status = managed
+    ? "AI comes with your plan."
+    : waiting
+      ? KEYCHAIN_WAITING
+      : !or
+        ? ready
+          ? "Connected to OpenRouter."
+          : "Checking…"
+        : !signed
+          ? homeComputer
+            ? "Not connected. Bots need an AI account to think."
+            : admin
+              ? "Not connected. Connect it on the home computer."
+              : `Not connected yet; ask ${owner}.`
+          : "Connected to OpenRouter · free models first";
 
   // The AI helper on the home computer: only when something's wrong.
   const helper = engines?.codex ?? null;
   const cxBad = !!(helper && settings && !settings.codex_ready && signed);
 
-  const saveCap = (ev: FormEvent) => {
-    ev.preventDefault();
-    if (!or) return;
-    const dollars = Math.max(0, Math.min(500, Math.round(Number(capRef.current?.value || 0))));
-    send({ type: "set_engine_prefs", prefs: { ...or.prefs, paid_fallback: true, paid_monthly_cents: dollars * 100 } });
-    capRef.current?.blur();
-    toast("Saved.");
-  };
-
   return (
     <Section id="aiSection" title="AI">
       <div className="ai-line">
-        <i className={cx("dot", signed && ready && "on")} id="orDot" aria-hidden="true" />
+        <i className={cx("dot", (managed || (signed && ready)) && "on")} id="orDot" aria-hidden="true" />
         <span id="orStatus">{status}</span>
         <span className="spacer" />
-        <Button kind="primary" id="orSignIn" hidden={!homeComputer || signed || waiting || !or} onClick={() => send({ type: "open_router_sign_in" })}>
+        <Button kind="primary" id="orSignIn" hidden={managed || !homeComputer || signed || waiting || !or} onClick={() => send({ type: "open_router_sign_in" })}>
           Connect OpenRouter
         </Button>
-        <Button size="sm" id="orSignOut" hidden={!admin || !signed} onClick={() => send({ type: "open_router_sign_out" })}>
+        <Button size="sm" id="orSignOut" hidden={managed || !admin || !signed} onClick={() => send({ type: "open_router_sign_out" })}>
           Sign out
         </Button>
       </div>
-      <Hint id="orLink" hidden={signed || !orAuthUrl}>
+      <Hint id="orLink" hidden={managed || signed || !orAuthUrl}>
         If no window opened,{" "}
         <a id="orLinkA" href={orAuthUrl ?? "#"} target="_blank" rel="noopener noreferrer">
           open this link
         </a>
         .
       </Hint>
-      <div className="ai-month" id="orMonth" hidden={!signed}>
-        <div className="meter-bar">
-          <i id="orMonthBar" className={used >= 80 ? "high" : undefined} style={vars({ fill: pct(used, 100) })} />
-        </div>
-        <small id="orMonthText">{signed ? parts.join(" · ") : ""}</small>
-      </div>
-      <form className="cap-form" id="orCapForm" hidden={!capShown} ref={capFormRef} onSubmit={saveCap}>
-        <Field label="Monthly limit for paid AI ($)">
-          <Input type="number" id="orPaidCap" min="0" max="500" step="1" inputMode="decimal" ref={capRef} />
-        </Field>
-        <Button type="submit">Save</Button>
-      </form>
+      <Hint id="orUsageHint" hidden={!signed}>
+        This month's use and the limit are in Usage.
+      </Hint>
       <Banner tone="warn" id="cxStatus" hidden={!cxBad}>
         {cxBad ? helper?.problem || "The AI helper isn't ready on the home computer." : ""}
       </Banner>

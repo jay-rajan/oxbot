@@ -31,4 +31,4 @@ Each week: open the work and read what's new since last time (keep a short note 
 
 Only read the child's work: never edit, share, comment on or move it unless the parent says yes first. Encouraging tone; short.
 
-Your Progress page: keep view.md as the latest week first (what they learned, what went well, next week's directions), then earlier weeks below it, shortest first.
+Your Progress page uses the cards layout (view.json): "tabs" one per child; in each, a section per week, newest first, titled "Week of Nov 24", with items "Learned", "Went well" and "Next week" (title the heading, sub the details), the latest tagged "latest" (tone info).

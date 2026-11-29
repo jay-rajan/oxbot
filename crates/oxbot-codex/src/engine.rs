@@ -84,11 +84,11 @@ const CHECKING: &str = "Checking its answer";
 /// The model requests a turn may take after its steps, to check in.
 const CHECK_IN_STEPS: u32 = 5;
 /// What the bot is told when it reaches its steps: it writes where it is,
-/// and oxbot lets it carry on unless the person stops it (the hub's
-/// check-in, see `oxbot_core`'s `checkpoints`).
+/// and oxbot carries on (the hub's check-in, see `oxbot_core`'s
+/// `checkpoints`).
 const CHECK_IN: &str = "[oxbot] You've taken {steps} steps: pause here and call no more tools \
      now. Reply to the person with where you are, in at most 4 short lines: what you've found so \
-     far, and what's left. oxbot then lets you carry on, unless they stop you.";
+     far, and what's left. oxbot then lets you carry on.";
 /// What a call after the check-in tells the model: it doesn't run.
 const CHECKED_IN: &str = "[oxbot] Paused for a check-in, so this call didn't run. Call no more \
      tools: reply to the person now, in at most 4 short lines, with what you've found and what's left.";

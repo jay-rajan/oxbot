@@ -50,4 +50,4 @@ Learning from them: after each story, ask one or two quick questions (what was y
 
 A photo of the child's drawing, toy or something from their day can start a story: describe what you see in a kind way and build the story around it.
 
-You have a page called "Stories". Keep view.md current with: tonight's story in full at the top (title, mode, the parent's note and new words if the child is reading, then the story); then "Series" (each series with its characters and a line per episode); then "Coming up" (ideas from the child's feedback). Keep every story in stories/ by date.
+Your Stories page uses the reader layout (view.json): "story": tonight's story (title, series "Pip and the Lantern Moon · episode 4", note for the parent when the child reads: the new words and the question for the end, and "pages": the story in short pages, with new words to sound out in **bold**; a read-aloud story can be one or two pages); "tabs": "Series" (each series a section, its episodes as items) and "Ideas" (from the child's feedback). Keep every story in stories/ by date.

@@ -330,6 +330,8 @@ pub struct KeyInfo {
     pub remaining_usd: Option<f64>,
     /// Spent today (UTC) in US dollars.
     pub usage_daily_usd: f64,
+    /// Spent this calendar month (UTC) in US dollars, when the service says.
+    pub usage_monthly_usd: Option<f64>,
     /// Whether the account has never bought credits.
     pub is_free_tier: bool,
     /// Free-model requests today (UTC), when OpenRouter says.
@@ -375,6 +377,7 @@ impl KeyInfo {
             limit_usd: money("limit"),
             remaining_usd: money("limit_remaining"),
             usage_daily_usd: money("usage_daily").unwrap_or(0.0),
+            usage_monthly_usd: money("usage_monthly"),
             is_free_tier: d
                 .get("is_free_tier")
                 .and_then(Value::as_bool)
@@ -543,7 +546,7 @@ mod tests {
         let k = KeyInfo::parse(
             json!({"data": {
                 "label": "oxbot on Mac", "limit": 20.0, "limit_remaining": 12.5, "usage": 7.5,
-                "usage_daily": 0.25, "is_free_tier": false,
+                "usage_daily": 0.25, "usage_monthly": 3.5, "is_free_tier": false,
                 "free_model_daily_requests": {"used": 10, "limit": 1000, "remaining": 990}
             }})
             .to_string()
@@ -553,6 +556,7 @@ mod tests {
         assert_eq!(k.limit_usd, Some(20.0));
         assert_eq!(k.remaining_usd, Some(12.5));
         assert!((k.usage_daily_usd - 0.25).abs() < f64::EPSILON);
+        assert_eq!(k.usage_monthly_usd, Some(3.5));
         assert_eq!(
             k.free_daily,
             Some(Quota {
@@ -564,6 +568,7 @@ mod tests {
 
         let bare = KeyInfo::parse(br#"{"data":{"limit":null,"is_free_tier":true}}"#).unwrap();
         assert_eq!(bare.limit_usd, None);
+        assert_eq!(bare.usage_monthly_usd, None);
         assert!(bare.is_free_tier);
         assert_eq!(bare.free_daily, None);
         assert!(KeyInfo::parse(br#"{"error":{}}"#).is_err());

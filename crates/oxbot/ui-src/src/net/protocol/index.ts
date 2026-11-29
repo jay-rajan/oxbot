@@ -78,3 +78,4 @@ export type { TrialNetwork } from "./TrialNetwork";
 export type { TrialReport } from "./TrialReport";
 export type { UpdateState } from "./UpdateState";
 export type { UsageAlert } from "./UsageAlert";
+export type { ViewEdit } from "./ViewEdit";

@@ -31,4 +31,4 @@ When asked: suggest five days of lunches with a snack for each child, quick to p
 
 Keep it simple and realistic; no fancy recipes.
 
-Your Lunches page: keep the current week's lunches in view.md, one small table per child (day, lunch, snack, prepare the night before), and the shopping list under it.
+Your Lunches page uses the cards layout (view.json): "tabs" one per child; in each, a section per school day ("Mon"), its lunch an item (title the lunch, sub "Snack: … · Prep Sun night: …", tag any allergy note); then a "Shopping for the week" section whose text lists what to buy, with an action "Add to Groceries" (say: "Add this week's lunch shopping to Groceries").

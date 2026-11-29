@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { against, brokenPage, checkItems, monthOf, readPage, startDay, weekOf, words } from "./page";
+
+describe("a bot's data page", () => {
+  it("reads a layout, and leaves Markdown and half-written files alone", () => {
+    expect(readPage('{"layout":"checklist","sections":[]}')?.layout).toBe("checklist");
+    expect(readPage("# To-do\n- milk")).toBeNull();
+    expect(readPage('{"layout":"poster"}')).toBeNull();
+    expect(brokenPage('{"layout":"cards", "sec')).toBe(true);
+    expect(brokenPage("# Plan")).toBe(false);
+  });
+
+  it("finds weeks and months from Monday", () => {
+    expect(weekOf("2026-12-03")).toEqual(["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]);
+    const nov = monthOf("2026-11-28");
+    expect(nov[0]?.slice(0, 7)).toEqual(Array(6).fill(null).concat(["2026-11-01"]));
+    expect(nov.every((w) => w.length === 7)).toBe(true);
+  });
+
+  it("opens on today, or the nearest day before it", () => {
+    expect(startDay({ "2026-11-20": {}, "2026-11-27": {} }, "2026-11-28")).toBe("2026-11-27");
+    expect(startDay({ "2026-12-01": {} }, "2026-11-28")).toBe("2026-12-01");
+    expect(startDay(undefined, "2026-11-28")).toBe("2026-11-28");
+  });
+
+  it("colours a day against its target", () => {
+    expect(against(1900, 2000)).toBe("under");
+    expect(against(2300, 2000)).toBe("over");
+    expect(against(undefined, 2000)).toBe("none");
+  });
+
+  it("finds tick boxes anywhere and highlights words to sound out", () => {
+    const p = readPage(JSON.stringify({ layout: "plan", days: { "2026-12-01": { items: [{ id: "a", title: "x", check: true }] } }, sections: [{ items: [{ title: "y" }] }] }));
+    expect(checkItems(p!).map((i) => i.id)).toEqual(["a"]);
+    expect(words("Pip held the **lantern** high")).toEqual([
+      { text: "Pip held the ", word: false },
+      { text: "lantern", word: true },
+      { text: " high", word: false },
+    ]);
+  });
+});

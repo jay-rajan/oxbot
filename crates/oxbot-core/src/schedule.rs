@@ -36,6 +36,12 @@ pub const MAX_MISSED: usize = 60;
 pub const MIN_GAP_MS: i64 = 15 * 60_000;
 /// The most schedules one person may have.
 pub const MAX_PER_PERSON: usize = 30;
+/// The most schedules one bot may have (everyone's together).
+pub const MAX_PER_BOT: usize = 4;
+/// About how many scheduled runs a home aims for in a day. Not a limit:
+/// a schedule that makes a day busier than this still runs, and its card
+/// says some runs may be late (a cloud home wakes for about this many).
+pub const DAY_AIM: usize = 10;
 /// The longest task a schedule may hold, in characters.
 pub const MAX_TASK: usize = 1000;
 
@@ -409,6 +415,26 @@ impl Rule {
         }
         out
     }
+}
+
+/// The busiest day for `rules` in the month after `from_ms` (in `zone`):
+/// that day and how many runs it has. `None` when there are no runs.
+#[must_use]
+pub fn busiest_day(rules: &[Rule], from_ms: i64, zone: &dyn Zone) -> Option<(NaiveDate, usize)> {
+    let until = from_ms + 31 * 86_400_000;
+    let mut by_day = std::collections::BTreeMap::<NaiveDate, usize>::new();
+    for rule in rules {
+        for at in rule.runs_between(from_ms, until, zone, 40) {
+            *by_day.entry(local_date(at, zone)).or_default() += 1;
+        }
+    }
+    // The earliest of the busiest days.
+    by_day
+        .into_iter()
+        .fold(None, |best, (day, n)| match best {
+            Some((_, most)) if most >= n => best,
+            _ => Some((day, n)),
+        })
 }
 
 /// What a check does with a schedule whose run is due.
@@ -878,6 +904,21 @@ mod tests {
             let err = Rule::from_tool(&v).unwrap_err();
             assert!(err.0.contains(words), "{v}: {err}");
         }
+    }
+
+    #[test]
+    fn the_busiest_day_counts_every_schedule() {
+        let utc = Fixed("UTC", 0);
+        let daily = rule(ScheduleRule::Daily {
+            time: "07:00".into(),
+        });
+        let rules = [daily, daily, weekly(&[Day::Sat], "18:00")];
+        // Wednesday 2026-11-04 at noon: the first Saturday has all three.
+        assert_eq!(
+            busiest_day(&rules, ms("2026-11-04T12:00:00Z"), &utc),
+            Some((NaiveDate::from_ymd_opt(2026, 11, 7).unwrap(), 3))
+        );
+        assert_eq!(busiest_day(&[], ms("2026-11-04T12:00:00Z"), &utc), None);
     }
 
     #[test]

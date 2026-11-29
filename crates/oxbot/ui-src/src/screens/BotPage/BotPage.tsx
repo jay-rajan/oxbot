@@ -2,18 +2,23 @@
 // bot keeps in view.md, shown beside its chat like a Home view, with the
 // same switch (Split on a wide screen, the page or the chat). It's asked
 // for when it opens and again whenever the bot finishes a turn.
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, IconButton, MenuIcon, vars } from "../../components/ui";
 import { avatarColor, avatarSvg } from "../../components/brand";
 import { local } from "../../state/store";
 import { HomeMode } from "../Calendar/HomeMode";
+import { addFiles, canAttach, PHONE_FILES } from "../Chat/actions";
 import { MdView } from "../Chat/Log";
+import { type Ctx, PageView } from "./layouts";
+import { brokenPage, readPage } from "./page";
+import "./layouts.css";
 import "../Calendar/calendar.css";
 import "./botpage.css";
 
 export function BotPage() {
-  const { send, dispatch } = useApp();
+  const app = useApp();
+  const { send, dispatch } = app;
   const id = useSel((s) => s.ui.current);
   const info = useSel((s) => (s.ui.current ? s.bots.byId[s.ui.current] : undefined));
   const text = useSel((s) => (s.ui.current ? s.home.botViews[s.ui.current] : undefined));
@@ -30,8 +35,39 @@ export function BotPage() {
     wasBusy.current = busy;
   }, [busy, id, status, send]);
 
+  const page = useMemo(() => readPage(text), [text]);
+  // The last page that read: a page half-written by the bot keeps showing it.
+  const lastGood = useRef<{ id: string; page: NonNullable<typeof page> } | null>(null);
+  if (page && id) lastGood.current = { id, page };
+  const shown = page ?? (brokenPage(text) && lastGood.current?.id === id ? lastGood.current.page : null);
+
   if (!id || !info?.view) return null;
   const toChat = () => dispatch(local("ui/homeMode", { page: "view", mode: "chat" }));
+  const ctx: Ctx = {
+    say: (words) => {
+      if (status !== "open" || !send({ type: "send", bot: id, text: words, files: [], ai_files: [], notes: [] })) {
+        app.toast("Not connected yet: try again once you're back on.", true);
+        return;
+      }
+      toChat();
+    },
+    tick: (item) => {
+      if (!item.id) return;
+      if (!send({ type: "edit_bot_view", bot: id, edit: { kind: "tick", item: item.id, done: !item.done } })) app.toast("Not connected yet.", true);
+    },
+    clear: (all) => {
+      if (!send({ type: "edit_bot_view", bot: id, edit: { kind: "clear", all } })) app.toast("Not connected yet.", true);
+    },
+    photo: (files) => {
+      if (!files?.length) return;
+      if (!canAttach(app)) {
+        app.toast(PHONE_FILES, true);
+        return;
+      }
+      addFiles(app, files);
+      toChat();
+    },
+  };
   return (
     <main className="cal botpage" id="botPage" aria-label={`${info.name}: ${info.view}`}>
       <header className="cal-head">
@@ -55,6 +91,12 @@ export function BotPage() {
               Go to the chat
             </Button>
           </div>
+        ) : shown ? (
+          <PageView key={id} page={shown} ctx={ctx} />
+        ) : brokenPage(text) ? (
+          <p className="botpage-empty">
+            {info.name} is updating the {info.view.toLowerCase()}…
+          </p>
         ) : (
           <article className="botpage-doc md">
             <MdView text={text} />

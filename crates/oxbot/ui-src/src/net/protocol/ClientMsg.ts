@@ -16,6 +16,7 @@ import type { Sharing } from "./Sharing";
 import type { SignInInput } from "./SignInInput";
 import type { Target } from "./Target";
 import type { TrialNetwork } from "./TrialNetwork";
+import type { ViewEdit } from "./ViewEdit";
 
 /**
  * A message from a client (terminal or phone) to the server.
@@ -163,7 +164,15 @@ models: Array<string> | null, } | { "type": "list_engines" } | { "type": "list_r
 /**
  * Bot id.
  */
-bot: string, } | { "type": "open_router_sign_in" } | { "type": "open_router_sign_out" } | { "type": "refresh_models" } | { "type": "find_codex", 
+bot: string, } | { "type": "edit_bot_view", 
+/**
+ * Bot id.
+ */
+bot: string, 
+/**
+ * What to change.
+ */
+edit: ViewEdit, } | { "type": "open_router_sign_in" } | { "type": "open_router_sign_out" } | { "type": "refresh_models" } | { "type": "refresh_usage" } | { "type": "find_codex", 
 /**
  * Where the `codex` program is; empty to look for it.
  */

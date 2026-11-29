@@ -160,11 +160,8 @@ pub struct HubConfig {
     /// app; off by default, for tests whose bots browse at once.
     pub plan_first: bool,
     /// Model requests a task makes before it checks in (see
-    /// [`checkpoints`]): the bot writes where it is, and carries on
-    /// unless the person stops it.
+    /// [`checkpoints`]): the bot writes where it is, and carries on.
     pub max_steps: u32,
-    /// How long a check-in card waits before the bot carries on.
-    pub checkpoint_wait: Duration,
 }
 
 impl HubConfig {
@@ -188,7 +185,6 @@ impl HubConfig {
             pace: Pace::POLITE,
             plan_first: false,
             max_steps: 50,
-            checkpoint_wait: Duration::from_mins(1),
             e2e: false,
             ai_from_service: false,
             openrouter: None,

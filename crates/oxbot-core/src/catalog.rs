@@ -164,9 +164,14 @@ mod tests {
             assert!(bot.uses.iter().all(|u| USES.contains(&u.as_str())), "{key}: {:?}", bot.uses);
             assert!(bot.instructions.len() > 200, "{key}: instructions too short");
             assert!(!bot.instructions.contains("## "), "{key}");
-            // A bot with a page is told to keep it in view.md.
+            // A bot with a page is told which layout to keep it in.
             if bot.view.is_some() {
-                assert!(bot.instructions.contains("view.md"), "{key}: say to keep its page in view.md");
+                assert!(
+                    ["calendar", "plan", "trail", "checklist", "cards", "reader"]
+                        .iter()
+                        .any(|l| bot.instructions.contains(&format!("the {l} layout (view.json)"))),
+                    "{key}: say which layout its page uses"
+                );
             }
         }
     }

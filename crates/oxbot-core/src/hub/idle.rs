@@ -49,4 +49,17 @@ impl Hub {
             }
         }
     }
+
+    /// When the next scheduled run is due (ms since the Unix epoch), by the
+    /// scheduler's clock; `None` with no schedule running. A home that
+    /// sleeps asks to be woken for it.
+    #[must_use]
+    pub fn next_scheduled_run(&self) -> Option<i64> {
+        self.store
+            .next_active_run(self.schedule_now())
+            .unwrap_or_else(|err| {
+                tracing::warn!(%err, "couldn't read the next scheduled run");
+                None
+            })
+    }
 }

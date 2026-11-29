@@ -13,6 +13,11 @@ export type OpenRouterView = {
  */
 signed_in: boolean, 
 /**
+ * The AI comes with the home's plan (a cloud home): its limit is the
+ * plan's, and there's no account to connect or sign out of.
+ */
+managed: boolean, 
+/**
  * The key is kept in a private file in the data folder (a test copy),
  * not the Keychain. Where it is, never the key.
  */

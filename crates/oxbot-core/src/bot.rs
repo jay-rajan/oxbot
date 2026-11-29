@@ -787,6 +787,14 @@ impl Bot {
         self.work_dir().join("view.md")
     }
 
+    /// Its page as data for one of the app's layouts (a ready-made bot's
+    /// Plan, Calendar, Trail...): `view.json` in its working folder. Shown
+    /// instead of [`Bot::view_file`] when it's there.
+    #[must_use]
+    pub fn view_data_file(&self) -> PathBuf {
+        self.work_dir().join("view.json")
+    }
+
     /// Who made it, as `viewer` is matched against it (see [`Viewer::maker`]).
     fn maker_for(&self, viewer: &Viewer) -> Option<&str> {
         viewer.maker(

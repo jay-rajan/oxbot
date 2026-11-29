@@ -218,12 +218,44 @@ impl Hub {
         if bot.view.is_none() {
             return Ok(None);
         }
-        let Ok(file) = std::fs::File::open(bot.view_file()) else {
-            return Ok(None);
-        };
-        let mut text = String::new();
-        let _ = file.take(256 * 1024).read_to_string(&mut text);
-        Ok((!text.trim().is_empty()).then_some(text))
+        for path in [bot.view_data_file(), bot.view_file()] {
+            let Ok(file) = std::fs::File::open(path) else {
+                continue;
+            };
+            let mut text = String::new();
+            let _ = file.take(256 * 1024).read_to_string(&mut text);
+            if !text.trim().is_empty() {
+                return Ok(Some(text));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Ticks, unticks or clears items on a bot's page (its `view.json`),
+    /// for anyone who can see the bot, and returns the page as it is now.
+    /// The bot reads the file before it rewrites it, so it keeps these.
+    ///
+    /// # Errors
+    /// [`HubError::UnknownBot`] if they can't see it; [`HubError::NotAllowed`]
+    /// if the page isn't data (a Markdown page has nothing to tick).
+    pub fn edit_bot_view(
+        &self,
+        id: &str,
+        edit: &oxbot_protocol::ViewEdit,
+        viewer: &Viewer,
+    ) -> Result<Option<String>, HubError> {
+        let bot = self.bot_for(id, viewer)?;
+        let path = bot.view_data_file();
+        let text = std::fs::read_to_string(&path)
+            .map_err(|_| HubError::NotAllowed("This page has nothing to tick yet.".into()))?;
+        let mut page: serde_json::Value = serde_json::from_str(&text)
+            .map_err(|_| HubError::NotAllowed("The page is being rewritten; try again in a moment.".into()))?;
+        crate::view::apply(&mut page, edit);
+        let text = serde_json::to_string_pretty(&page)
+            .map_err(|e| HubError::NotAllowed(e.to_string()))?;
+        std::fs::write(&path, &text).map_err(|e| HubError::NotAllowed(format!("Couldn't save the page: {e}")))?;
+        drop(bot);
+        self.bot_view(id, viewer)
     }
 
     /// Applies `change` to bot `id` as it is now and saves it, all under the

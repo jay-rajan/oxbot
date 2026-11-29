@@ -230,6 +230,14 @@ pub enum ClientMsg {
         /// Bot id.
         bot: String,
     },
+    /// Tick or clear items on a bot's page (its data, `view.json`); the
+    /// page comes back as [`ServerMsg::BotView`].
+    EditBotView {
+        /// Bot id.
+        bot: String,
+        /// What to change.
+        edit: ViewEdit,
+    },
     /// Start "Sign in with `OpenRouter`": the Mac's browser opens
     /// `OpenRouter`'s page, which comes back to oxbot with a new key. The
     /// home computer only.
@@ -239,6 +247,9 @@ pub enum ClientMsg {
     /// Read `OpenRouter`'s model list (and the key's limits) again. The home computer
     /// only.
     RefreshModels,
+    /// Read the AI limit and this month's use again (Settings → Usage).
+    /// Administrators only.
+    RefreshUsage,
     /// Look for Codex again, at `path` if given (else `OXBOT_CODEX`, then
     /// `PATH` and Homebrew's folders), and keep that choice. The home computer only.
     FindCodex {
@@ -937,6 +948,25 @@ pub enum EngineKind {
     Codex,
 }
 
+/// A change the app makes to a bot's page itself ([`ClientMsg::EditBotView`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ViewEdit {
+    /// Tick (or untick) the item with this `id`.
+    Tick {
+        /// The item's `id`.
+        item: String,
+        /// Ticked or not.
+        done: bool,
+    },
+    /// Remove the ticked items, or (`all`) every item with a tick box.
+    Clear {
+        /// Every item with a tick box, not just the ticked ones.
+        all: bool,
+    },
+}
+
 /// A ready-made bot in Explore: what it is, what it does and uses, what it
 /// asks first, and the instructions it starts with (`oxbot-core/catalog`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1021,6 +1051,10 @@ pub struct CodexView {
 pub struct OpenRouterView {
     /// Signed in: oxbot has a key.
     pub signed_in: bool,
+    /// The AI comes with the home's plan (a cloud home): its limit is the
+    /// plan's, and there's no account to connect or sign out of.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub managed: bool,
     /// The key is kept in a private file in the data folder (a test copy),
     /// not the Keychain. Where it is, never the key.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1066,6 +1100,9 @@ pub struct KeyLimits {
     /// Spent today (UTC).
     #[serde(default)]
     pub usage_daily_usd: f64,
+    /// Spent this calendar month (UTC), when the service says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_monthly_usd: Option<f64>,
     /// The account never bought credits (50 free requests a day, not 1,000).
     #[serde(default)]
     pub is_free_tier: bool,
@@ -3110,6 +3147,7 @@ mod tests {
             (ClientMsg::OpenRouterSignIn, "open_router_sign_in"),
             (ClientMsg::OpenRouterSignOut, "open_router_sign_out"),
             (ClientMsg::RefreshModels, "refresh_models"),
+            (ClientMsg::RefreshUsage, "refresh_usage"),
         ] {
             assert_eq!(
                 serde_json::to_string(&msg).unwrap(),

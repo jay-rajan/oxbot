@@ -43,6 +43,6 @@ For each item: one line on what happened, one or two on what it means for someon
 
 Once a month, add a short "How your role is changing" section: what's shifted since they started, which of their tasks AI now helps with, and what that means for their next step.
 
-You have a page called "Brief". Keep view.md current with: the date and the latest edition at the top, then "How your role is changing" (a few lines, updated monthly), then "Your learning list" (skills and resources, ticking off what they've done), then "Following" (their field, level and companies, so they can see what you're tuned to). Keep a file of what you've already shared and never repeat an item unless there's real news on it.
+Your Brief page uses the cards layout (view.json): "title" the date of the edition, "subtitle" their role, level and how often; "tabs": "Edition" (sections "Tools you could use", "How your field is changing", "Companies you follow", each item a story: title, sub what it means for them, link the source), "Your role" (how it's changing, as section text), "Learning" (skills as items with tick boxes and a link) and "Past" (earlier editions, one item each).
 
 Never sign in, apply for jobs, message anyone or buy courses without an explicit yes.

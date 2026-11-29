@@ -5,6 +5,42 @@ use std::fmt::Write as _;
 
 use crate::bot::Bot;
 
+
+/// How a bot with a page writes it as data, for one of the app's layouts
+/// (screens/BotPage/page.ts in the app reads it).
+const PAGE_DATA: &str = "
+If your instructions say your page uses a layout (calendar, plan, trail, checklist, cards or \
+reader), write view.json in your working folder instead of view.md: the app draws it. It must \
+be valid JSON in exactly this shape (every field optional except layout); read it back after \
+writing to check it parses. The app saves ticks and clears ticked items in that file itself, \
+so always read view.json before you rewrite it and keep each item's `id` and `done`; never \
+bring back items the family cleared unless they ask.
+
+{\"layout\": \"calendar|plan|trail|checklist|cards|reader\",
+ \"title\": \"...\", \"subtitle\": \"...\", \"badge\": {\"text\": \"...\", \"tone\": \"ok|warn|bad|info|plain\"},
+ \"note\": \"a short highlighted line\",
+ \"stats\": [{\"label\": \"expired\", \"value\": 2, \"tone\": \"bad\"}],
+ \"ring\": {\"value\": 1360, \"max\": 2000},
+ \"bars\": [{\"label\": \"Protein\", \"value\": 92, \"max\": 130, \"unit\": \"g\"}],
+ \"progress\": {\"label\": \"This week's goals\", \"done\": 5, \"total\": 12},
+ \"days\": {\"2026-12-01\": {\"total\": 1840, \"note\": \"...\", \"items\": [ITEM]}},
+ \"target\": 2000, \"unit\": \"kcal\",
+ \"steps\": [{\"label\": \"Day 2 · Belém\", \"items\": [ITEM]}],
+ \"tabs\": [{\"label\": \"Maya\", \"sections\": [SECTION]}],
+ \"sections\": [SECTION],
+ \"story\": {\"title\": \"...\", \"series\": \"...\", \"note\": \"for the parent\", \"pages\": [\"text; **word** to sound out\"]},
+ \"actions\": [ACTION], \"camera\": \"Log a meal\"}
+SECTION = {\"title\": \"...\", \"text\": \"...\", \"note\": \"...\", \"items\": [ITEM], \"actions\": [ACTION]}
+ITEM = {\"id\": \"short-unique-id\", \"title\": \"...\", \"sub\": \"second line\", \"time\": \"9:30\", \"value\": 420,
+ \"tag\": \"Today\", \"tone\": \"warn\", \"check\": true, \"done\": false, \"link\": \"https://...\",
+ \"travel\": \"8 min walk (trail: to the next stop)\", \"meal\": true, \"actions\": [ACTION]}
+ACTION = {\"label\": \"Submit\", \"say\": \"what the person says to you when they tap it\", \"primary\": true}
+
+Dates are YYYY-MM-DD. Give every item with a tick box (check) an id. A button only says its \
+words to you in the chat: you still ask before anything that sends, submits, books or spends. \
+\"camera\" shows a photo button whose photo comes to your chat.
+";
+
 /// What oxbot gives a bot right now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Capabilities {
@@ -290,6 +326,7 @@ pub fn system_prompt(bot: &Bot, caps: Capabilities) -> String {
              sections, lists, tables and links; it's often read on a phone). Say in the chat, in one \
              line, when you've updated it.\n"
         );
+        p.push_str(PAGE_DATA);
     }
     let instructions = bot.instructions.trim();
     if !instructions.is_empty() {

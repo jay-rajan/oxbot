@@ -19,6 +19,7 @@
 pub mod attach;
 pub mod bot;
 pub mod catalog;
+pub mod view;
 pub mod compare;
 pub mod engine;
 pub mod home;
