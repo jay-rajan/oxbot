@@ -435,9 +435,10 @@ async fn device_status(
 #[tauri::command]
 async fn app_too_old(app: AppHandle) -> bool {
     let have = app.package_info().version.to_string();
-    match oxbot_device::cloud::min_version(&accounts_url()).await {
-        Ok(min) => oxbot_device::cloud::older(&have, &min),
-        Err(_) => false,
+    let asked = oxbot_device::cloud::min_version(&accounts_url());
+    match tokio::time::timeout(std::time::Duration::from_secs(4), asked).await {
+        Ok(Ok(min)) => oxbot_device::cloud::older(&have, &min),
+        _ => false,
     }
 }
 

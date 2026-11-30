@@ -25,6 +25,8 @@ android {
         manifestPlaceholders["usesCleartextTraffic"] = "false"
         applicationId = if (oxbotTest) "ai.laughtr.oxbot.test" else "ai.laughtr.oxbot"
         manifestPlaceholders["appLabel"] = if (oxbotTest) "oxbot test" else "@string/app_name"
+        // The test app's icon: the same mark on amber, to tell them apart.
+        manifestPlaceholders["appIcon"] = if (oxbotTest) "@mipmap/ic_launcher_test" else "@mipmap/ic_launcher"
         minSdk = 24
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()

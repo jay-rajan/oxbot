@@ -132,11 +132,6 @@ textarea { font: 14px ui-monospace, Menlo, monospace; width: 100%; min-height: 9
     <button id="scanCancel" type="button">Cancel</button>
   </div>
 
-  <section id="update" class="row" hidden>
-    <h1>Please update Oxbot Family</h1>
-    <p>This version is too old to connect. Update it from the <span id="updateStore">App Store or Google Play</span>, then open it again: your family's data is all still there.</p>
-  </section>
-
   <section id="busy" class="row" hidden>
     <div class="spin" aria-hidden="true"></div>
     <p id="busyText">Connecting to the home computer…</p>
@@ -156,7 +151,7 @@ textarea { font: 14px ui-monospace, Menlo, monospace; width: 100%; min-height: 9
 (() => {
 const T = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
-function show(which) { for (const id of ["choose", "pair", "busy", "down", "rent", "code", "wait", "rentFail", "update"]) $(id).hidden = id !== which; }
+function show(which) { for (const id of ["choose", "pair", "busy", "down", "rent", "code", "wait", "rentFail"]) $(id).hidden = id !== which; }
 
 // Stands in for a WebSocket: the app carries the messages to the home computer.
 // Installed inside the home computer's page itself (see open()), so it survives the
@@ -466,16 +461,20 @@ $("rentRetry").onclick = async () => {
 };
 $("rentFailBack").onclick = () => show("choose");
 $("pairBack").onclick = () => { stopScan(); show("choose"); };
-// Too old for the service: nothing else opens until it's updated.
-(async () => {
-  let old = false;
-  try { old = await T.invoke("app_too_old"); } catch (e) { console.warn("oxbot device: version check:", e); }
-  if (old) {
-    $("updateStore").textContent = /android/i.test(navigator.userAgent) ? "Google Play" : "App Store";
-    show("update");
-    return;
-  }
-  open();
-})();
+open();
+// Too old for the service: the update screen, once accounts says so. It
+// never holds up opening (offline or slow: it just doesn't show).
+T.invoke("app_too_old").then((old) => {
+  if (!old) return;
+  stopRetrying();
+  const store = /android/i.test(navigator.userAgent) ? "Google Play" : "App Store";
+  // The chat page may already have replaced this one: cover whatever shows.
+  const cover = document.createElement("div");
+  cover.setAttribute("role", "alertdialog");
+  cover.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;padding:24px;background:#fff;color:#111;font:16px/1.5 -apple-system,system-ui,sans-serif;text-align:center";
+  cover.innerHTML = "<div style='max-width:22rem'><h1 style='font-size:22px;margin:0 0 12px'>Please update Oxbot Family</h1><p style='margin:0'>This version is too old to connect. Update it from the <b></b>, then open it again: your family's data is all still there.</p></div>";
+  cover.querySelector("b").textContent = store;
+  document.body.appendChild(cover);
+}).catch((e) => console.warn("oxbot device: version check:", e));
 </script>
 </body></html>
