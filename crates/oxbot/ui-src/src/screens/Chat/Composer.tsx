@@ -9,7 +9,7 @@ import type { Chip } from "../../state/chat";
 import { HOME_LEADS } from "../../state/sidebar";
 import { local } from "../../state/store";
 import { FileDialog } from "../Notes/FileDialog";
-import { NOTES_BOT, PHONE_FILES, addFiles, canAttach, isLocked, onAttachMenu, removeChip, sendMessage, sizeText, startDictation, stopDictation } from "./actions";
+import { NOTES_BOT, PHONE_FILES, PREMIUM_CHAT, addFiles, canAttach, isLocked, onAttachMenu, removeChip, sendMessage, sizeText, startDictation, stopDictation } from "./actions";
 
 const MIC_TITLE = "Dictate with the home computer's microphone (the audio stays on the home computer)";
 const NO_CHIPS: Chip[] = [];
@@ -70,6 +70,11 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
   const fileInput = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const locked = isLocked(info);
+  // The Family Planner (no AI): chats are shown but can't be used; Records
+  // still takes files, filed privately (no message, so no AI).
+  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
+  const records = current === NOTES_BOT;
+  const premiumHint = () => app.toast(PREMIUM_CHAT);
 
   // The box grows with its text, up to 40% of the window.
   useLayoutEffect(() => {
@@ -126,7 +131,11 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
         className="composer"
         id="composer"
         ref={form}
-        onSubmit={(ev) => { ev.preventDefault(); sendMessage(app); }}
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          if (aiOff && !(records && chips.length)) { premiumHint(); return; }
+          sendMessage(app);
+        }}
       >
         <div className="chips" id="chips" aria-live="polite">
           {current ? chips.map((c) => <ChipView key={c.key} c={c} />) : null}
@@ -141,6 +150,7 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
             aria-haspopup={touch ? "menu" : undefined}
             aria-expanded={touch ? attachMenu : undefined}
             onClick={() => {
+              if (aiOff && !records) { premiumHint(); return; }
               if (!canAttach(app)) { app.toast(PHONE_FILES, true); return; }
               // A phone offers a file or a new photo; a computer picks files.
               if (touch) setAttachMenu((o) => !o);
@@ -199,9 +209,11 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
             className="composer-input"
             rows={1}
             ref={box}
-            placeholder={known && locked ? "Private" : dictating ? "Listening…" : idle}
+            placeholder={aiOff ? (records ? "Attach a file to keep it in Records" : "Chats need Premium") : known && locked ? "Private" : dictating ? "Listening…" : idle}
             aria-label="Message"
             disabled={known && locked}
+            readOnly={aiOff}
+            onClick={aiOff ? premiumHint : undefined}
             value={input}
             onChange={(ev) => {
               // Typing takes over from dictation.
@@ -223,7 +235,7 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
             label="Dictate"
             pressed={dictating}
             title={dictating ? "Stop dictating" : MIC_TITLE}
-            hidden={!known || locked || !micOk}
+            hidden={!known || locked || !micOk || aiOff}
             onClick={() => (dictating ? stopDictation(app) : startDictation(app, box.current))}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>

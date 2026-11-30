@@ -38,9 +38,12 @@ export function FileDialog({ bot }: { bot: string }) {
     for (const c of chips) removeChip(app, bot, c.key);
     setOpen(false);
   };
+  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const save = (ev: FormEvent) => {
     ev.preventDefault();
     if (live.some((c) => c.state === "uploading")) return;
+    // The Family Planner: private files only, so filing them needs no AI.
+    if (aiOff) for (const c of live) if (c.ai) app.dispatch(local("chat/chip", { bot, key: c.key, patch: { ai: false } }));
     sendMessage(app);
     setOpen(false);
   };
@@ -76,6 +79,8 @@ export function FileDialog({ bot }: { bot: string }) {
 
 function FileForm({ c, topics }: { c: Chip; topics: readonly string[] }) {
   const app = useApp();
+  // The Family Planner (no AI): every file is kept private; no choice shown.
+  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const note = c.note ?? EMPTY_NOTE;
   const patch = (p: Partial<Chip>) => app.dispatch(local("chat/chip", { bot: c.bot, key: c.key, patch: p }));
   const stem = c.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
@@ -87,6 +92,7 @@ function FileForm({ c, topics }: { c: Chip; topics: readonly string[] }) {
         <span>{c.name}</span>
         <span className="note-file-size">{progress}</span>
       </p>
+      {aiOff ? null : (
       <fieldset className="note-ai">
         <legend className="field-name">Who reads it</legend>
         <label className={`note-ai-pick${c.ai ? "" : " on"}`}>
@@ -104,6 +110,7 @@ function FileForm({ c, topics }: { c: Chip; topics: readonly string[] }) {
           </span>
         </label>
       </fieldset>
+      )}
       <NoteFields
         note={note}
         onChange={(n: NoteInput) => patch({ note: n })}

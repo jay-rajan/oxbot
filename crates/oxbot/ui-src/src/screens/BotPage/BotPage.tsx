@@ -224,6 +224,7 @@ function PageBar(props: {
   const label = askNow ? `Ask ${botName}…` : barLabel(layout, at, view);
   return (
     <form className="page-bar" id="pageBar" onSubmit={submit}>
+      {aiOff ? null : (
       <button
         type="button"
         className={`page-bar-ask${askNow ? " on" : ""}${aiOff ? " locked" : ""}`}
@@ -233,6 +234,7 @@ function PageBar(props: {
       >
         ✦
       </button>
+      )}
       <input id="pageBarText" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={label} aria-label={label} autoComplete="off" />
       <button type="submit" className="page-bar-go" aria-label={askNow ? `Send to ${botName}` : `Add to ${view}`} disabled={!draft.trim()}>
         {askNow ? "↑" : "＋"}

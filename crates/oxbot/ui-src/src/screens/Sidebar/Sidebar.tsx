@@ -12,13 +12,15 @@ import { BotList } from "./BotList";
 import { BotMenu, type MenuAt, type MenuFor, menuKey, refocus } from "./BotMenu";
 import { avatarColor, avatarSvg } from "../../components/brand";
 import { BrandMark } from "./BrandMark";
+import { PREMIUM_BOTS } from "../Chat/actions";
 import { HomeIcon } from "./HomeIcon";
 import { keep, keptJson } from "./storage";
 import { useBackCloses } from "../../web/back";
 import "./sidebar.css";
 
 export function Sidebar() {
-  const { store, dispatch } = useApp();
+  const app = useApp();
+  const { store, dispatch } = app;
   const sideOpen = useSel((s) => s.ui.sideOpen);
   const page = useSel((s) => s.ui.page);
   const current = useSel((s) => s.ui.current);
@@ -27,6 +29,8 @@ export function Sidebar() {
   const serverName = useSel((s) => s.connection.serverName);
   // A cloud home's plan, under oxbot's name ("Premium", "Family Planner").
   const plan = useSel((s) => s.home.profile?.plan ?? null);
+  // The Family Planner (no AI): New bot is shown but says it needs Premium.
+  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const homeComputer = useSel((s) => !!s.connection.settings?.home_computer);
   const people = useSel((s) => s.home.people);
   const warnings = useSel((s) => s.sidebar.warnings);
@@ -219,7 +223,7 @@ export function Sidebar() {
               id="newBot"
               label="New bot"
               title="New bot: say what it should do, in your own words"
-              onClick={() => dispatch(local("ui/open", { dialog: "newBot" }))}
+              onClick={() => (aiOff ? app.toast(PREMIUM_BOTS) : dispatch(local("ui/open", { dialog: "newBot" })))}
             >
               <PlusIcon />
             </IconButton>

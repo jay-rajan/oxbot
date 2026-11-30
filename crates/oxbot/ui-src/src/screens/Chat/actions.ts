@@ -252,3 +252,10 @@ export function openEngines(app: App) {
 }
 
 export type { ChatState };
+
+/** What tapping a chat says on the Family Planner (no AI): chats are shown
+ *  but can't be used. */
+export const PREMIUM_CHAT = "Chats need Premium, which adds AI for the whole family.";
+
+/** What New bot says on the Family Planner. */
+export const PREMIUM_BOTS = "Making your own bots needs Premium, which adds AI for the whole family.";

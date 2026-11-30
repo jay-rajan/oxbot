@@ -14,6 +14,7 @@ import { local } from "../../state/store";
 import { deviceBridge } from "../../web/address";
 import { longDay } from "../Calendar/CalendarView";
 import { HomeMode } from "../Calendar/HomeMode";
+import { askAttachMenu, canAttach, NOTES_BOT, PHONE_FILES } from "../Chat/actions";
 import { HomeIcon } from "../Sidebar/HomeIcon";
 import { NoteDialog } from "./NoteDialog";
 import "../Calendar/calendar.css";
@@ -41,7 +42,18 @@ function useRecordsSync(): { done: number; total: number } | null {
 }
 
 export function NotesView() {
-  const { send, dispatch, toast } = useApp();
+  const app = useApp();
+  const { send, dispatch, toast } = app;
+  // Add a record by hand: pick a file, then the same form as attaching one
+  // (title, date, who, topic). Records' chat files it; no AI needed.
+  const addRecord = () => {
+    if (!canAttach(app)) {
+      toast(PHONE_FILES, true);
+      return;
+    }
+    if (app.store.getState().ui.current !== NOTES_BOT) dispatch(local("ui/select", { bot: NOTES_BOT, keepPage: true }));
+    askAttachMenu();
+  };
   const copying = useRecordsSync();
   const notes = useSel((s) => s.notes.notes);
   const loaded = useSel((s) => s.notes.loaded);
@@ -80,6 +92,9 @@ export function NotesView() {
         </IconButton>
         <HomeIcon id="home-notes" />
         <h1>Records</h1>
+        <Button kind="secondary" size="sm" id="addRecord" onClick={addRecord}>
+          ＋ Add a record
+        </Button>
         <HomeMode where="view" view="Records" />
       </header>
       {deleted ? (
