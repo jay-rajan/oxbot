@@ -79,4 +79,9 @@ ai_from_service: boolean,
  * The home's plan has no AI (a cloud home on the Family Planner): bots
  * can't be asked; pages are kept by hand.
  */
-ai_off: boolean, };
+ai_off: boolean, 
+/**
+ * A cloud home's plan, in words, e.g. "Premium" or "Family Planner"
+ * (shown under oxbot's name); none for a home on a Mac.
+ */
+plan?: string, };

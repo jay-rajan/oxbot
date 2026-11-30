@@ -336,6 +336,10 @@ pub struct KeyInfo {
     pub is_free_tier: bool,
     /// Free-model requests today (UTC), when OpenRouter says.
     pub free_daily: Option<Quota>,
+    /// The key's name; from a cloud home's accounts, its plan in words
+    /// ("Premium", "Premium trial · until Dec 14", "Family Planner").
+    #[serde(default)]
+    pub label: Option<String>,
 }
 
 impl KeyInfo {
@@ -383,6 +387,12 @@ impl KeyInfo {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
             free_daily,
+            label: d
+                .get("label")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(str::to_owned),
         })
     }
 }

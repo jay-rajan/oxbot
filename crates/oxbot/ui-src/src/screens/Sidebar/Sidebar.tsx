@@ -25,6 +25,8 @@ export function Sidebar() {
   const status = useSel((s) => s.connection.status);
   const everConnected = useSel((s) => s.connection.everConnected);
   const serverName = useSel((s) => s.connection.serverName);
+  // A cloud home's plan, under oxbot's name ("Premium", "Family Planner").
+  const plan = useSel((s) => s.home.profile?.plan ?? null);
   const homeComputer = useSel((s) => !!s.connection.settings?.home_computer);
   const people = useSel((s) => s.home.people);
   const warnings = useSel((s) => s.sidebar.warnings);
@@ -225,6 +227,11 @@ export function Sidebar() {
           <div className="server" id="server">
             {server}
           </div>
+          {plan ? (
+            <div className="server plan" id="plan">
+              {plan}
+            </div>
+          ) : null}
         </div>
         {/* Search opens from its button, and folds away again when empty. */}
         <div className="side-find" hidden={!finding && !query}>

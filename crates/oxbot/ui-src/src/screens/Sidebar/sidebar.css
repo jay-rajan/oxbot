@@ -188,3 +188,6 @@
 }
 .mini-face + .mini-face { margin-left: -6px; }
 #deviceBtn .count { margin-left: var(--s-1); line-height: 0; }
+
+/* A cloud home's plan, under the home's name. */
+.side-head .plan { margin-top: 0; font-weight: 600; color: var(--muted); }
