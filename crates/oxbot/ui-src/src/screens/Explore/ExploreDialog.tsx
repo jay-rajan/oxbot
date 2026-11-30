@@ -31,6 +31,12 @@ function Explore({ close }: { close: () => void }) {
   const [shelf, setShelf] = useState<Shelf>("All");
   const [just, setJust] = useState<string[]>([]);
   const [open, setOpen] = useState<ReadyBot | null>(null);
+  // A bot's details slide in from the right; Back slides the list in from the left.
+  const [move, setMove] = useState<"push" | "pop" | null>(null);
+  const show = (b: ReadyBot | null) => {
+    setMove(b ? "push" : "pop");
+    setOpen(b);
+  };
   const status = useSel((s) => s.connection.status);
   // A home computer too old to know Explore never answers: say so.
   const [slow, setSlow] = useState(false);
@@ -45,11 +51,11 @@ function Explore({ close }: { close: () => void }) {
     return (
       <Details
         bot={open}
-        back={() => setOpen(null)}
+        back={() => show(null)}
         close={close}
         onAdded={() => {
           setJust((j) => [...j, open.key]);
-          setOpen(null);
+          show(null);
           // The home answers with it among the added.
           send({ type: "list_ready_bots" });
         }}
@@ -59,7 +65,7 @@ function Explore({ close }: { close: () => void }) {
 
   const shown = (ready ?? []).filter((b) => shelf === "All" || b.kind === shelf);
   return (
-    <DialogFrame id="exploreFrame" title="Explore bots" titleId="exTitle" onClose={close} closeId="exClose" className="explore" bodyClassName="explore-body">
+    <DialogFrame id="exploreFrame" title="Explore bots" titleId="exTitle" onClose={close} closeId="exClose" className="explore" bodyClassName={move === "pop" ? "explore-body pop" : "explore-body"}>
       <p className="explore-lead">Ready-made bots for the family. Open one to see what it does, make it yours, and add it.</p>
       <div className="explore-shelves" role="group" aria-label="Kind">
         {(["All", ...KINDS] as const).map((k) => (
@@ -78,7 +84,7 @@ function Explore({ close }: { close: () => void }) {
           const update = added.some((a) => a.update);
           return (
             <li key={b.key}>
-              <button type="button" className="explore-card" data-bot={b.key} onClick={() => setOpen(b)}>
+              <button type="button" className="explore-card" data-bot={b.key} onClick={() => show(b)}>
                 <span className="explore-kind">{b.kind}</span>
                 <b className="explore-name">{b.name}</b>
                 <span className="explore-blurb">{b.blurb}</span>
@@ -115,7 +121,7 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
     <DialogForm
       id="exploreBot"
       className="explore"
-      bodyClassName="explore-body"
+      bodyClassName="explore-body push"
       titleId="exTitle"
       title={
         <>

@@ -42,3 +42,10 @@
 .explore-added-list b { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .explore-added-actions { display: flex; gap: var(--s-2); }
 .explore-note { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+
+/* Between the list and a bot's details: the details slide in from the right,
+   the list back in from the left. */
+.explore-body.push { animation: explore-in var(--page) var(--ease); }
+.explore-body.pop { animation: explore-back var(--page) var(--ease); }
+@keyframes explore-in { from { opacity: 0; transform: translateX(32px); } }
+@keyframes explore-back { from { opacity: 0; transform: translateX(-32px); } }

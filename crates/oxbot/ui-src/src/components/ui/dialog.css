@@ -13,7 +13,13 @@
 .dlg-xl { width: min(860px, calc(100% - var(--s-5))); }
 @keyframes dlg-in { from { opacity: 0; transform: translateY(8px) scale(.98); } }
 @keyframes fade-in { from { opacity: 0; } }
+/* Closing: it fades and sinks a little (a phone's sheet slides down). */
+.dlg.closing { animation: dlg-out var(--slow) var(--ease) forwards; pointer-events: none; }
+.dlg.closing::backdrop { animation: fade-out var(--slow) var(--ease) forwards; }
+@keyframes dlg-out { to { opacity: 0; transform: translateY(8px) scale(.98); } }
+@keyframes fade-out { to { opacity: 0; } }
 @keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes sheet-down { to { transform: translateY(100%); } }
 
 .dlg-frame { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .dlg-head {
@@ -41,6 +47,8 @@
     margin: auto 0 0; border-radius: var(--r-lg) var(--r-lg) 0 0;
   }
   .dlg[open] { animation: sheet-up var(--page) var(--ease); }
+  .dlg.closing { animation: sheet-down var(--page) var(--ease) forwards; }
+  .dlg.closing::backdrop { animation-duration: var(--page); }
   .dlg::backdrop { animation-duration: var(--page); }
   .dlg-foot { padding-bottom: max(var(--s-4), env(safe-area-inset-bottom)); }
   .dlg-foot .btn { flex: 1 1 auto; }
