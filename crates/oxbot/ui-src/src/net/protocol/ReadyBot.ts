@@ -40,8 +40,8 @@ asks: Array<string>,
  */
 view: string | null, 
 /**
- * Its page can be kept by hand (a checklist, plan, calendar or cards
- * page): it's useful without AI, on the Family Planner.
+ * It has a page, which can be kept by hand (every layout): it's useful
+ * without AI, on the Family Planner.
  */
 manual: boolean, 
 /**

@@ -9,10 +9,10 @@ import { useApp, useSel } from "../../app/context";
 import { Button, IconButton, MenuIcon, vars } from "../../components/ui";
 import { avatarColor, avatarSvg } from "../../components/brand";
 import { local } from "../../state/store";
-import { HomeMode, useHomeMode, useMedia } from "../Calendar/HomeMode";
+import { HomeMode, useHomeMode } from "../Calendar/HomeMode";
 import { askAttachMenu, canAttach, PHONE_FILES } from "../Chat/actions";
 import { MdView } from "../Chat/Log";
-import { type Ctx, PageView } from "./layouts";
+import { type Ctx, PageView, type Where } from "./layouts";
 import { brokenPage, readPage } from "./page";
 import "./layouts.css";
 import "../Calendar/calendar.css";
@@ -50,9 +50,8 @@ export function BotPage() {
   }, [busy, id, status, send]);
 
   const aiOff = useSel((s) => !!s.home.profile?.ai_off);
-  const narrow = useMedia("(max-width: 720px)");
-  // The day a page by date has open: where the bar adds.
-  const [day, setDay] = useState<string | null>(null);
+  // Where the page is open (a day, an itinerary's day, a tab): where the bar adds.
+  const [where, setWhere] = useState<Where>({});
   const page = useMemo(() => readPage(text), [text]);
   // The last page that read: a page half-written by the bot keeps showing it.
   const lastGood = useRef<{ id: string; page: NonNullable<typeof page> } | null>(null);
@@ -78,17 +77,29 @@ export function BotPage() {
     clear: (all) => {
       if (!send({ type: "edit_bot_view", bot: id, edit: { kind: "clear", all } })) app.toast("Not connected yet.", true);
     },
-    add: (title, on) => {
+    add: (title, at) => {
       const t = title.trim();
       if (!t) return;
-      const edit = on ? { kind: "add" as const, title: t, day: on } : { kind: "add" as const, title: t };
+      const edit = {
+        kind: "add" as const,
+        title: t,
+        ...(at?.day ? { day: at.day } : {}),
+        ...(at?.step !== undefined ? { step: at.step } : {}),
+        ...(at?.tab !== undefined ? { tab: at.tab } : {}),
+      };
       if (!send({ type: "edit_bot_view", bot: id, edit })) app.toast("Not connected yet.", true);
+    },
+    addStep: (label) => {
+      if (!send({ type: "edit_bot_view", bot: id, edit: { kind: "add_step", label } })) app.toast("Not connected yet.", true);
     },
     remove: (item) => {
       if (!item.id) return;
       if (!send({ type: "edit_bot_view", bot: id, edit: { kind: "remove", item: item.id } })) app.toast("Not connected yet.", true);
     },
-    pickDay: setDay,
+    removePage: (index) => {
+      if (!send({ type: "edit_bot_view", bot: id, edit: { kind: "remove_page", index } })) app.toast("Not connected yet.", true);
+    },
+    pickWhere: setWhere,
     attach: () => {
       if (!canAttach(app)) {
         app.toast(PHONE_FILES, true);
@@ -111,15 +122,7 @@ export function BotPage() {
           <span className="avatar botpage-avatar" style={vars({ tint: avatarColor(id) })} dangerouslySetInnerHTML={{ __html: avatarSvg(id, false) }} />
           <h1>{info.name}</h1>
         </button>
-        {narrow ? (
-          aiOff ? null : (
-            <Button kind="quiet" size="sm" id="botPageChat" onClick={toChat}>
-              Chat
-            </Button>
-          )
-        ) : (
-          <HomeMode where="view" view={info.view} />
-        )}
+        <HomeMode where="view" view={info.view} />
       </header>
       <div className="cal-body botpage-body">
         {text === undefined ? (
@@ -155,14 +158,27 @@ export function BotPage() {
         botName={info.name}
         view={info.view}
         aiOff={aiOff}
-        byDate={shown?.layout === "plan" || shown?.layout === "calendar"}
-        day={day}
+        layout={shown?.layout ?? null}
+        where={where}
         ask={ctx.say}
         add={ctx.add}
         toast={app.toast}
       />
     </main>
   );
+}
+
+/** Where something added by hand from a page's bar goes: the open day,
+ *  itinerary day or tab; a plan or calendar with none open: today. */
+export function barPlace(layout: string | null, where: Where, today: string): Where {
+  if (layout === "plan" || layout === "calendar") return { day: where.day ?? today, label: where.label ?? "today" };
+  return where;
+}
+
+/** What the bar says when adding by hand. */
+export function barLabel(layout: string | null, at: Where, view: string): string {
+  if (layout === "reader") return "Write a page…";
+  return at.label ? `Add to ${at.label}…` : `Add to ${view}…`;
 }
 
 const ymdToday = () => {
@@ -177,13 +193,14 @@ function PageBar(props: {
   botName: string;
   view: string;
   aiOff: boolean;
-  byDate: boolean;
-  day: string | null;
+  layout: string | null;
+  where: Where;
   ask: (text: string) => void;
-  add: (title: string, day?: string) => void;
+  add: (title: string, where?: Where) => void;
   toast: (text: string, error?: boolean) => void;
 }) {
-  const { botName, view, aiOff, byDate, day, ask, add, toast } = props;
+  const { botName, view, aiOff, layout, where, ask, add, toast } = props;
+  const at = barPlace(layout, where, ymdToday());
   const [asking, setAsking] = useState(!aiOff);
   const [draft, setDraft] = useState("");
   const askNow = asking && !aiOff;
@@ -194,7 +211,7 @@ function PageBar(props: {
     const t = draft.trim();
     if (!t) return;
     if (askNow) ask(t);
-    else add(t, byDate ? (day ?? ymdToday()) : undefined);
+    else add(t, at);
     setDraft("");
   };
   const toggle = () => {
@@ -204,7 +221,7 @@ function PageBar(props: {
     }
     setAsking(!asking);
   };
-  const label = askNow ? `Ask ${botName}…` : `Add to ${view}…`;
+  const label = askNow ? `Ask ${botName}…` : barLabel(layout, at, view);
   return (
     <form className="page-bar" id="pageBar" onSubmit={submit}>
       <button

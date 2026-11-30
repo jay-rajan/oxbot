@@ -251,7 +251,12 @@ impl Hub {
                 .map_err(|_| HubError::NotAllowed("The page is being rewritten; try again in a moment.".into()))?,
             // No page yet: the first item added by hand starts one, in the
             // layout the bot's instructions name.
-            Err(_) if matches!(edit, oxbot_protocol::ViewEdit::Add { .. }) => {
+            Err(_)
+                if matches!(
+                    edit,
+                    oxbot_protocol::ViewEdit::Add { .. } | oxbot_protocol::ViewEdit::AddStep { .. }
+                ) =>
+            {
                 let layout = ["plan", "calendar", "checklist", "cards", "trail", "reader"]
                     .into_iter()
                     .find(|l| bot.instructions.contains(&format!("the {l} layout (view.json)")))

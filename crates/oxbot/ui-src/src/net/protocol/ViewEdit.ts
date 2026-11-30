@@ -23,8 +23,24 @@ title: string,
 /**
  * The day it goes on.
  */
-day?: string, } | { "kind": "remove", 
+day?: string, 
+/**
+ * The step (from 0) it goes in.
+ */
+step?: number, 
+/**
+ * The tab (from 0) it goes in.
+ */
+tab?: number, } | { "kind": "add_step", 
+/**
+ * Its label, e.g. `Day 4 · Kyoto`.
+ */
+label: string, } | { "kind": "remove", 
 /**
  * The item's `id`.
  */
-item: string, };
+item: string, } | { "kind": "remove_page", 
+/**
+ * Which page.
+ */
+index: number, };

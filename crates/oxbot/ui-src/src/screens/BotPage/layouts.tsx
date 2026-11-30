@@ -40,14 +40,28 @@ export interface Ctx {
   tick: (item: Item) => void;
   /** Clear ticked items, or every item with a tick box. */
   clear: (all: boolean) => void;
-  /** Add an item by hand (no AI): on `day` ("YYYY-MM-DD") for a page by date. */
-  add: (title: string, day?: string) => void;
+  /** Add by hand (no AI) where the page has open: a day ("YYYY-MM-DD"),
+   *  an itinerary's step, a tab; else the first list (a story: a page). */
+  add: (title: string, where?: Where) => void;
+  /** Add a step at the end of an itinerary (its next day). */
+  addStep: (label: string) => void;
   /** Remove an item by hand. */
   remove: (item: Item) => void;
-  /** The day a page by date has open, as it changes (where the page's bar adds). */
-  pickDay?: (day: string) => void;
+  /** Remove page `index` of a story. */
+  removePage: (index: number) => void;
+  /** Where the page is open, as it changes (where the page's bar adds). */
+  pickWhere?: (where: Where) => void;
   /** Opens the chat's + menu (Camera, Photos, Files) for the bot. */
   attach: () => void;
+}
+
+/** Where on a page something added by hand goes, and what to call it. */
+export interface Where {
+  day?: string;
+  step?: number;
+  tab?: number;
+  /** The open place, in words ("Day 2 · Kyoto"), for the bar. */
+  label?: string;
 }
 
 export function PageView({ page, ctx }: { page: Page; ctx: Ctx }) {
@@ -192,7 +206,7 @@ export function ItemRow({ item, ctx }: { item: Item; ctx: Ctx }) {
         </div>
         {item.value !== undefined ? <b className="vw-value">{fmt(item.value)}</b> : null}
         {item.tag ? <Pill text={item.tag} tone={item.tone} /> : null}
-        {item.check && item.id ? (
+        {item.id ? (
           <button type="button" className="vw-remove" aria-label={`Remove ${item.title}`} title="Remove" onClick={() => ctx.remove(item)}>
             ✕
           </button>
@@ -259,7 +273,7 @@ const today = () => ymd(new Date());
 function CalendarLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   const [day, setDay] = useState(() => startDay(page.days, today()));
   // biome-ignore lint/correctness/useExhaustiveDependencies: tell the page each time the day changes
-  useEffect(() => ctx.pickDay?.(day), [day]);
+  useEffect(() => ctx.pickWhere?.({ day, label: `${dayName(day)} ${dayNum(day)}` }), [day]);
   const weeks = monthOf(day);
   const now = today();
   return (
@@ -343,7 +357,7 @@ function CalendarLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
 function PlanLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   const [day, setDay] = useState(() => startDay(page.days, today()));
   // biome-ignore lint/correctness/useExhaustiveDependencies: tell the page each time the day changes
-  useEffect(() => ctx.pickDay?.(day), [day]);
+  useEffect(() => ctx.pickWhere?.({ day, label: `${dayName(day)} ${dayNum(day)}` }), [day]);
   const week = weekOf(day);
   const now = today();
   return (
@@ -391,6 +405,11 @@ function TrailLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   const tabs = page.tabs ?? [];
   const [tab, setTab] = useState("plan");
   const cur = steps[Math.min(step, Math.max(0, steps.length - 1))];
+  const at = Math.min(step, Math.max(0, steps.length - 1));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tell the page each time the step changes
+  useEffect(() => ctx.pickWhere?.({ step: at, label: steps[at]?.label ?? "Day 1" }), [at, steps[at]?.label]);
+  const [naming, setNaming] = useState(false);
+  const [newDay, setNewDay] = useState("");
   const opts = [{ id: "plan", label: "Day plan" }, ...tabs.map((t, i) => ({ id: `t${i}`, label: t.label }))];
   return (
     <>
@@ -408,6 +427,26 @@ function TrailLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
           ))}
         </nav>
       ) : null}
+      {naming ? (
+        <form
+          className="vw-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const t = newDay.trim();
+            if (!t) return;
+            ctx.addStep(t);
+            setNewDay("");
+            setNaming(false);
+            setStep(steps.length);
+          }}
+        >
+          <input autoFocus value={newDay} onChange={(e) => setNewDay(e.target.value)} placeholder={`e.g. Day ${steps.length + 1} · Kyoto`} aria-label="The new day" />
+        </form>
+      ) : (
+        <Button kind="quiet" size="sm" id="vwAddDay" onClick={() => { setNewDay(""); setNaming(true); }}>
+          ＋ Add a day
+        </Button>
+      )}
       {tabs.length ? <Chips label="Show" options={opts} value={tab} onChange={setTab} /> : null}
       {tab === "plan" ? (
         cur ? (
@@ -493,6 +532,8 @@ function ChecklistLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
 function CardsLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   const tabs = page.tabs ?? [];
   const [tab, setTab] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tell the page each time the tab changes
+  useEffect(() => ctx.pickWhere?.(tabs.length ? { tab, label: tabs[Math.min(tab, tabs.length - 1)]?.label ?? "" } : {}), [tab, tabs.length]);
   return (
     <>
       {tabs.length > 1 ? <Chips label="Show" options={tabs.map((t, i) => ({ id: String(i), label: t.label }))} value={String(tab)} onChange={(v) => setTab(Number(v))} /> : null}
@@ -555,9 +596,14 @@ function ReaderLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
                 </Button>
               </div>
             ) : null}
+            {pages.length ? (
+              <Button kind="quiet" size="sm" id="vwRemovePage" onClick={() => { ctx.removePage(n); setAt(Math.max(0, n - 1)); }}>
+                Remove this page
+              </Button>
+            ) : null}
           </article>
         ) : (
-          <p className="vw-empty">No story yet tonight.</p>
+          <p className="vw-empty">No story yet tonight. Write one below, a page at a time.</p>
         )
       ) : (
         <Sections sections={tabs[Number(tab.slice(1))]?.sections} ctx={ctx} />

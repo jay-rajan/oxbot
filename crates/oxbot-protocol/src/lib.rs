@@ -983,8 +983,10 @@ pub enum ViewEdit {
         /// Every item with a tick box, not just the ticked ones.
         all: bool,
     },
-    /// Add an item with a tick box, by hand (no AI needed): on `day`
-    /// (`YYYY-MM-DD`, a Calendar or Plan page), else to the first list.
+    /// Add by hand (no AI needed), where the page has open: on `day`
+    /// (`YYYY-MM-DD`, a Calendar or Plan page), to step `step` (a trail:
+    /// an itinerary's day), to tab `tab` (a cards page), a new page of a
+    /// reader's story, else to the first list. Items get a tick box.
     Add {
         /// What it says.
         title: String,
@@ -992,11 +994,29 @@ pub enum ViewEdit {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
         day: Option<String>,
+        /// The step (from 0) it goes in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        step: Option<u32>,
+        /// The tab (from 0) it goes in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        tab: Option<u32>,
+    },
+    /// Add a step at the end of a trail (an itinerary's next day).
+    AddStep {
+        /// Its label, e.g. `Day 4 · Kyoto`.
+        label: String,
     },
     /// Remove the item with this `id`.
     Remove {
         /// The item's `id`.
         item: String,
+    },
+    /// Remove page `index` (from 0) of a reader's story.
+    RemovePage {
+        /// Which page.
+        index: u32,
     },
 }
 
@@ -1023,8 +1043,8 @@ pub struct ReadyBot {
     /// Its own page beside its chat, by name (e.g. `Plan`), if it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<String>,
-    /// Its page can be kept by hand (a checklist, plan, calendar or cards
-    /// page): it's useful without AI, on the Family Planner.
+    /// It has a page, which can be kept by hand (every layout): it's useful
+    /// without AI, on the Family Planner.
     #[serde(default)]
     pub manual: bool,
     /// The instructions it starts with.
