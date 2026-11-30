@@ -15,7 +15,7 @@ import { expose } from "../../web/testBridge";
 import { ActivityTab, askNet } from "./ActivityTab";
 import { GeneralTab } from "./GeneralTab";
 import { MemoryTab } from "./MemoryTab";
-import { PeopleTab, SignOut } from "./PeopleTab";
+import { DeleteFamily, PeopleTab, SignOut } from "./PeopleTab";
 import { SchedulesTab } from "./SchedulesTab";
 import { UsageTab } from "./UsageTab";
 import { WebsitesTab } from "./WebsitesTab";
@@ -120,6 +120,7 @@ function SettingsMenu({ go, pop }: { go: (tab: SettingsTab) => void; pop: boolea
         ))}
       </nav>
       <SignOut />
+      <DeleteFamily />
       <p className="set-foot">{[mac, version ? `version ${version}` : ""].filter(Boolean).join(" · ")}</p>
     </div>
   );

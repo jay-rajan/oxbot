@@ -430,6 +430,17 @@ async fn device_status(
     Ok(paired(&app, &device).await?.as_ref().map(Status::from))
 }
 
+/// Whether this app is older than accounts still serves: the page then
+/// asks the person to update it. Unknown (offline, an older accounts): no.
+#[tauri::command]
+async fn app_too_old(app: AppHandle) -> bool {
+    let have = app.package_info().version.to_string();
+    match oxbot_device::cloud::min_version(&accounts_url()).await {
+        Ok(min) => oxbot_device::cloud::older(&have, &min),
+        Err(_) => false,
+    }
+}
+
 #[tauri::command]
 async fn device_pair(
     app: AppHandle,
@@ -630,6 +641,25 @@ fn frame_bytes(frame: &str, width: usize, height: usize) -> Result<Vec<u8>, Stri
         return Err("the frame's size doesn't match".to_owned());
     }
     Ok(luma)
+}
+
+/// Deletes the family and everything it has in the cloud (its owner, after
+/// confirming twice in Settings), then forgets the pairing here: the home
+/// computer is going away.
+#[tauri::command]
+async fn cloud_delete_family(
+    app: AppHandle,
+    device: State<'_, Arc<Device>>,
+    confirm: String,
+) -> Result<(), String> {
+    let paired = paired(&app, &device)
+        .await?
+        .ok_or_else(|| "This phone isn't paired.".to_owned())?;
+    oxbot_device::delete_family(&paired.home_computer, &confirm)
+        .await
+        .map_err(cloud_error)?;
+    forget(&app, &device).await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -974,6 +1004,7 @@ pub fn run() -> anyhow::Result<()> {
         })
         .invoke_handler(tauri::generate_handler![
             device_status,
+            app_too_old,
             device_pair,
             device_scan,
             device_forget,
@@ -989,7 +1020,8 @@ pub fn run() -> anyhow::Result<()> {
             cloud_send_code,
             cloud_sign_in,
             cloud_signup_check,
-            cloud_pair_again
+            cloud_pair_again,
+            cloud_delete_family
         ])
         .run(tauri::generate_context!())
         .context("couldn't run the app")

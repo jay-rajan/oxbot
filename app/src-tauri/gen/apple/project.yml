@@ -1,6 +1,6 @@
 name: oxbot-desktop
 options:
-  bundleIdPrefix: dev.oxbot.gate
+  bundleIdPrefix: ai.laughtr.oxbot
   deploymentTarget:
     iOS: 16.0
 fileGroups: [../../src]
@@ -11,7 +11,7 @@ settingGroups:
   app:
     base:
       PRODUCT_NAME: oxbot
-      PRODUCT_BUNDLE_IDENTIFIER: dev.oxbot.gate
+      PRODUCT_BUNDLE_IDENTIFIER: ai.laughtr.oxbot
       DEVELOPMENT_TEAM: 3P46AD5J2K
 targetTemplates:
   app:

@@ -442,3 +442,62 @@ export function SignOut() {
     </div>
   );
 }
+
+/** On a cloud home's owner's phone: delete the family and everything it has
+ *  in the cloud. Two confirmations: open it, then type DELETE. At the foot
+ *  of the Settings menu, under Sign out. */
+export function DeleteFamily() {
+  const bridge = deviceBridge(window);
+  const owner = useSel((s) => !!s.connection.settings?.owner);
+  const cloud = useSel((s) => !!s.home.profile?.ai_from_service);
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const deleteFamily = bridge?.deleteFamily;
+  if (!deleteFamily || !owner || !cloud) return null;
+  const ready = typed.trim().toUpperCase() === "DELETE";
+  const go = async () => {
+    if (!ready || busy) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      await deleteFamily(typed.trim());
+    } catch (e) {
+      setErr(String(e));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="sign-out delete-family">
+      {!open ? (
+        <>
+          <p className="muted">Delete your family's cloud computer and everything on it, for everyone in the family.</p>
+          <Button id="deleteFamily" kind="danger" onClick={() => setOpen(true)}>
+            Delete family…
+          </Button>
+        </>
+      ) : (
+        <>
+          <p>
+            <b>This deletes everything, for everyone, and can't be undone:</b> chats, plans, lists, pages, files, bots, the sites they were signed in to, backups, and your
+            family's account. Everyone's phones are signed out.
+          </p>
+          <label className="muted" htmlFor="deleteFamilyWord">
+            Type DELETE to confirm
+          </label>
+          <Input id="deleteFamilyWord" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} />
+          <Button id="deleteFamilyGo" kind="danger" disabled={!ready || busy} onClick={go}>
+            {busy ? "Deleting…" : "Delete everything"}
+          </Button>
+          <Button id="deleteFamilyCancel" disabled={busy} onClick={() => { setOpen(false); setTyped(""); setErr(null); }}>
+            Cancel
+          </Button>
+          <ErrorText id="deleteFamilyErr" hidden={!err}>
+            {err}
+          </ErrorText>
+        </>
+      )}
+    </div>
+  );
+}

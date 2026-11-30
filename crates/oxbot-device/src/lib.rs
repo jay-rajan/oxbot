@@ -576,6 +576,38 @@ pub async fn missed_anything(home_computer: &HomeComputer) -> Result<bool, Devic
     }
 }
 
+/// Deletes the family of a cloud home and everything it has in the cloud,
+/// asked by its owner after confirming twice (`confirm`: the word they
+/// typed). Accounts checks this device is the owner's; it carries on in the
+/// background (the home computer itself is deleted).
+///
+/// # Errors
+/// Not a cloud home, accounts can't be reached, or it refuses (not the
+/// owner, or not confirmed), in words.
+pub async fn delete_family(home_computer: &HomeComputer, confirm: &str) -> Result<(), DeviceError> {
+    let base = home_computer
+        .wake
+        .as_ref()
+        .and_then(|w| w.url.strip_suffix("/api/v1/wake").map(|b| (b, &w.key)));
+    let Some((base, key)) = base else {
+        return Err(DeviceError::Refused(
+            "This home isn't one of oxbot's cloud computers.".to_owned(),
+        ));
+    };
+    let body = serde_json::to_vec(&serde_json::json!({ "confirm": confirm }))
+        .map_err(|e| DeviceError::BadReply(e.to_string()))?;
+    let (status, answer) = post_service(
+        &format!("{base}/api/v1/family/delete"),
+        Some(key),
+        Some(body),
+    )
+    .await?;
+    match status {
+        202 => Ok(()),
+        _ => Err(DeviceError::Refused(service_message(&answer))),
+    }
+}
+
 /// Where the home is, if a wake service said so in the last minute.
 fn recently_woken(wake: &Wake) -> Option<Vec<String>> {
     woken_cache()

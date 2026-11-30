@@ -26,6 +26,10 @@ export interface DeviceBridge {
    *  person's chats stay) and goes back to the app's start screen. Refuses
    *  in plain words. A phone app made before this has none. */
   signOut?(): Promise<void>;
+  /** Deletes the family and everything it has in the cloud (its owner,
+   *  having typed `confirm`), then goes back to the start screen. Refuses
+   *  in plain words. A phone app made before this has none. */
+  deleteFamily?(confirm: string): Promise<void>;
 }
 
 declare global {

@@ -211,6 +211,70 @@ fn pair_link(answer: &[u8]) -> Result<PairLink, DeviceError> {
     })
 }
 
+/// The oldest app version accounts still serves (an app older than it
+/// asks the person to update), e.g. `0.3.0`. Empty: no minimum.
+///
+/// # Errors
+/// Accounts can't be reached, or answers something else.
+pub async fn min_version(accounts: &str) -> Result<String, DeviceError> {
+    #[derive(Deserialize)]
+    struct Reply {
+        min_version: String,
+    }
+    let (status, answer) = post_service(
+        &format!("{}/api/v1/app/version", base(accounts)),
+        None,
+        None,
+    )
+    .await?;
+    if status != 200 {
+        return Err(DeviceError::Refused(service_message(&answer)));
+    }
+    let reply: Reply =
+        serde_json::from_slice(&answer).map_err(|e| DeviceError::BadReply(e.to_string()))?;
+    Ok(reply.min_version)
+}
+
+/// Whether app version `have` is older than `min` (both like `0.3.0`;
+/// missing or odd parts count as 0). An empty `min` is no minimum.
+#[must_use]
+pub fn older(have: &str, min: &str) -> bool {
+    let parts = |v: &str| -> Vec<u64> {
+        v.trim()
+            .split('.')
+            .map(|p| {
+                p.chars()
+                    .take_while(char::is_ascii_digit)
+                    .collect::<String>()
+                    .parse()
+                    .unwrap_or(0)
+            })
+            .collect()
+    };
+    if min.trim().is_empty() {
+        return false;
+    }
+    let (a, b) = (parts(have), parts(min));
+    let n = a.len().max(b.len());
+    let at = |v: &[u64], i: usize| v.get(i).copied().unwrap_or(0);
+    (0..n)
+        .map(|i| (at(&a, i), at(&b, i)))
+        .find(|(x, y)| x != y)
+        .is_some_and(|(x, y)| x < y)
+}
+
 fn base(accounts: &str) -> &str {
     accounts.trim_end_matches('/')
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn an_app_older_than_the_minimum_is_told_to_update() {
+        assert!(super::older("0.3.0", "0.3.1"));
+        assert!(super::older("0.9.9", "1.0"));
+        assert!(!super::older("0.3.0", "0.3.0"));
+        assert!(!super::older("0.10.0", "0.9.0"));
+        assert!(!super::older("0.3.0", ""));
+    }
 }

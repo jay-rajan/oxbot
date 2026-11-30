@@ -128,6 +128,11 @@ textarea { font: 14px ui-monospace, Menlo, monospace; width: 100%; min-height: 9
     <button id="scanCancel" type="button">Cancel</button>
   </div>
 
+  <section id="update" class="row" hidden>
+    <h1>Please update Oxbot Family</h1>
+    <p>This version is too old to connect. Update it from the <span id="updateStore">App Store or Google Play</span>, then open it again: your family's data is all still there.</p>
+  </section>
+
   <section id="busy" class="row" hidden>
     <div class="spin" aria-hidden="true"></div>
     <p id="busyText">Connecting to the home computer…</p>
@@ -147,7 +152,7 @@ textarea { font: 14px ui-monospace, Menlo, monospace; width: 100%; min-height: 9
 (() => {
 const T = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
-function show(which) { for (const id of ["choose", "pair", "busy", "down", "rent", "code", "wait", "rentFail"]) $(id).hidden = id !== which; }
+function show(which) { for (const id of ["choose", "pair", "busy", "down", "rent", "code", "wait", "rentFail", "update"]) $(id).hidden = id !== which; }
 
 // Stands in for a WebSocket: the app carries the messages to the home computer.
 // Installed inside the home computer's page itself (see open()), so it survives the
@@ -223,6 +228,10 @@ function installDevice(homeComputer, person) {
     // Signs this phone out (Settings → People): unpaired on the home
     // computer, forgotten here, back to the start screen.
     signOut: async () => { await T.invoke("device_sign_out"); location.reload(); },
+    // Deletes the family and everything it has in the cloud (its owner,
+    // after confirming twice: `confirm` is the word they typed); this phone
+    // forgets it and goes back to the start screen.
+    deleteFamily: async (confirm) => { await T.invoke("cloud_delete_family", { confirm }); location.reload(); },
   };
   // A home computer not yet updated reads the bridge by its old name.
   window.oxbotGate = { socket: window.oxbotDevice.socket, farm: homeComputer, person };
@@ -452,7 +461,16 @@ $("rentRetry").onclick = async () => {
 };
 $("rentFailBack").onclick = () => show("choose");
 $("pairBack").onclick = () => { stopScan(); show("choose"); };
-open();
+// Too old for the service: nothing else opens until it's updated.
+(async () => {
+  let old = false;
+  try { old = await T.invoke("app_too_old"); } catch (e) { console.warn("oxbot device: version check:", e); }
+  if (old) {
+    $("updateStore").textContent = /android/i.test(navigator.userAgent) ? "Google Play" : "App Store";
+    show("update");
+    return;
+  }
+  open();
 })();
 </script>
 </body></html>
