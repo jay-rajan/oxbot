@@ -47,13 +47,13 @@ textarea { font: 14px ui-monospace, Menlo, monospace; width: 100%; min-height: 9
   <section id="choose" class="row" hidden>
     <h1>Welcome to Oxbot Family</h1>
     <p>Your family's bots run on one computer. This phone talks to it; it never runs bots itself.</p>
-    <button class="primary choice" id="useRent" type="button" disabled aria-disabled="true"><span>Start your family <span class="soon" id="rentSoon">Coming soon</span></span><small>Free: a planner for the whole family, on its own cloud computer. Sign in with your email; you add everyone else.</small></button>
+    <button class="primary choice" id="useRent" type="button" disabled aria-disabled="true"><span>Start your family, or sign back in <span class="soon" id="rentSoon">Coming soon</span></span><small>Free: a planner for the whole family, on its own cloud computer. Started one already? Sign in with the same email to get back to it.</small></button>
     <button class="choice" id="useJoin" type="button"><span>Join a family</span><small>Someone in your family adds you. Scan the code they show you, or use the link they sent.</small></button>
     <button class="choice advanced" id="useHome" type="button"><span>Use your own Mac <span class="soon">Advanced</span></span><small>oxbot is open source: run it on a Mac at home, then scan its pairing code.</small></button>
   </section>
 
   <form id="rent" class="row" hidden novalidate>
-    <h1>Start your family</h1>
+    <h1>Start your family, or sign back in</h1>
     <p>Enter your email and we'll email you a code. Started one already? Use the same email to sign back in.</p>
     <p style="font-size:.85rem;color:var(--muted)">The Family Planner is free, and new families get two weeks of Premium to try the AI bots. By continuing you accept the <a href="https://laughtr.ai/oxbot/terms#family" target="_blank" rel="noopener">Terms</a> and <a href="https://laughtr.ai/oxbot/privacy#family" target="_blank" rel="noopener">Privacy policy</a>.</p>
     <input id="rentEmail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="you@example.com" aria-label="Email">
