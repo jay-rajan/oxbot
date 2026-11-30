@@ -4,7 +4,7 @@
 // the page on the home computer at once; a button says its words to the
 // bot in its chat, as the person, so anything that sends, submits or
 // spends still goes through oxbot's confirm card.
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { weekLetters } from "../../state/calendar";
 import { Button, IconButton, PlusIcon } from "../../components/ui";
 import { cx } from "../../components/ui/cx";
@@ -40,6 +40,12 @@ export interface Ctx {
   tick: (item: Item) => void;
   /** Clear ticked items, or every item with a tick box. */
   clear: (all: boolean) => void;
+  /** Add an item by hand (no AI): on `day` ("YYYY-MM-DD") for a page by date. */
+  add: (title: string, day?: string) => void;
+  /** Remove an item by hand. */
+  remove: (item: Item) => void;
+  /** The day a page by date has open, as it changes (where the page's bar adds). */
+  pickDay?: (day: string) => void;
   /** Opens the chat's + menu (Camera, Photos, Files) for the bot. */
   attach: () => void;
 }
@@ -186,6 +192,11 @@ export function ItemRow({ item, ctx }: { item: Item; ctx: Ctx }) {
         </div>
         {item.value !== undefined ? <b className="vw-value">{fmt(item.value)}</b> : null}
         {item.tag ? <Pill text={item.tag} tone={item.tone} /> : null}
+        {item.check && item.id ? (
+          <button type="button" className="vw-remove" aria-label={`Remove ${item.title}`} title="Remove" onClick={() => ctx.remove(item)}>
+            ✕
+          </button>
+        ) : null}
       </div>
       {item.actions?.length ? <Acts acts={item.actions} ctx={ctx} /> : null}
     </div>
@@ -247,6 +258,8 @@ const today = () => ymd(new Date());
 
 function CalendarLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   const [day, setDay] = useState(() => startDay(page.days, today()));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tell the page each time the day changes
+  useEffect(() => ctx.pickDay?.(day), [day]);
   const weeks = monthOf(day);
   const now = today();
   return (
@@ -329,6 +342,8 @@ function CalendarLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
 
 function PlanLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   const [day, setDay] = useState(() => startDay(page.days, today()));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tell the page each time the day changes
+  useEffect(() => ctx.pickDay?.(day), [day]);
   const week = weekOf(day);
   const now = today();
   return (
@@ -460,7 +475,7 @@ function ChecklistLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
           e.preventDefault();
           const t = adding.trim();
           if (!t) return;
-          ctx.say(`Add a task: ${t}`);
+          ctx.add(t);
           setAdding("");
         }}
       >

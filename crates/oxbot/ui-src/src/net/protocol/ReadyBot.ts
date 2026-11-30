@@ -40,6 +40,11 @@ asks: Array<string>,
  */
 view: string | null, 
 /**
+ * Its page can be kept by hand (a checklist, plan, calendar or cards
+ * page): it's useful without AI, on the Family Planner.
+ */
+manual: boolean, 
+/**
  * The instructions it starts with.
  */
 instructions: string, 

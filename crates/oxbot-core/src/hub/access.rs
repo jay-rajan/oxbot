@@ -246,10 +246,20 @@ impl Hub {
     ) -> Result<Option<String>, HubError> {
         let bot = self.bot_for(id, viewer)?;
         let path = bot.view_data_file();
-        let text = std::fs::read_to_string(&path)
-            .map_err(|_| HubError::NotAllowed("This page has nothing to tick yet.".into()))?;
-        let mut page: serde_json::Value = serde_json::from_str(&text)
-            .map_err(|_| HubError::NotAllowed("The page is being rewritten; try again in a moment.".into()))?;
+        let mut page: serde_json::Value = match std::fs::read_to_string(&path) {
+            Ok(text) => serde_json::from_str(&text)
+                .map_err(|_| HubError::NotAllowed("The page is being rewritten; try again in a moment.".into()))?,
+            // No page yet: the first item added by hand starts one, in the
+            // layout the bot's instructions name.
+            Err(_) if matches!(edit, oxbot_protocol::ViewEdit::Add { .. }) => {
+                let layout = ["plan", "calendar", "checklist", "cards", "trail", "reader"]
+                    .into_iter()
+                    .find(|l| bot.instructions.contains(&format!("the {l} layout (view.json)")))
+                    .unwrap_or("checklist");
+                crate::view::starter(layout, bot.view.as_deref().unwrap_or("List"))
+            }
+            Err(_) => return Err(HubError::NotAllowed("This page has nothing to tick yet.".into())),
+        };
         crate::view::apply(&mut page, edit);
         let text = serde_json::to_string_pretty(&page)
             .map_err(|e| HubError::NotAllowed(e.to_string()))?;

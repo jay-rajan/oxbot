@@ -12,6 +12,9 @@ file="$root/app/src-tauri/accounts-url"
 # the address from this file instead. Removed afterwards, even on failure.
 printf '%s\n' "$url" > "$file"
 trap 'rm -f "$file"' EXIT
+# The app carries the screens built from ui-src (crates/oxbot/ui-dist): build
+# them now, so the app never ships an old copy.
+(cd "$root/crates/oxbot/ui-src" && npm run build)
 cd "$root/app/src-tauri"
 cargo tauri ios build --debug --export-method debugging --target aarch64
 ipa="$root/app/src-tauri/gen/apple/build/arm64/oxbot.ipa"

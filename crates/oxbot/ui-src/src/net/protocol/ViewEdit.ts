@@ -15,4 +15,16 @@ done: boolean, } | { "kind": "clear",
 /**
  * Every item with a tick box, not just the ticked ones.
  */
-all: boolean, };
+all: boolean, } | { "kind": "add", 
+/**
+ * What it says.
+ */
+title: string, 
+/**
+ * The day it goes on.
+ */
+day?: string, } | { "kind": "remove", 
+/**
+ * The item's `id`.
+ */
+item: string, };

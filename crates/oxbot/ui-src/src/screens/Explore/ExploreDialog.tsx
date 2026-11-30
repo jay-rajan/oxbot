@@ -63,10 +63,15 @@ function Explore({ close }: { close: () => void }) {
     );
   }
 
+  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const shown = (ready ?? []).filter((b) => shelf === "All" || b.kind === shelf);
   return (
     <DialogFrame id="exploreFrame" title="Explore bots" titleId="exTitle" onClose={close} closeId="exClose" className="explore" bodyClassName={move === "pop" ? "explore-body pop" : "explore-body"}>
-      <p className="explore-lead">Ready-made bots for the family. Open one to see what it does, make it yours, and add it.</p>
+      <p className="explore-lead">
+        {aiOff
+          ? "Ready-made bots for the family. Those marked “Works without AI” keep a page you fill in yourself; the others come with Premium."
+          : "Ready-made bots for the family. Open one to see what it does, make it yours, and add it."}
+      </p>
       <div className="explore-shelves" role="group" aria-label="Kind">
         {(["All", ...KINDS] as const).map((k) => (
           <button key={k} type="button" className="explore-shelf" aria-pressed={shelf === k} onClick={() => setShelf(k)}>
@@ -89,6 +94,7 @@ function Explore({ close }: { close: () => void }) {
                 <b className="explore-name">{b.name}</b>
                 <span className="explore-blurb">{b.blurb}</span>
                 {b.view ? <span className="explore-has">Has a {b.view} page</span> : null}
+                {aiOff ? <span className={b.manual ? "explore-free" : "explore-premium"}>{b.manual ? "Works without AI" : "Needs Premium"}</span> : null}
                 {update ? <span className="explore-update">Update available</span> : null}
                 <span className={have ? "explore-go have" : "explore-go"}>{have ? `${addedText(added.map((a) => a.name)) || "Added"} ✓` : "See more ›"}</span>
               </button>
@@ -108,10 +114,16 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
     dispatch(local("ui/select", { bot: id }));
     close();
   };
+  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
+  const locked = aiOff && !bot.manual;
   const [name, setName] = useState(bot.name);
   const [instructions, setInstructions] = useState(bot.instructions);
   const add = (ev: FormEvent) => {
     ev.preventDefault();
+    if (locked) {
+      toast(`${bot.name} works by chatting with AI, which comes with Premium.`);
+      return;
+    }
     const n = name.trim() || bot.name;
     send({ type: "create_bot", name: n, instructions: instructions.trim() || bot.instructions, private: false, engine: null, models: [], view: bot.view, ready: bot.key });
     toast(`${n} is in your bots.`);
@@ -139,13 +151,22 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
           <Button kind="secondary" onClick={back}>
             Back
           </Button>
-          <Button kind="primary" type="submit" id="exAdd">
-            {added.length ? "Add another" : "Add to my bots"}
+          <Button kind="primary" type="submit" id="exAdd" disabled={locked}>
+            {locked ? "Needs Premium" : added.length ? "Add another" : "Add to my bots"}
           </Button>
         </>
       }
     >
       <p className="explore-lead">{bot.blurb}</p>
+      {locked ? (
+        <p className="explore-note" id="exLocked">
+          {bot.view
+            ? `${bot.name} writes its ${bot.view} page itself, with AI: it comes with Premium.`
+            : `${bot.name} works by chatting, with AI: it comes with Premium.`}
+        </p>
+      ) : aiOff ? (
+        <p className="explore-note">Works without AI: you fill in its {bot.view ?? "page"} yourself, and it syncs to everyone in the family.</p>
+      ) : null}
       {added.length ? (
         <section className="explore-part explore-added" id="exAdded">
           <h3>Already added</h3>

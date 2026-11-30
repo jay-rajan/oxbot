@@ -91,6 +91,11 @@ pub fn parse(key: &str, text: &str) -> Option<ReadyBot> {
         }
     }
     instructions.join("\n").trim().clone_into(&mut bot.instructions);
+    // A page people can keep by hand: useful without AI.
+    bot.manual = bot.view.is_some()
+        && ["checklist", "plan", "calendar", "cards"]
+            .iter()
+            .any(|l| bot.instructions.contains(&format!("the {l} layout (view.json)")));
     (!bot.name.is_empty() && !bot.instructions.is_empty()).then_some(bot)
 }
 

@@ -4,12 +4,12 @@
 // for when it opens, on (re)connecting, when the home says it changed (the
 // bot rewrote it, or someone ticked an item on another device), when the
 // app comes back to the screen, and whenever the bot finishes a turn.
-import { useEffect, useMemo, useRef } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, IconButton, MenuIcon, vars } from "../../components/ui";
 import { avatarColor, avatarSvg } from "../../components/brand";
 import { local } from "../../state/store";
-import { HomeMode, useHomeMode } from "../Calendar/HomeMode";
+import { HomeMode, useHomeMode, useMedia } from "../Calendar/HomeMode";
 import { askAttachMenu, canAttach, PHONE_FILES } from "../Chat/actions";
 import { MdView } from "../Chat/Log";
 import { type Ctx, PageView } from "./layouts";
@@ -49,6 +49,10 @@ export function BotPage() {
     wasBusy.current = busy;
   }, [busy, id, status, send]);
 
+  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
+  const narrow = useMedia("(max-width: 720px)");
+  // The day a page by date has open: where the bar adds.
+  const [day, setDay] = useState<string | null>(null);
   const page = useMemo(() => readPage(text), [text]);
   // The last page that read: a page half-written by the bot keeps showing it.
   const lastGood = useRef<{ id: string; page: NonNullable<typeof page> } | null>(null);
@@ -74,6 +78,17 @@ export function BotPage() {
     clear: (all) => {
       if (!send({ type: "edit_bot_view", bot: id, edit: { kind: "clear", all } })) app.toast("Not connected yet.", true);
     },
+    add: (title, on) => {
+      const t = title.trim();
+      if (!t) return;
+      const edit = on ? { kind: "add" as const, title: t, day: on } : { kind: "add" as const, title: t };
+      if (!send({ type: "edit_bot_view", bot: id, edit })) app.toast("Not connected yet.", true);
+    },
+    remove: (item) => {
+      if (!item.id) return;
+      if (!send({ type: "edit_bot_view", bot: id, edit: { kind: "remove", item: item.id } })) app.toast("Not connected yet.", true);
+    },
+    pickDay: setDay,
     attach: () => {
       if (!canAttach(app)) {
         app.toast(PHONE_FILES, true);
@@ -96,19 +111,33 @@ export function BotPage() {
           <span className="avatar botpage-avatar" style={vars({ tint: avatarColor(id) })} dangerouslySetInnerHTML={{ __html: avatarSvg(id, false) }} />
           <h1>{info.name}</h1>
         </button>
-        <HomeMode where="view" view={info.view} />
+        {narrow ? (
+          aiOff ? null : (
+            <Button kind="quiet" size="sm" id="botPageChat" onClick={toChat}>
+              Chat
+            </Button>
+          )
+        ) : (
+          <HomeMode where="view" view={info.view} />
+        )}
       </header>
       <div className="cal-body botpage-body">
         {text === undefined ? (
           <p className="botpage-empty">Getting the {info.view.toLowerCase()}…</p>
         ) : text === null ? (
           <div className="botpage-empty">
-            <p>
-              No {info.view.toLowerCase()} yet. {info.name} makes it in the chat: tell it what you need, and it appears here.
-            </p>
-            <Button kind="primary" onClick={toChat}>
-              Go to the chat
-            </Button>
+            {aiOff ? (
+              <p>Nothing on the {info.view.toLowerCase()} yet. Add the first item below.</p>
+            ) : (
+              <>
+                <p>
+                  No {info.view.toLowerCase()} yet. Ask {info.name} below and it makes it, or add items yourself.
+                </p>
+                <Button kind="primary" onClick={toChat}>
+                  Go to the chat
+                </Button>
+              </>
+            )}
           </div>
         ) : shown ? (
           <PageView key={id} page={shown} ctx={ctx} />
@@ -122,6 +151,75 @@ export function BotPage() {
           </article>
         )}
       </div>
+      <PageBar
+        botName={info.name}
+        view={info.view}
+        aiOff={aiOff}
+        byDate={shown?.layout === "plan" || shown?.layout === "calendar"}
+        day={day}
+        ask={ctx.say}
+        add={ctx.add}
+        toast={app.toast}
+      />
     </main>
+  );
+}
+
+const ymdToday = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+/** The one bar at the foot of a bot's page: with AI, ask the bot (its
+ *  chat opens) or add by hand; on the Family Planner, add by hand, and the
+ *  ask button says asking comes with Premium. */
+function PageBar(props: {
+  botName: string;
+  view: string;
+  aiOff: boolean;
+  byDate: boolean;
+  day: string | null;
+  ask: (text: string) => void;
+  add: (title: string, day?: string) => void;
+  toast: (text: string, error?: boolean) => void;
+}) {
+  const { botName, view, aiOff, byDate, day, ask, add, toast } = props;
+  const [asking, setAsking] = useState(!aiOff);
+  const [draft, setDraft] = useState("");
+  const askNow = asking && !aiOff;
+  // The plan's AI went away (or came): follow it.
+  useEffect(() => setAsking(!aiOff), [aiOff]);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const t = draft.trim();
+    if (!t) return;
+    if (askNow) ask(t);
+    else add(t, byDate ? (day ?? ymdToday()) : undefined);
+    setDraft("");
+  };
+  const toggle = () => {
+    if (aiOff) {
+      toast(`Asking ${botName} comes with Premium. Your ${view.toLowerCase()} works without it: add and tick things here.`);
+      return;
+    }
+    setAsking(!asking);
+  };
+  const label = askNow ? `Ask ${botName}…` : `Add to ${view}…`;
+  return (
+    <form className="page-bar" id="pageBar" onSubmit={submit}>
+      <button
+        type="button"
+        className={`page-bar-ask${askNow ? " on" : ""}${aiOff ? " locked" : ""}`}
+        aria-pressed={askNow}
+        aria-label={aiOff ? `Ask ${botName} (comes with Premium)` : askNow ? "Asking: switch to adding by hand" : `Adding by hand: switch to asking ${botName}`}
+        onClick={toggle}
+      >
+        ✦
+      </button>
+      <input id="pageBarText" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={label} aria-label={label} autoComplete="off" />
+      <button type="submit" className="page-bar-go" aria-label={askNow ? `Send to ${botName}` : `Add to ${view}`} disabled={!draft.trim()}>
+        {askNow ? "↑" : "＋"}
+      </button>
+    </form>
   );
 }

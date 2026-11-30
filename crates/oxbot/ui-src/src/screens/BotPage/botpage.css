@@ -18,3 +18,25 @@
 .botpage-empty { max-width: 28rem; margin: var(--s-6) auto; text-align: center; color: var(--muted); display: grid; gap: var(--s-3); justify-items: center; }
 @media (max-width: 720px) { .botpage-body { padding: var(--s-3) var(--s-3) var(--s-5); } }
 @media (max-width: 600px) { .cal-head .botpage-who { flex: 1; } }
+
+/* The bar at the foot of a bot's page: ask the bot, or add by hand. */
+.botpage { display: flex; flex-direction: column; }
+.botpage .botpage-body { flex: 1; min-height: 0; }
+.page-bar {
+  display: flex; align-items: center; gap: var(--s-2);
+  padding: var(--s-2) var(--s-3) calc(var(--s-2) + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line); background: var(--bg);
+}
+.page-bar input {
+  flex: 1; min-width: 0; height: 44px; padding: 0 var(--s-3); border-radius: 22px;
+  border: 1px solid var(--line); background: var(--sunken); color: var(--ink); font: inherit;
+}
+.page-bar-ask, .page-bar-go {
+  flex: none; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--line);
+  background: var(--bg); color: var(--ink); font-size: 18px; cursor: pointer;
+}
+.page-bar-ask.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.page-bar-ask.locked { color: var(--muted); }
+.page-bar-go { color: var(--accent, #e02424); font-weight: 600; }
+.page-bar-go:disabled { opacity: .45; cursor: default; }
+.page-bar button:focus-visible, .page-bar input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

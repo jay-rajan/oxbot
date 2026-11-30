@@ -44,7 +44,10 @@ Families run different app versions against the same, newer home.
 1. Bump the version (`app/src-tauri/tauri*.conf.json`; iOS `bundleVersion`;
    Android `versionCode`). Each upload needs a higher build number.
 2. Build release builds; never ship the debug builds made by
-   `scripts/ios-cloud-build.sh` and `scripts/android-build.sh`.
+   `scripts/ios-cloud-build.sh` and `scripts/android-build.sh`. **The app
+   carries the screens from `crates/oxbot/ui-dist`, built from `ui-src` by
+   `npm run build`**: the build scripts run it first; any other build must
+   too, or it ships old screens. Commit `ui-dist` with the `ui-src` change.
 3. **Test on our own devices first:** TestFlight internal testers (no Apple
    review) and Google Play internal testing.
 4. Promote **the same build** to production, with Apple's phased release and

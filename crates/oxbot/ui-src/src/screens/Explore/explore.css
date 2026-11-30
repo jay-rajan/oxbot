@@ -49,3 +49,8 @@
 .explore-body.pop { animation: explore-back var(--page) var(--ease); }
 @keyframes explore-in { from { opacity: 0; transform: translateX(32px); } }
 @keyframes explore-back { from { opacity: 0; transform: translateX(-32px); } }
+
+/* On the Family Planner: which bots work without AI. */
+.explore-free, .explore-premium { font-size: var(--text-xs, 12px); font-weight: 600; }
+.explore-free { color: var(--ok); }
+.explore-premium { color: var(--danger-ink, var(--muted)); }

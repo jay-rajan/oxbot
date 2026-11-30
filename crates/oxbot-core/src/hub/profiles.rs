@@ -216,7 +216,20 @@ impl Hub {
             owner_confirm: role == Role::Owner
                 && rec.as_ref().is_none_or(|r| r.owner_ok_ms.is_none()),
             ai_from_service: self.config.ai_from_service,
+            ai_off: self.ai_off(),
         }))
+    }
+
+    /// Whether the home's plan has no AI: a cloud home whose allowance
+    /// (read from its service) is zero, the Family Planner.
+    #[must_use]
+    pub fn ai_off(&self) -> bool {
+        self.config.ai_from_service
+            && self
+                .loop_engine
+                .as_ref()
+                .and_then(|e| e.pacer().key_info())
+                .is_some_and(|k| k.limit_usd == Some(0.0))
     }
 
     /// Saves `viewer`'s own profile (and, from the owner, the home area);

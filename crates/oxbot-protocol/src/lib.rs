@@ -983,6 +983,21 @@ pub enum ViewEdit {
         /// Every item with a tick box, not just the ticked ones.
         all: bool,
     },
+    /// Add an item with a tick box, by hand (no AI needed): on `day`
+    /// (`YYYY-MM-DD`, a Calendar or Plan page), else to the first list.
+    Add {
+        /// What it says.
+        title: String,
+        /// The day it goes on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        day: Option<String>,
+    },
+    /// Remove the item with this `id`.
+    Remove {
+        /// The item's `id`.
+        item: String,
+    },
 }
 
 /// A ready-made bot in Explore: what it is, what it does and uses, what it
@@ -1008,6 +1023,10 @@ pub struct ReadyBot {
     /// Its own page beside its chat, by name (e.g. `Plan`), if it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<String>,
+    /// Its page can be kept by hand (a checklist, plan, calendar or cards
+    /// page): it's useful without AI, on the Family Planner.
+    #[serde(default)]
+    pub manual: bool,
     /// The instructions it starts with.
     pub instructions: String,
     /// The version of its file (GitHub's id for it; `own` for a family's
@@ -2405,6 +2424,10 @@ pub struct ProfileView {
     /// the owner accepts oxbot's terms only, not an AI account's.
     #[serde(default)]
     pub ai_from_service: bool,
+    /// The home's plan has no AI (a cloud home on the Family Planner): bots
+    /// can't be asked; pages are kept by hand.
+    #[serde(default)]
+    pub ai_off: bool,
 }
 
 /// One's own profile as saved from the welcome screen or Settings →
