@@ -102,11 +102,14 @@ struct Finish<'a> {
     code: &'a str,
     name: &'a str,
     device: &'a str,
+    /// A phone number to reach them, given at sign-up (optional).
+    #[serde(skip_serializing_if = "str::is_empty")]
+    phone: &'a str,
 }
 
 /// Signs in with the emailed `code`, registering this device (`device`,
 /// e.g. `Pixel 10`) for the family's owner. `name` is needed only the first
-/// time ([`SignIn::NeedsName`] without it).
+/// time ([`SignIn::NeedsName`] without it), with `phone` if they gave one.
 ///
 /// # Errors
 /// Accounts can't be reached, or says no: a wrong or expired code, the
@@ -117,6 +120,7 @@ pub async fn sign_in(
     code: &str,
     name: &str,
     device: &str,
+    phone: &str,
 ) -> Result<SignIn, DeviceError> {
     let bad = |e: &dyn std::fmt::Display| DeviceError::BadReply(e.to_string());
     let body = serde_json::to_vec(&Finish {
@@ -124,6 +128,7 @@ pub async fn sign_in(
         code,
         name,
         device,
+        phone,
     })
     .map_err(|e| bad(&e))?;
     let (status, answer) = post_service(

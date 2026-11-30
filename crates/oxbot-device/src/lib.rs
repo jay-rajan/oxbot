@@ -1023,7 +1023,7 @@ mod tests {
         );
         let (url, mut asked) = wake_service(200, answer).await;
         let accounts = url.trim_end_matches("/api/v1/wake");
-        let got = cloud::sign_in(accounts, "a@b.c", "123456", "", "Mac")
+        let got = cloud::sign_in(accounts, "a@b.c", "123456", "", "Mac", "")
             .await
             .unwrap();
         let cloud::SignIn::Pair(link) = got else {
@@ -1044,7 +1044,7 @@ mod tests {
         // Someone new waits for approval, then checks back.
         let (url, _) = wake_service(202, r#"{"pending":{"ticket":"t-1"}}"#).await;
         let accounts = url.trim_end_matches("/api/v1/wake");
-        let got = cloud::sign_in(accounts, "a@b.c", "123456", "Asha", "Pixel")
+        let got = cloud::sign_in(accounts, "a@b.c", "123456", "Asha", "Pixel", "")
             .await
             .unwrap();
         assert_eq!(
@@ -1071,7 +1071,7 @@ mod tests {
         // A first sign-in without a name is asked for one.
         let (url, _) = wake_service(422, r#"{"error":{"code":422,"message":"name?"}}"#).await;
         let accounts = url.trim_end_matches("/api/v1/wake");
-        let got = cloud::sign_in(accounts, "a@b.c", "123456", "", "Mac")
+        let got = cloud::sign_in(accounts, "a@b.c", "123456", "", "Mac", "")
             .await
             .unwrap();
         assert_eq!(got, cloud::SignIn::NeedsName);
@@ -1083,7 +1083,7 @@ mod tests {
         )
         .await;
         let accounts = url.trim_end_matches("/api/v1/wake");
-        let err = cloud::sign_in(accounts, "a@b.c", "000000", "", "Mac")
+        let err = cloud::sign_in(accounts, "a@b.c", "000000", "", "Mac", "")
             .await
             .unwrap_err();
         assert_eq!(err.to_string(), "That code isn't right.");

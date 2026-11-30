@@ -515,6 +515,7 @@ async fn cloud_sign_in(
     email: String,
     code: String,
     name: String,
+    phone: Option<String>,
 ) -> Result<SignedIn, String> {
     let signed = oxbot_device::cloud::sign_in(
         &accounts_url(),
@@ -522,6 +523,7 @@ async fn cloud_sign_in(
         code.trim(),
         name.trim(),
         &device_name(),
+        phone.as_deref().unwrap_or("").trim(),
     )
     .await
     .map_err(cloud_error)?;
