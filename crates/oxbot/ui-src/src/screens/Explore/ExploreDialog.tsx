@@ -73,8 +73,9 @@ function Explore({ close }: { close: () => void }) {
       ) : null}
       <ul className="explore-grid">
         {shown.map((b) => {
-          const have = b.added.length > 0 || just.includes(b.key);
-          const update = b.added.some((a) => a.update);
+          const added = b.added ?? [];
+          const have = added.length > 0 || just.includes(b.key);
+          const update = added.some((a) => a.update);
           return (
             <li key={b.key}>
               <button type="button" className="explore-card" data-bot={b.key} onClick={() => setOpen(b)}>
@@ -83,7 +84,7 @@ function Explore({ close }: { close: () => void }) {
                 <span className="explore-blurb">{b.blurb}</span>
                 {b.view ? <span className="explore-has">Has a {b.view} page</span> : null}
                 {update ? <span className="explore-update">Update available</span> : null}
-                <span className={have ? "explore-go have" : "explore-go"}>{have ? `${addedText(b.added.map((a) => a.name)) || "Added"} ✓` : "See more ›"}</span>
+                <span className={have ? "explore-go have" : "explore-go"}>{have ? `${addedText(added.map((a) => a.name)) || "Added"} ✓` : "See more ›"}</span>
               </button>
             </li>
           );
@@ -95,6 +96,8 @@ function Explore({ close }: { close: () => void }) {
 
 function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => void; close: () => void; onAdded: () => void }) {
   const { send, toast, dispatch } = useApp();
+  // An older home sends no list.
+  const added = bot.added ?? [];
   const openBot = (id: string) => {
     dispatch(local("ui/select", { bot: id }));
     close();
@@ -131,17 +134,17 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
             Back
           </Button>
           <Button kind="primary" type="submit" id="exAdd">
-            {bot.added.length ? "Add another" : "Add to my bots"}
+            {added.length ? "Add another" : "Add to my bots"}
           </Button>
         </>
       }
     >
       <p className="explore-lead">{bot.blurb}</p>
-      {bot.added.length ? (
+      {added.length ? (
         <section className="explore-part explore-added" id="exAdded">
           <h3>Already added</h3>
           <ul className="explore-added-list">
-            {bot.added.map((a) => (
+            {added.map((a) => (
               <li key={a.bot}>
                 <b>{a.name}</b>
                 {a.update ? <span className="explore-update">Update available</span> : null}
@@ -164,7 +167,7 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
               </li>
             ))}
           </ul>
-          {bot.added.some((a) => a.update) ? <p className="explore-note">Update gives it this bot's latest instructions and page. Its name stays; any changes you made to its instructions are replaced.</p> : null}
+          {added.some((a) => a.update) ? <p className="explore-note">Update gives it this bot's latest instructions and page. Its name stays; any changes you made to its instructions are replaced.</p> : null}
         </section>
       ) : null}
       <Field label="Name">

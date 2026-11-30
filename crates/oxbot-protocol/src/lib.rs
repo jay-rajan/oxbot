@@ -1015,7 +1015,8 @@ pub struct ReadyBot {
     #[serde(default)]
     pub version: String,
     /// Bots this home already added from it that the viewer can see.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Always sent, even empty: the app reads it on every card.
+    #[serde(default)]
     pub added: Vec<ReadyAdded>,
 }
 
@@ -1029,7 +1030,7 @@ pub struct ReadyAdded {
     pub name: String,
     /// The ready-made bot changed since, and the viewer may update it
     /// ([`ClientMsg::UpdateReadyBot`]).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[serde(default)]
     pub update: bool,
 }
 
@@ -3245,6 +3246,9 @@ mod tests {
                 format!(r#"{{"type":"{tag}"}}"#)
             );
         }
+        // The app reads `added` on every card: it's sent even empty.
+        let ready = serde_json::to_value(ReadyBot::default()).unwrap();
+        assert_eq!(ready["added"], serde_json::json!([]));
         assert_eq!(
             serde_json::to_string(&ClientMsg::SetWeekStart { day: WeekStart::Monday }).unwrap(),
             r#"{"type":"set_week_start","day":"monday"}"#

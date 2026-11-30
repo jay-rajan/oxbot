@@ -50,5 +50,6 @@ instructions: string,
 version: string, 
 /**
  * Bots this home already added from it that the viewer can see.
+ * Always sent, even empty: the app reads it on every card.
  */
 added: Array<ReadyAdded>, };
