@@ -18,6 +18,7 @@ import { PiecesDialog } from "./screens/Pieces/PiecesDialog";
 import { SettingsDialog } from "./screens/Settings/SettingsDialog";
 import { BotPage } from "./screens/BotPage/BotPage";
 import { ExploreDialog } from "./screens/Explore/ExploreDialog";
+import { Tour } from "./components/Tour";
 import { NewBotDialog } from "./screens/Sidebar/NewBotDialog";
 import { PhoneTabs } from "./screens/Sidebar/PhoneTabs";
 import { Sidebar } from "./screens/Sidebar/Sidebar";
@@ -47,6 +48,7 @@ export function App() {
       <PhoneTabs />
       <NewBotDialog />
       <ExploreDialog />
+      <Tour />
       <BotSettingsDialog />
       <ReportDialog />
       <SettingsDialog />

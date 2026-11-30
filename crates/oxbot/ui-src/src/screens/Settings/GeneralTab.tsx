@@ -1,5 +1,6 @@
 // Settings → General: what's missing on the home computer, notifications,
 // the home's AI account, startup, and about.
+import { TOUR_EVENT } from "../../components/Tour";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Banner, Button, cx, Field, Hint, Input, Section, Segmented, Switch, vars } from "../../components/ui";
@@ -262,6 +263,19 @@ function AboutSection() {
         </span>
       </p>
       <UpdateRow />
+      <div className="btn-row">
+        <Button
+          size="sm"
+          kind="quiet"
+          id="showTour"
+          onClick={() => {
+            dispatch(local("ui/close", { dialog: "settings" }));
+            globalThis.dispatchEvent(new Event(TOUR_EVENT));
+          }}
+        >
+          Show the tour
+        </Button>
+      </div>
       <p className="field-hint mono" id="aboutData" hidden={!settings?.home_computer}>
         {settings ? settings.data_dir : "…"}
       </p>

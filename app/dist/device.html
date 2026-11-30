@@ -151,6 +151,8 @@ textarea { font: 14px ui-monospace, Menlo, monospace; width: 100%; min-height: 9
 (() => {
 const T = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
+// A pairing was just made: the app shows its tour once it opens.
+function tourDue() { try { localStorage.setItem("oxbotTourDue", "1"); } catch {} }
 function show(which) { for (const id of ["choose", "pair", "busy", "down", "rent", "code", "wait", "rentFail"]) $(id).hidden = id !== which; }
 
 // Stands in for a WebSocket: the app carries the messages to the home computer.
@@ -285,7 +287,7 @@ async function pair(link) {
   $("pairErr").textContent = "";
   $("busyText").textContent = "Pairing…";
   show("busy");
-  try { await T.invoke("device_pair", { link }); await open(); }
+  try { await T.invoke("device_pair", { link }); tourDue(); await open(); }
   catch (e) { $("pairErr").textContent = String(e); show("pair"); }
 }
 
@@ -399,6 +401,7 @@ async function signIn() {
     if (got.kind === "needs_name") { $("nameRow").hidden = false; $("phoneRow").hidden = false; show("code"); $("nameText").focus(); return; }
     if (got.kind === "waiting") { keepSignup(got.ticket); waitForSignup(got.approved); checkSignup(); return; }
     if (got.kind === "not_paired") { $("rentFailText").textContent = got.reason; show("rentFail"); return; }
+    tourDue();
     await open();
   } catch (e) { $("codeErr").textContent = String(e); show("code"); }
   finally { busyRent = false; }
@@ -435,6 +438,7 @@ async function checkSignup() {
     if (got.kind === "waiting") { waitForSignup(got.approved); return; }
     keepSignup(null);
     if (got.kind === "not_paired") { $("rentFailText").textContent = got.reason; show("rentFail"); return; }
+    tourDue();
     await open();
   } catch (e) {
     const msg = String(e);
@@ -456,7 +460,7 @@ $("codeBack").onclick = () => { $("nameRow").hidden = true; $("phoneRow").hidden
 $("rentRetry").onclick = async () => {
   $("busyText").textContent = "Waking your computer…";
   show("busy");
-  try { await T.invoke("cloud_pair_again"); await open(); }
+  try { await T.invoke("cloud_pair_again"); tourDue(); await open(); }
   catch (e) { $("rentFailText").textContent = String(e); show("rentFail"); }
 };
 $("rentFailBack").onclick = () => show("choose");
