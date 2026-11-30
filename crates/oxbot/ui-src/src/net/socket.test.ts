@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { backoffMs, connect, socketUrl } from "./socket";
 
 describe("socket address", () => {
@@ -66,5 +66,37 @@ describe("a home computer that sleeps", () => {
     // Connected: wake does nothing more.
     socket.wake();
     expect(made).toHaveLength(3);
+  });
+});
+
+describe("in the background", () => {
+  it("hangs up, isn't retried, and connects again when asked", () => {
+    vi.useFakeTimers();
+    const made: FakePhoneSocket[] = [];
+    const socket = connect({
+      open: (wake) => {
+        const s = new FakePhoneSocket(wake);
+        made.push(s);
+        return s as unknown as WebSocket;
+      },
+      phone: true,
+    });
+    made[0]!.readyState = 1;
+    made[0]!.onopen?.();
+    socket.park();
+    expect(made[0]!.readyState).toBe(3);
+    made[0]!.onclose?.();
+    // Parked: no retry, however long.
+    vi.advanceTimersByTime(60_000);
+    expect(made).toHaveLength(1);
+    // Back on screen.
+    socket.reconnectNow();
+    expect(made).toHaveLength(2);
+    // A later drop is retried as before.
+    made[1]!.readyState = 3;
+    made[1]!.onclose?.();
+    vi.advanceTimersByTime(1000);
+    expect(made).toHaveLength(3);
+    vi.useRealTimers();
   });
 });

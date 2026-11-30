@@ -25,6 +25,9 @@ const device = deviceBridge(window);
 
 fitToVisible();
 
+/** How long in the background before it hangs up. */
+const PARK_AFTER_MS = 30_000;
+
 const store = createStore();
 const socket = connect({
   // The phone app leaves a sleeping home computer asleep until something
@@ -36,8 +39,19 @@ const socket = connect({
   holdRetries: () => Boolean(device) && document.hidden,
 });
 window.addEventListener("online", () => socket.reconnectNow());
+// In the background a while, it hangs up: a connection nobody looks at
+// would keep a cloud home awake (an Android phone, a forgotten tab). Not
+// while a change is still on its way.
+let parkTimer: ReturnType<typeof setTimeout> | undefined;
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) socket.reconnectNow();
+  clearTimeout(parkTimer);
+  if (!document.hidden) {
+    socket.reconnectNow();
+    return;
+  }
+  parkTimer = setTimeout(() => {
+    if (document.hidden && held.changes() === 0 && store.getState().connection.status === "open") socket.park();
+  }, PARK_AFTER_MS);
 });
 // On a phone, what's sent while the home computer sleeps or starts.
 const held = new Held();

@@ -132,6 +132,8 @@ pub struct Door {
     router: Mutex<Option<Router>>,
     /// Device id → open connections.
     online: Mutex<HashMap<String, usize>>,
+    /// When a device last connected or sent anything (see [`Door::heard`]).
+    heard: Mutex<Option<std::time::Instant>>,
     /// Device ids that were just removed (or [`EVERY_DEVICE`]); their
     /// connections close.
     removed: broadcast::Sender<String>,
@@ -237,6 +239,7 @@ impl Door {
             addr: Mutex::new(None),
             router: Mutex::new(None),
             online: Mutex::new(HashMap::new()),
+            heard: Mutex::new(None),
             removed: broadcast::channel(16).0,
             told: Mutex::new(None),
             watcher: Mutex::new(None),
@@ -689,6 +692,21 @@ impl Door {
         devices
     }
 
+    /// Notes that a device connected or sent something: someone is using
+    /// the home now.
+    pub fn heard(&self) {
+        *lock(&self.heard) = Some(std::time::Instant::now());
+    }
+
+    /// Whether a device connected or sent anything within `within`. A
+    /// connection left open on a screen nobody touches (a tab, or a phone
+    /// that keeps its connection in the background) goes quiet, and
+    /// doesn't keep a cloud home awake (`idle.rs` in oxbot-cloud).
+    #[must_use]
+    pub fn heard_within(&self, within: Duration) -> bool {
+        lock(&self.heard).is_some_and(|at| at.elapsed() < within)
+    }
+
     /// Tells the home computer's clients the devices list.
     pub fn announce_devices(&self) {
         self.hub.announce(ServerMsg::Devices {
@@ -746,6 +764,7 @@ impl Door {
         person: Option<&oxbot_core::id::PersonId>,
         bytes: Option<listener::ConnBytes>,
     ) -> Online {
+        self.heard();
         self.set_online(id, true);
         let noted = bytes.and_then(|bytes| {
             let device = self.devices().into_iter().find(|g| g.id == id)?;

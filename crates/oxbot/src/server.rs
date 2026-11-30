@@ -1490,7 +1490,12 @@ async fn serve_client(
         let outgoing = tokio::select! {
             frame = stream.next() => match frame {
                 Some(Ok(Message::Text(text))) => match serde_json::from_str::<ClientMsg>(&text) {
-                    Ok(msg) => handle(msg, &state, &mut client, &out_tx).await,
+                    Ok(msg) => {
+                        if let (Some(door), Some(_)) = (&state.door, device) {
+                            door.heard();
+                        }
+                        handle(msg, &state, &mut client, &out_tx).await
+                    }
                     Err(err) => vec![ServerMsg::Error { message: format!("bad message: {err}") }],
                 },
                 Some(Ok(Message::Close(_)) | Err(_)) | None => break,

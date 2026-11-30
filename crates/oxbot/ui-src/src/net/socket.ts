@@ -72,6 +72,10 @@ export interface Socket {
   /** Connects, waking a home computer that sleeps (something is to be
    *  sent). Does nothing while connected or connecting. */
   wake(): void;
+  /** Hangs up and stays off until `reconnectNow` or `wake` (the app went to
+   *  the background: a connection nobody looks at keeps a cloud home
+   *  awake). */
+  park(): void;
 }
 
 /** Connects, and keeps reconnecting. */
@@ -93,8 +97,10 @@ export function connect(opts: ConnectOptions): Socket {
   };
 
   let asleep = false;
+  let parked = false;
   const open = (wake = false) => {
     asleep = false;
+    parked = false;
     setStatus("connecting");
     ws = opts.open(wake);
     (ws as PhoneSocket).onwaking = () => setStatus("waking");
@@ -112,7 +118,7 @@ export function connect(opts: ConnectOptions): Socket {
     ws.onclose = () => {
       setStatus("closed");
       clearTimeout(retryTimer);
-      if (opts.holdRetries?.()) return;
+      if (parked || opts.holdRetries?.()) return;
       retryTimer = setTimeout(open, backoffMs(retry++, opts.phone));
     };
     ws.onmessage = (e: MessageEvent) => {
@@ -155,6 +161,11 @@ export function connect(opts: ConnectOptions): Socket {
       clearTimeout(retryTimer);
       retry = 0;
       open(true);
+    },
+    park() {
+      parked = true;
+      clearTimeout(retryTimer);
+      if (ws && ws.readyState !== CLOSED) ws.close();
     },
   };
 }
