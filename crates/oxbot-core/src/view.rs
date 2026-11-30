@@ -1,7 +1,7 @@
 //! A bot's page as data (`view.json`): what the app may change in it
 //! itself. Ticking an item sets its `done`; clearing removes items. Items
 //! are found by their `id` wherever they are in the page, so this works
-//! for every layout (see `catalog/README.md`).
+//! for every layout (see FORMAT.md in the jay-rajan/oxbot-bots repo).
 
 use oxbot_protocol::ViewEdit;
 use serde_json::Value;

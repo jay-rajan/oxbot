@@ -345,6 +345,7 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
     state.refresh_setup().await;
     load_key(&state);
     refresh_models_now_and_then(&state);
+    refresh_ready_bots_now_and_then(&state);
     crate::notify::start(&state);
     // The door opens when the Mac is on an allowed network and a device is
     // paired, and keeps checking.
@@ -420,6 +421,30 @@ fn refresh_models_now_and_then(state: &AppState) {
                 tracing::warn!(why, "model list not refreshed");
             }
             wait = MODELS_EVERY;
+        }
+    });
+}
+
+/// Downloads Explore's ready-made bots at start, then every
+/// [`crate::ready_bots::EVERY`], and tells open Explores. Not in this
+/// crate's tests, which never reach the network.
+fn refresh_ready_bots_now_and_then(state: &AppState) {
+    if cfg!(test) {
+        return;
+    }
+    let state = state.clone();
+    tokio::spawn(async move {
+        let http = crate::ready_bots::client();
+        loop {
+            match crate::ready_bots::refresh(&http, &state.data_dir).await {
+                Ok(count) => {
+                    tracing::info!(count, "ready-made bots up to date");
+                    // Made for each viewer on the way out.
+                    state.hub.announce(oxbot_protocol::ServerMsg::ReadyBots { bots: Vec::new() });
+                }
+                Err(err) => tracing::warn!(%err, "ready-made bots not refreshed"),
+            }
+            tokio::time::sleep(crate::ready_bots::EVERY).await;
         }
     });
 }

@@ -42,6 +42,7 @@ mod pace;
 mod people;
 mod plans;
 mod profiles;
+mod ready;
 mod reports;
 mod rules;
 mod schedules;
@@ -415,7 +416,7 @@ fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Hub {
-    /// Explore's ready-made bots: the built-in ones and the family's own
+    /// Explore's ready-made bots: the downloaded ones and the family's own
     /// (`catalog/` in oxbot's data folder).
     #[must_use]
     pub fn ready_bots(&self) -> Vec<oxbot_protocol::ReadyBot> {

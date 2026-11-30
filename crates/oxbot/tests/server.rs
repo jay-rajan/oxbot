@@ -502,6 +502,7 @@ async fn bots_are_created_from_a_name() {
         engine: None,
         models: Vec::new(),
         view: None,
+        ready: None,
     };
     send(&mut ws, &create).await;
     let (id, list) = created(&mut ws).await;

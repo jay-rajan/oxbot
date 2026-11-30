@@ -382,6 +382,7 @@ mod tests {
             lead: false,
             helper_of: None,
             view: None,
+            ready: None,
             instructions: instructions.into(),
             dir: PathBuf::from("/x"),
         }

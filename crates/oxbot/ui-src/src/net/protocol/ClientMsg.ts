@@ -142,7 +142,12 @@ models: Array<string>,
  * Its own page beside its chat, by name (e.g. `Plan`), for a
  * ready-made bot that has one.
  */
-view: string | null, } | { "type": "set_engine", 
+view: string | null, 
+/**
+ * The ready-made bot it's added from, by key, so Explore can show
+ * it's added and offer updates.
+ */
+ready: string | null, } | { "type": "set_engine", 
 /**
  * Bot id.
  */
@@ -161,7 +166,11 @@ model: string | null,
  * Its own models, tried in this order (free and paid ids mixed;
  * empty: automatic). `None` keeps the list it has.
  */
-models: Array<string> | null, } | { "type": "list_engines" } | { "type": "list_ready_bots" } | { "type": "get_bot_view", 
+models: Array<string> | null, } | { "type": "list_engines" } | { "type": "list_ready_bots" } | { "type": "update_ready_bot", 
+/**
+ * Bot id.
+ */
+bot: string, } | { "type": "get_bot_view", 
 /**
  * Bot id.
  */

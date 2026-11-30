@@ -1994,8 +1994,14 @@ async fn handle_messages(
             Err(e) => reply(Err(e)),
         },
         ClientMsg::ListReadyBots => vec![ServerMsg::ReadyBots {
-            bots: state.hub.ready_bots(),
+            bots: state.hub.ready_bots_for(viewer),
         }],
+        ClientMsg::UpdateReadyBot { bot } => match state.hub.update_ready_bot(&bot, viewer).await {
+            Ok(()) => vec![ServerMsg::ReadyBots {
+                bots: state.hub.ready_bots_for(viewer),
+            }],
+            Err(e) => reply(Err(e)),
+        },
         other => return Err(other),
     })
 }
@@ -2504,6 +2510,7 @@ async fn create_bot(
         engine,
         models,
         view,
+        ready,
     } = msg
     else {
         return Vec::new();
@@ -2559,6 +2566,12 @@ async fn create_bot(
         out.push(ServerMsg::Error {
             message: format!("Made {}, but couldn't give it its {view} page: {e}", info.name),
         });
+    }
+    if let Some(key) = ready.as_deref()
+        && let Ok(id) = oxbot_core::BotId::new(info.id.clone())
+        && let Err(e) = state.hub.set_ready_origin(&id, key)
+    {
+        tracing::warn!(bot = %info.id, %e, "couldn't note which ready-made bot it came from");
     }
     if !models.is_empty()
         && let Err(e) = state.hub.set_bot_models(&info.id, models, &viewer).await
@@ -2729,6 +2742,10 @@ fn for_viewer(msg: ServerMsg, state: &AppState, viewer: &Viewer) -> Option<Serve
         // to everyone is a cue to send them their own.
         ServerMsg::Settings(_) => Some(ServerMsg::Settings(state.settings_for(viewer))),
         ServerMsg::Engines(_) => Some(ServerMsg::Engines(state.engines_for(viewer))),
+        // Which are added depends on who's looking.
+        ServerMsg::ReadyBots { .. } => Some(ServerMsg::ReadyBots {
+            bots: state.hub.ready_bots_for(viewer),
+        }),
         other => Some(other),
     }
 }
@@ -4447,6 +4464,7 @@ mod tests {
             engine: Some(oxbot_protocol::EngineKind::Codex),
             models: Vec::new(),
             view: None,
+            ready: None,
         };
         let replies = handle(make, &state, &mut client, &out).await;
         assert!(

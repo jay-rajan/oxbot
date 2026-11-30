@@ -1,6 +1,6 @@
 // A bot's page as data (its view.json): the shape the bot writes, read
 // leniently. The app draws it with one of six layouts (layouts.tsx); the
-// bot only fills it in. catalog/README.md describes it for bot authors.
+// bot only fills it in. FORMAT.md in the jay-rajan/oxbot-bots repo describes it for bot authors.
 
 import { weekFirstDay } from "../../state/calendar";
 

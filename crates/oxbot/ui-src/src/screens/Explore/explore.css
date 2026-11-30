@@ -34,3 +34,11 @@
 @media (max-width: 600px) { .explore-grid { grid-template-columns: 1fr; } }
 .explore-page { margin: 0; color: var(--muted); }
 .explore-has { align-self: flex-start; margin-top: var(--s-1); padding: 2px 8px; border-radius: 999px; background: var(--home-cal-soft); color: var(--home-cal); font-size: var(--text-xs); font-weight: var(--weight-mid); }
+
+/* Already added: what it's called now, Update and Open. */
+.explore-update { align-self: flex-start; padding: 2px 8px; border-radius: var(--r-full); background: var(--warn-soft); color: var(--warn-ink); font-size: var(--text-xs); font-weight: var(--weight-mid); }
+.explore-added-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.explore-added-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); }
+.explore-added-list b { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.explore-added-actions { display: flex; gap: var(--s-2); }
+.explore-note { margin: 0; color: var(--muted); font-size: var(--text-sm); }

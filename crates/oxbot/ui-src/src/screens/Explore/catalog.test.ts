@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { added } from "./catalog";
+import { addedText } from "./catalog";
 
 describe("Explore", () => {
   it("knows a bot the family already has, whatever the case", () => {
-    expect(added("Homework Tutor", ["homework tutor ", "Movie finder"])).toBe(true);
-    expect(added("Movie Night", ["Movie finder"])).toBe(false);
+    expect(addedText([])).toBe("");
+    expect(addedText(["Divit's Planner"])).toBe("Added as Divit's Planner");
+    expect(addedText(["A", "B"])).toBe("Added as A and B");
+    expect(addedText(["A", "B", "C", "D"])).toBe("Added as A, B and 2 more");
   });
 });

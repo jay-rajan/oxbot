@@ -1,13 +1,15 @@
 // Explore: ready-made bots from the home computer, by shelf. Tapping one
 // shows what it does, what it uses and what it asks first; the person can
 // change its name and instructions, then add it (made as New bot does,
-// shared with the family; its settings can change who sees it).
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+// shared with the family; its settings can change who sees it). One the
+// family already has says what it's called now, opens it, offers the
+// ready-made bot's update when it changed, and can be added again.
+import { type FormEvent, useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { BackIcon, Button, Dialog, DialogForm, DialogFrame, Field, IconButton, Input, TextArea } from "../../components/ui";
 import type { ReadyBot } from "../../net/protocol";
 import { local } from "../../state/store";
-import { added, CAPS, KINDS } from "./catalog";
+import { addedText, CAPS, KINDS } from "./catalog";
 import "./explore.css";
 
 type Shelf = "All" | (typeof KINDS)[number];
@@ -26,10 +28,6 @@ export function ExploreDialog() {
 function Explore({ close }: { close: () => void }) {
   const { send } = useApp();
   const ready = useSel((s) => s.home.readyBots);
-  // The bots as the store keeps them (one object, so no endless redraws),
-  // then their names.
-  const byId = useSel((s) => s.bots.byId);
-  const names = useMemo(() => Object.values(byId).map((b) => b.name), [byId]);
   const [shelf, setShelf] = useState<Shelf>("All");
   const [just, setJust] = useState<string[]>([]);
   const [open, setOpen] = useState<ReadyBot | null>(null);
@@ -49,9 +47,11 @@ function Explore({ close }: { close: () => void }) {
         bot={open}
         back={() => setOpen(null)}
         close={close}
-        onAdded={(name) => {
-          setJust((j) => [...j, open.name, name]);
+        onAdded={() => {
+          setJust((j) => [...j, open.key]);
           setOpen(null);
+          // The home answers with it among the added.
+          send({ type: "list_ready_bots" });
         }}
       />
     );
@@ -73,7 +73,8 @@ function Explore({ close }: { close: () => void }) {
       ) : null}
       <ul className="explore-grid">
         {shown.map((b) => {
-          const have = added(b.name, names) || just.includes(b.name);
+          const have = b.added.length > 0 || just.includes(b.key);
+          const update = b.added.some((a) => a.update);
           return (
             <li key={b.key}>
               <button type="button" className="explore-card" data-bot={b.key} onClick={() => setOpen(b)}>
@@ -81,7 +82,8 @@ function Explore({ close }: { close: () => void }) {
                 <b className="explore-name">{b.name}</b>
                 <span className="explore-blurb">{b.blurb}</span>
                 {b.view ? <span className="explore-has">Has a {b.view} page</span> : null}
-                <span className={have ? "explore-go have" : "explore-go"}>{have ? "Added ✓" : "See more ›"}</span>
+                {update ? <span className="explore-update">Update available</span> : null}
+                <span className={have ? "explore-go have" : "explore-go"}>{have ? `${addedText(b.added.map((a) => a.name)) || "Added"} ✓` : "See more ›"}</span>
               </button>
             </li>
           );
@@ -91,16 +93,20 @@ function Explore({ close }: { close: () => void }) {
   );
 }
 
-function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => void; close: () => void; onAdded: (name: string) => void }) {
-  const { send, toast } = useApp();
+function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => void; close: () => void; onAdded: () => void }) {
+  const { send, toast, dispatch } = useApp();
+  const openBot = (id: string) => {
+    dispatch(local("ui/select", { bot: id }));
+    close();
+  };
   const [name, setName] = useState(bot.name);
   const [instructions, setInstructions] = useState(bot.instructions);
   const add = (ev: FormEvent) => {
     ev.preventDefault();
     const n = name.trim() || bot.name;
-    send({ type: "create_bot", name: n, instructions: instructions.trim() || bot.instructions, private: false, engine: null, models: [], view: bot.view });
+    send({ type: "create_bot", name: n, instructions: instructions.trim() || bot.instructions, private: false, engine: null, models: [], view: bot.view, ready: bot.key });
     toast(`${n} is in your bots.`);
-    onAdded(n);
+    onAdded();
   };
   return (
     <DialogForm
@@ -125,12 +131,42 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
             Back
           </Button>
           <Button kind="primary" type="submit" id="exAdd">
-            Add to my bots
+            {bot.added.length ? "Add another" : "Add to my bots"}
           </Button>
         </>
       }
     >
       <p className="explore-lead">{bot.blurb}</p>
+      {bot.added.length ? (
+        <section className="explore-part explore-added" id="exAdded">
+          <h3>Already added</h3>
+          <ul className="explore-added-list">
+            {bot.added.map((a) => (
+              <li key={a.bot}>
+                <b>{a.name}</b>
+                {a.update ? <span className="explore-update">Update available</span> : null}
+                <span className="explore-added-actions">
+                  {a.update ? (
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        send({ type: "update_ready_bot", bot: a.bot });
+                        toast(`${a.name} has the new instructions.`);
+                      }}
+                    >
+                      Update
+                    </Button>
+                  ) : null}
+                  <Button size="sm" kind="primary" onClick={() => openBot(a.bot)}>
+                    Open
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {bot.added.some((a) => a.update) ? <p className="explore-note">Update gives it this bot's latest instructions and page. Its name stays; any changes you made to its instructions are replaced.</p> : null}
+        </section>
+      ) : null}
       <Field label="Name">
         <Input id="exName" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
       </Field>

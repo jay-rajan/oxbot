@@ -203,6 +203,10 @@ pub enum ClientMsg {
         /// ready-made bot that has one.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         view: Option<String>,
+        /// The ready-made bot it's added from, by key, so Explore can show
+        /// it's added and offer updates.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ready: Option<String>,
     },
     /// Set a bot's AI model (Free models / Paid models). Its maker or the
     /// home computer. Assistants' are set by the owner. `engine` is always Codex now.
@@ -225,6 +229,13 @@ pub enum ClientMsg {
     ListEngines,
     /// Ask for Explore's ready-made bots ([`ServerMsg::ReadyBots`]).
     ListReadyBots,
+    /// Give a bot added from a ready-made one that one's latest
+    /// instructions (and page). Its maker or the home computer. The asker
+    /// gets [`ServerMsg::ReadyBots`] again.
+    UpdateReadyBot {
+        /// Bot id.
+        bot: String,
+    },
     /// Ask for a bot's page ([`ServerMsg::BotView`]).
     GetBotView {
         /// Bot id.
@@ -975,7 +986,7 @@ pub enum ViewEdit {
 }
 
 /// A ready-made bot in Explore: what it is, what it does and uses, what it
-/// asks first, and the instructions it starts with (`oxbot-core/catalog`).
+/// asks first, and the instructions it starts with (from the jay-rajan/oxbot-bots repo).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct ReadyBot {
@@ -999,6 +1010,27 @@ pub struct ReadyBot {
     pub view: Option<String>,
     /// The instructions it starts with.
     pub instructions: String,
+    /// The version of its file (GitHub's id for it; `own` for a family's
+    /// own file), so a bot added from an older one is offered the update.
+    #[serde(default)]
+    pub version: String,
+    /// Bots this home already added from it that the viewer can see.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub added: Vec<ReadyAdded>,
+}
+
+/// A bot the home added from a ready-made one, as Explore shows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ReadyAdded {
+    /// Bot id.
+    pub bot: String,
+    /// Its name now.
+    pub name: String,
+    /// The ready-made bot changed since, and the viewer may update it
+    /// ([`ClientMsg::UpdateReadyBot`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub update: bool,
 }
 
 /// Settings → Engines: which engine does what, and whether it can run.
@@ -3345,6 +3377,7 @@ mod tests {
                 engine: None,
                 models: Vec::new(),
                 view: None,
+                ready: None,
             }
         );
         let msg: ClientMsg = serde_json::from_str(

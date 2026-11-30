@@ -26,6 +26,7 @@ pub mod logs;
 pub mod notify;
 pub mod openrouter_auth;
 pub mod packs;
+pub mod ready_bots;
 pub mod runtime;
 pub mod secret;
 pub mod server;

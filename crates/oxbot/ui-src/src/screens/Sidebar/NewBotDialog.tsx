@@ -35,6 +35,7 @@ function NewBotForm({ close }: { close: () => void }) {
       engine: null,
       models: [],
       view: null,
+      ready: null,
     });
     close();
   };

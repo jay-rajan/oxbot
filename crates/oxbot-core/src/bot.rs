@@ -469,8 +469,22 @@ pub struct Bot {
     /// it in [`Bot::view_file`], and the page shows it with a Plan / Chat
     /// switch. `None`: chat only.
     pub view: Option<String>,
+    /// The ready-made bot it was added from in Explore, if it was.
+    pub ready: Option<ReadyOrigin>,
     /// The bot's folder.
     pub dir: PathBuf,
+}
+
+/// Where a bot added from Explore came from: the ready-made bot's key
+/// (its file's name, e.g. `trip-planner`) and the version of that file it
+/// has (GitHub's id for the file; empty when oxbot matched an older bot to
+/// it and doesn't know which version).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadyOrigin {
+    /// The ready-made bot's key.
+    pub key: String,
+    /// The version of its file the bot's instructions came from.
+    pub version: String,
 }
 
 /// A bot's model settings. Every one is optional.
@@ -536,6 +550,12 @@ struct BotFile {
     /// Its page's name (see [`Bot::view`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     view: Option<String>,
+    /// The ready-made bot it was added from (see [`Bot::ready`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ready: Option<String>,
+    /// The version of that ready-made bot's file it has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ready_version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     openrouter: Option<LoopSettings>,
 }
@@ -705,6 +725,10 @@ impl Bot {
             lead: file.lead,
             helper_of: file.helper_of.and_then(|h| BotId::new(h).ok()),
             view: file.view.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()),
+            ready: file.ready.filter(|k| !k.trim().is_empty()).map(|key| ReadyOrigin {
+                key,
+                version: file.ready_version.unwrap_or_default(),
+            }),
             instructions,
             dir: dir.to_owned(),
         })
@@ -768,6 +792,8 @@ impl Bot {
             lead: false,
             helper_of: None,
             view: None,
+            ready: None,
+            ready_version: None,
         };
         write_file(&dir, &file)?;
         let md = dir.join("instructions.md");
@@ -900,6 +926,12 @@ impl Bot {
                 lead: self.lead,
                 helper_of: self.helper_of.as_ref().map(ToString::to_string),
                 view: self.view.clone(),
+                ready: self.ready.as_ref().map(|r| r.key.clone()),
+                ready_version: self
+                    .ready
+                    .as_ref()
+                    .map(|r| r.version.clone())
+                    .filter(|v| !v.is_empty()),
             },
         )
     }

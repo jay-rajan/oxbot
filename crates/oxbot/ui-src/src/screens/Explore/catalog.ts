@@ -1,6 +1,6 @@
-// Explore's words for what a ready-made bot uses, and whether the family
-// has one already. The bots themselves come from the home computer
-// (crates/oxbot-core/catalog), so the Mac and phones show the same list.
+// Explore's words for what a ready-made bot uses, and what the family
+// already added from it. The bots come from the home, which downloads them
+// from the jay-rajan/oxbot-bots repo, so the Mac and phones show the same list.
 
 export const CAPS: Record<string, { label: string; about: string }> = {
   web: { label: "Browses the web", about: "Looks things up in the home computer's own browser." },
@@ -17,7 +17,10 @@ export const CAPS: Record<string, { label: string; about: string }> = {
 export const KINDS = ["School", "Learning", "Home", "Health", "Fun", "Work"] as const;
 
 /** Whether a bot named `name` is already in `names` (any case). */
-export function added(name: string, names: readonly string[]): boolean {
-  const n = name.trim().toLowerCase();
-  return names.some((m) => m.trim().toLowerCase() === n);
+/** "Added as Divit's Planner", "Added as A and B", "Added as A, B and 2 more"; "" if none. */
+export function addedText(names: readonly string[]): string {
+  if (!names.length) return "";
+  if (names.length === 1) return `Added as ${names[0]}`;
+  if (names.length === 2) return `Added as ${names[0]} and ${names[1]}`;
+  return `Added as ${names[0]}, ${names[1]} and ${names.length - 2} more`;
 }
