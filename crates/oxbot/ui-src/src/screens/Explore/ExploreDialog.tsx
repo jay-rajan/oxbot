@@ -28,6 +28,8 @@ export function ExploreDialog() {
 function Explore({ close }: { close: () => void }) {
   const { send } = useApp();
   const ready = useSel((s) => s.home.readyBots);
+  // Before any early return: hooks run the same every time.
+  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const [shelf, setShelf] = useState<Shelf>("All");
   const [just, setJust] = useState<string[]>([]);
   const [open, setOpen] = useState<ReadyBot | null>(null);
@@ -63,7 +65,6 @@ function Explore({ close }: { close: () => void }) {
     );
   }
 
-  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const shown = (ready ?? []).filter((b) => shelf === "All" || b.kind === shelf);
   return (
     <DialogFrame id="exploreFrame" title="Explore bots" titleId="exTitle" onClose={close} closeId="exClose" className="explore" bodyClassName={move === "pop" ? "explore-body pop" : "explore-body"}>
