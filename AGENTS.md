@@ -25,6 +25,17 @@ lag for weeks. Everything else ships without the stores.
 Prefer the server or home side for anything likely to change. Put in the app
 only what must be there.
 
+## Checks before a UI change ships
+
+`npm run build` in `crates/oxbot/ui-src` (which the phone build scripts run)
+type-checks, then lints with **Biome** (`biome.json`), then builds. Biome
+fails the build on mistakes that crash the app at run time: a hook after an
+early return or in a condition (`useHookAtTopLevel`: Explore crashed this
+way), a list item without a key, a test left focused. Its warnings
+(array-index keys, effect dependencies) are guidance. Also run
+`npx vitest run`, which includes a test that the phone app's first screen
+(`app/dist/device.html`) parses.
+
 ## Old apps must keep working
 
 Families run different app versions against the same, newer home.

@@ -24,5 +24,6 @@ export function fitToVisible(win: Window = window): void {
   };
   vv.addEventListener("resize", fit);
   vv.addEventListener("scroll", fit);
+  // biome-ignore lint/suspicious/noFocusedTests: fits the page to the screen; not a test
   fit();
 }

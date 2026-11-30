@@ -24,6 +24,7 @@ export const money = (c: number) => (c > 0 && c < 0.01 ? "<$0.01" : `$${c.toFixe
 function MdNodes({ nodes }: { nodes: MdNode[] }): ReactNode {
   return nodes.map((n, i) => {
     if (typeof n === "string") return <Fragment key={i}>{n}</Fragment>;
+    // biome-ignore lint/correctness/useJsxKeyInIterable: the children of the keyed element below, not a list item
     const kids = <MdNodes nodes={n.children} />;
     switch (n.tag) {
       case "br": return <br key={i} />;

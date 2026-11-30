@@ -570,6 +570,7 @@ function RunSide({
 function MdNodes({ nodes }: { nodes: MdNode[] }): ReactNode {
   return nodes.map((n, i) => {
     if (typeof n === "string") return n;
+    // biome-ignore lint/correctness/useJsxKeyInIterable: the children of the keyed element below, not a list item
     const kids = <MdNodes nodes={n.children} />;
     switch (n.tag) {
       case "br":
