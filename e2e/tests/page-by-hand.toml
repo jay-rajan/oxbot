@@ -6,10 +6,9 @@ covers = ["crates/oxbot-core/src/view.rs", "crates/oxbot-core/src/hub/access.rs"
 expect_js = "(send({ type: 'create_bot', name: 'Japan Trip', instructions: 'You plan a family trip to Japan. Your Itinerary page uses the trail layout (view.json).', private: false, engine: null, models: [], view: 'Itinerary', ready: null }), true)"
 note = "A bot with an Itinerary page, as Explore's Trip Planner"
 [[step]]
-click = "Japan Trip"
-[[step]]
-expect = "No itinerary yet"
+wait_for = "No itinerary yet"
 timeout_ms = 10000
+note = "A new bot opens by itself: its empty page"
 [[step]]
 expect_js = "!!document.querySelector('#botPage .home-mode')"
 note = "The page has the same switch as every page (Split, page, Chat), not a header of its own"
