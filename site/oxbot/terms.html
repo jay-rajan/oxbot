@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terms of use · Oxbot Family and oxbot</title>
+<meta name="description" content="The terms for using Oxbot Family and oxbot.">
+<link rel="icon" href="/oxbot/img/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{--bg:#fafaf8;--fg:#141414;--muted:#5f5f5a;--line:#e4e4df;--card:#ffffff;--soft:#f2f2ee;--red:#E0242A;--red-soft:#fde8e8;
+--display:"Space Grotesk",system-ui,sans-serif;--body:Inter,system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#111110;--fg:#f0f0ee;--muted:#a3a39d;--line:#2c2c2a;--card:#1a1a19;--soft:#1f1f1d;--red:#F04148;--red-soft:#3a1517;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 var(--body);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+img{max-width:100%;height:auto;display:block}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:var(--display);line-height:1.15;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,6vw,60px);letter-spacing:-.02em}
+h2{font-size:clamp(28px,4vw,40px);letter-spacing:-.01em}
+h3{font-size:20px}
+p{margin:0}
+.x{color:var(--red)}
+.muted{color:var(--muted)}
+
+/* Header */
+header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:20px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font:700 26px var(--display)}
+.brand img{width:34px;height:34px;border-radius:8px}
+nav{margin-left:auto;display:flex;gap:22px;font-size:15px}
+nav a{text-decoration:none;color:var(--muted)}
+nav a:hover{color:var(--fg)}
+@media (max-width:640px){nav .hide-sm{display:none}}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;font-weight:600;text-decoration:none;font-size:16px}
+.btn.primary{background:var(--red);color:#fff}
+.btn.ghost{border:1px solid var(--line);background:var(--card)}
+
+/* Hero */
+.hero{padding:72px 0 40px;text-align:center}
+.hero p.lead{font-size:clamp(18px,2.2vw,21px);color:var(--muted);max-width:720px;margin:20px auto 0}
+.tags{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:24px}
+.tags span{background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;font-weight:500}
+.cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:30px}
+.shot{border-radius:14px;border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.12);overflow:hidden;background:var(--card)}
+.hero .shot{margin-top:48px}
+
+section{padding:72px 0}
+section.alt{background:var(--soft);border-block:1px solid var(--line)}
+.head{max-width:720px;margin-bottom:36px}
+.head p{margin-top:12px;color:var(--muted);font-size:18px}
+
+/* Pillars */
+.pillars{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.pillar{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.pillar .k{display:inline-block;font:600 13px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--red);margin-bottom:8px}
+.pillar p{color:var(--muted);margin-top:8px;font-size:16px}
+
+/* Feature rows */
+.feature{display:grid;grid-template-columns:1fr 1.5fr;gap:40px;align-items:center;margin-top:56px}
+.feature:first-of-type{margin-top:0}
+.feature.flip{grid-template-columns:1.5fr 1fr}
+.feature.flip .text{order:2}
+.feature .text p{color:var(--muted);margin-top:12px}
+.feature ul{margin:14px 0 0;padding-left:20px;color:var(--muted)}
+.feature li{margin:4px 0}
+@media (max-width:820px){.feature,.feature.flip{grid-template-columns:1fr;gap:20px}.feature.flip .text{order:0}}
+
+/* Phones */
+.phones{display:flex;gap:24px;justify-content:center;flex-wrap:wrap}
+.phone{width:260px;border-radius:30px;border:8px solid #141414;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.18);background:#fff}
+.phone-cap{text-align:center;margin-top:12px;font-size:15px;color:var(--muted);max-width:260px}
+
+/* Privacy list */
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px 32px;margin:0;padding:0;list-style:none}
+.checks li{padding-left:30px;position:relative}
+.checks li::before{content:"";position:absolute;left:0;top:.45em;width:16px;height:16px;border-radius:50%;background:var(--red-soft);box-shadow:inset 0 0 0 5px var(--red)}
+.checks b{display:block}
+.checks span{color:var(--muted);font-size:16px}
+
+/* Steps */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;counter-reset:s}
+.step{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;counter-increment:s}
+.step::before{content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--red);color:#fff;font:700 16px var(--display);margin-bottom:12px}
+.step p{color:var(--muted);margin-top:8px;font-size:16px}
+
+/* Apps */
+.apps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.app{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:8px}
+.app .status{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.app .status.ok{color:#1a8a3a}
+.app .status.soon{color:var(--muted)}
+.app p{color:var(--muted);font-size:16px}
+.app a.btn{margin-top:auto;align-self:flex-start}
+.cloud{margin-top:18px;border:1px dashed var(--line);border-radius:14px;padding:22px;display:flex;gap:16px;align-items:flex-start}
+.cloud .k{font:600 13px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--red)}
+.cloud p{color:var(--muted);margin-top:6px}
+
+footer{padding:40px 0 56px;border-top:1px solid var(--line);color:var(--muted);font-size:15px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center}
+footer .brand{font-size:20px;color:var(--fg)}
+footer .brand img{width:26px;height:26px}
+footer nav{margin-left:auto}
+</style>
+<style>
+.doc{max-width:760px;padding-top:48px;padding-bottom:72px}
+.doc h1{font-size:clamp(32px,5vw,44px)}
+.doc h2{font-size:22px;margin:36px 0 10px}
+.doc p,.doc li{color:var(--fg);max-width:68ch}
+.doc p+p{margin-top:12px}
+.doc ul{padding-left:22px}
+.doc li{margin:6px 0}
+.doc .meta{color:var(--muted);margin:8px 0 28px}
+.tbl{overflow-x:auto;margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid var(--line)}
+th{font-weight:600}
+</style>
+<style>
+.part{border-top:1px solid var(--line);margin-top:44px;padding-top:8px}
+.doc h3{font-size:18px;margin:26px 0 8px}
+.toc{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 8px}
+.toc a{background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:6px 14px;text-decoration:none;font-size:15px;font-weight:500}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="/oxbot"><img src="/oxbot/img/icon.png" alt=""><span>o<span class="x">x</span>bot</span></a>
+    <nav>
+      <a class="hide-sm" href="/oxbot#what">What it does</a>
+      <a class="hide-sm" href="/oxbot#privacy">Privacy</a>
+      <a class="hide-sm" href="/oxbot/setup">Set it up</a>
+      <a href="/oxbot#get">Get oxbot</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap doc">
+<h1>Terms of use</h1>
+<p class="meta">Oxbot Family and oxbot · Publisher: Jayadev Rajan, Canada · Questions: <a href="mailto:support@laughtr.ai">support@laughtr.ai</a></p>
+<nav class="toc" aria-label="On this page"><a href="#family">Oxbot Family (cloud)</a><a href="#mac">oxbot on your own Mac</a><a href="/oxbot/privacy">Privacy policy</a></nav>
+<section class="part" id="family">
+<h2>Oxbot Family</h2>
+<p class="meta">Effective November 30, 2026 · Applies to Oxbot Family on iPhone and Android, with a family's own cloud computer</p>
+
+      <h3>1. What Oxbot Family is</h3>
+      <p>
+        Oxbot Family gives your family its own private cloud computer (your home), a shared planner, and, on Premium, bots that chat, run on a schedule, browse the web and use
+        sites you sign in to. We run the cloud computer for you. Features may change as we improve the service.
+      </p>
+
+      <h3>2. Who may use it</h3>
+      <ul>
+        <li>The owner, who signs up the family, must be 18 or older. The owner and the administrators are responsible for who they add and for keeping their devices secure.</li>
+        <li>Anyone under 18 may use it only with a kid account (section 4), set up and supervised by an administrator.</li>
+      </ul>
+
+      <h3>3. Plans</h3>
+      <ul>
+        <li><b>Family Planner:</b> free, without AI. Your planner, lists and pages, synced on your devices. We may change or limit it with notice.</li>
+        <li><b>Premium:</b> a monthly price with an AI allowance that starts again each month. A trial is Premium for a limited time with a smaller allowance; it ends by itself, and you pay nothing unless you choose Premium.</li>
+        <li><b>More AI:</b> you can add more for a month. It's used after your monthly allowance.</li>
+        <li>AI use is shown as a share of what your plan includes. When it's used up, bots stop using AI until next month or until you add more; your planner keeps working.</li>
+      </ul>
+
+      <h3>4. Kid accounts (under 18)</h3>
+      <p>An administrator can mark someone in the family as under 18 in Settings → People. For that person:</p>
+      <ul>
+        <li>Every message is checked by AI before a bot sees it. A message a parent should see first waits for an administrator to allow it or say no.</li>
+        <li>Every photo and file they send waits for an administrator's approval before a bot can see it.</li>
+        <li>Every request from their chats that needs a yes (a click on a website, a schedule, a script) goes to the administrators, never to them.</li>
+        <li>Bots are told to answer them as a child: kindly, simply and suited to their age.</li>
+      </ul>
+      <p>These checks lower the risk but aren't perfect: AI can miss things or get them wrong. An adult should supervise. Don't let anyone under 18 use Oxbot Family without a kid account.</p>
+
+      <h3>5. Sign-ins, and bots acting for you</h3>
+      <ul>
+        <li>You choose which sites to sign in to in your home's browser, and which bots use them. You're responsible for having the right to use those accounts and for following those sites' terms, including any limits on automated use.</li>
+        <li>Bots ask before they change something on a website (sending, posting, buying, booking, deleting, uploading). Paying, booking, deleting and uploads always ask.</li>
+      </ul>
+
+      <h3>6. What bots may not be used for</h3>
+      <ul>
+        <li>Getting around a website's bot checks, CAPTCHAs or rules on automated access.</li>
+        <li>Signing in to accounts that aren't yours, or using someone else's account without permission.</li>
+        <li>Collecting personal information about other people without their consent.</li>
+        <li>Breaking the law, harassing or harming anyone, including children, or trying to get around your plan's AI allowance or our security.</li>
+      </ul>
+      <p>We may suspend a family that does.</p>
+
+      <h3>7. AI answers can be wrong</h3>
+      <p>Bots make mistakes. Check anything important (prices, dates, health, money, legal or safety matters) before relying on it. Oxbot Family isn't professional advice.</p>
+
+      <h3>8. Your content</h3>
+      <p>
+        Your family's content belongs to your family. You let us store it on your cloud computer, back it up, and process it to run the service, including sending requests to AI
+        providers. We don't use it to train AI or for advertising.
+      </p>
+
+      <h3>9. Availability and ending</h3>
+      <p>
+        We aim to keep the service running but can't promise it will always be available or error-free; your cloud computer sleeps when unused and wakes when you open the app. You
+        can close your family's account at any time, and we then delete its data as the Privacy policy says. We may end the service or an account with notice, or sooner for serious
+        breaches of these terms.
+      </p>
+
+      <h3>10. No warranty</h3>
+      <p>
+        Oxbot Family is provided "as is", to the extent the law allows. We aren't liable for what bots do on websites you let them use, or for how third-party sites handle your data,
+        to the extent the law allows. Nothing here limits rights you have under consumer law.
+      </p>
+
+      <h3>11. Changes and contact</h3>
+      <p>We'll tell you in the app or by email before changes that matter take effect. Questions: <a href="mailto:support@laughtr.ai">support@laughtr.ai</a>.</p>
+</section>
+<section class="part" id="mac">
+<h2>oxbot on your own Mac</h2>
+<p class="meta">Effective November 20, 2026 · Applies to oxbot for Mac, and the iPhone and Android apps paired with a Mac</p>
+
+      <h3>1. What oxbot is</h3>
+      <p>
+        oxbot runs on your Mac, the home computer. Its bots answer questions and browse the web for the people in your home. Phones and other devices pair with the home computer
+        and connect only to it. The publisher of oxbot runs no servers that receive your data.
+      </p>
+
+      <h3>2. Who may use it</h3>
+      <ul>
+        <li>The owner, who installs oxbot and connects the home's OpenRouter account, must be 18 or older and accepts OpenRouter's terms (openrouter.ai/terms).</li>
+        <li>Other people in the home use it with the owner's permission. The owner and the administrators are responsible for them.</li>
+        <li>Anyone under 18 may use oxbot only with a kid account (section 3), set up and supervised by an administrator.</li>
+      </ul>
+
+      <h3>3. Kid accounts (under 18)</h3>
+      <p>An administrator can mark someone in the home as under 18 in Settings → People. For that person:</p>
+      <ul>
+        <li>Every message is checked by AI before a bot sees it. A message a parent should see first waits for an administrator to allow it or say no.</li>
+        <li>Every photo and file they send waits for an administrator's approval before a bot can see it.</li>
+        <li>Every request from their chats that needs a yes (a click on a website, a schedule, a script) goes to the administrators, never to them.</li>
+        <li>Bots are told to answer them as a child: kindly, simply and suited to their age.</li>
+      </ul>
+      <p>
+        <b>Their messages go to AI models through the home's OpenRouter account, like everyone else's.</b> OpenRouter's terms require its users to be 18 or older. The home's account belongs to
+        the owner, and the owner and administrators are responsible for supervising a kid's use of oxbot and for deciding that it's right for them.
+      </p>
+      <p>These checks lower the risk but aren't perfect: AI can miss things or get them wrong. An adult should supervise. Don't let anyone under 18 use oxbot without a kid account.</p>
+
+      <h3>4. Your AI account and costs</h3>
+      <p>
+        oxbot uses one OpenRouter account per home. You pay OpenRouter directly for any paid models; oxbot charges nothing. You're responsible for all use and charges on that account,
+        including use by people in your home.
+      </p>
+
+      <h3>5. What bots may not be used for</h3>
+      <ul>
+        <li>Getting around a website's bot checks, CAPTCHAs or rules on automated access.</li>
+        <li>Signing in to accounts that aren't yours, or using someone else's account without permission.</li>
+        <li>Collecting personal information about other people without their consent.</li>
+        <li>Breaking the law, harassing or harming anyone, including children, or breaking OpenRouter's or a model's terms.</li>
+      </ul>
+      <p>oxbot asks before a bot changes something on a website (sending, posting, buying, booking, deleting, uploading). Paying, booking, deleting and uploads always ask.</p>
+
+      <h3>6. AI answers can be wrong</h3>
+      <p>Bots make mistakes. Check anything important (prices, dates, health, money, legal or safety matters) before relying on it. oxbot isn't professional advice.</p>
+
+      <h3>7. Open source, no warranty</h3>
+      <p>
+        oxbot is open source under the MIT or Apache 2.0 license, at your choice, and includes other open-source software under its own licenses. It's provided "as is", without
+        warranties, to the extent the law allows. The publisher isn't liable for what bots do on websites you let them use, for charges on your OpenRouter account, or for how third
+        parties handle your data, to the extent the law allows. Nothing here limits rights you have under consumer law.
+      </p>
+
+      <h3>8. Changes and contact</h3>
+      <p>New versions of these terms come with oxbot updates. Questions: <a href="https://github.com/jay-rajan/oxbot/issues">github.com/jay-rajan/oxbot/issues</a>.</p>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="/oxbot"><img src="/oxbot/img/icon.png" alt=""><span>o<span class="x">x</span>bot</span></a>
+    
+    <nav>
+      <a href="/oxbot/terms">Terms</a>
+      <a href="/oxbot/privacy">Privacy</a>
+      <a href="https://github.com/jay-rajan/oxbot">GitHub</a>
+      <a href="/oxbot/support">Support</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,6 +1,8 @@
 // oxbot's Terms of use and Privacy policy, as the app shows them: in
 // Settings → Terms & privacy, and on the owner's welcome. One text, so both
 // say the same. The store listings link to the same policy on the web.
+// A home on a Mac and a family's cloud home (Oxbot Family: `cloud`) have
+// their own: the cloud runs servers that hold the family's data.
 import "./legal.css";
 
 /** When this version took effect. */
@@ -8,7 +10,11 @@ export const LEGAL_DATE = "November 20, 2026";
 /** Where to ask about them. */
 export const CONTACT = "github.com/jay-rajan/oxbot/issues";
 
-export function TermsText() {
+/** Where to ask about Oxbot Family's terms and privacy. */
+export const CLOUD_CONTACT = "support@laughtr.ai";
+
+export function TermsText({ cloud = false }: { cloud?: boolean }) {
+  if (cloud) return <CloudTermsText />;
   return (
     <div className="legal-text" id="termsText">
       <h3>Terms of use</h3>
@@ -72,7 +78,8 @@ export function TermsText() {
   );
 }
 
-export function PrivacyText() {
+export function PrivacyText({ cloud = false }: { cloud?: boolean }) {
+  if (cloud) return <CloudPrivacyText />;
   return (
     <div className="legal-text" id="privacyText">
       <h3>Privacy policy</h3>
@@ -119,6 +126,56 @@ export function PrivacyText() {
 
       <h4>Changes and contact</h4>
       <p>New versions of this policy come with oxbot updates. Questions: {CONTACT}.</p>
+    </div>
+  );
+}
+
+/** Oxbot Family's terms and privacy, in full, on the web: the one text,
+ *  changed there without an app release (laughtr.ai/oxbot). The app shows
+ *  a short summary and opens these. */
+export const CLOUD_TERMS_URL = "https://laughtr.ai/oxbot/terms#family";
+export const CLOUD_PRIVACY_URL = "https://laughtr.ai/oxbot/privacy#family";
+
+/** Oxbot Family's terms: a short summary; the full text is on the web. */
+function CloudTermsText() {
+  return (
+    <div className="legal-text" id="termsText">
+      <h3>Terms of use</h3>
+      <ul>
+        <li>The owner, who signs up the family, must be 18 or older. Anyone under 18 uses Oxbot Family only with a kid account, set up and supervised by an administrator.</li>
+        <li>The Family Planner is free, without AI. Premium adds AI with a monthly allowance; a trial ends by itself.</li>
+        <li>You choose which sites to sign in to in your home's browser, and follow their rules. Bots ask before they send, post, buy, book, delete or upload anything.</li>
+        <li>AI can be wrong: check anything important before relying on it.</li>
+        <li>Your family's content belongs to your family. We don't use it to train AI or for advertising.</li>
+      </ul>
+      <p>
+        <a href={CLOUD_TERMS_URL} target="_blank" rel="noopener noreferrer">
+          Read the full Terms of use
+        </a>{" "}
+        (laughtr.ai/oxbot/terms). Questions: {CLOUD_CONTACT}.
+      </p>
+    </div>
+  );
+}
+
+/** Oxbot Family's privacy policy: a short summary; the full text is on the web. */
+function CloudPrivacyText() {
+  return (
+    <div className="legal-text" id="privacyText">
+      <h3>Privacy policy</h3>
+      <ul>
+        <li>Your family's plans, chats and files live on your family's own cloud computer, encrypted with your family's own key. Today that's in Toronto, Canada; we'll tell you before your data moves to another region.</li>
+        <li>You type passwords for other sites into your home's browser yourself: we never receive them.</li>
+        <li>We keep your account and usage counts, never what you said. We don't sell your data or show ads.</li>
+        <li>On Premium, what you ask a bot goes to Google's Vertex AI to get the answer.</li>
+        <li>We don't look at your family's content; access is limited and recorded.</li>
+      </ul>
+      <p>
+        <a href={CLOUD_PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+          Read the full Privacy policy
+        </a>{" "}
+        (laughtr.ai/oxbot/privacy). Questions: {CLOUD_CONTACT}.
+      </p>
     </div>
   );
 }

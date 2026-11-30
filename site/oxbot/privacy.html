@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy policy · Oxbot Family and oxbot</title>
+<meta name="description" content="How Oxbot Family and oxbot handle your family's data.">
+<link rel="icon" href="/oxbot/img/icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{--bg:#fafaf8;--fg:#141414;--muted:#5f5f5a;--line:#e4e4df;--card:#ffffff;--soft:#f2f2ee;--red:#E0242A;--red-soft:#fde8e8;
+--display:"Space Grotesk",system-ui,sans-serif;--body:Inter,system-ui,sans-serif;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#111110;--fg:#f0f0ee;--muted:#a3a39d;--line:#2c2c2a;--card:#1a1a19;--soft:#1f1f1d;--red:#F04148;--red-soft:#3a1517;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 var(--body);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+img{max-width:100%;height:auto;display:block}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:var(--display);line-height:1.15;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,6vw,60px);letter-spacing:-.02em}
+h2{font-size:clamp(28px,4vw,40px);letter-spacing:-.01em}
+h3{font-size:20px}
+p{margin:0}
+.x{color:var(--red)}
+.muted{color:var(--muted)}
+
+/* Header */
+header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+header .wrap{display:flex;align-items:center;gap:20px;height:64px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;font:700 26px var(--display)}
+.brand img{width:34px;height:34px;border-radius:8px}
+nav{margin-left:auto;display:flex;gap:22px;font-size:15px}
+nav a{text-decoration:none;color:var(--muted)}
+nav a:hover{color:var(--fg)}
+@media (max-width:640px){nav .hide-sm{display:none}}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border-radius:999px;font-weight:600;text-decoration:none;font-size:16px}
+.btn.primary{background:var(--red);color:#fff}
+.btn.ghost{border:1px solid var(--line);background:var(--card)}
+
+/* Hero */
+.hero{padding:72px 0 40px;text-align:center}
+.hero p.lead{font-size:clamp(18px,2.2vw,21px);color:var(--muted);max-width:720px;margin:20px auto 0}
+.tags{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:24px}
+.tags span{background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;font-weight:500}
+.cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:30px}
+.shot{border-radius:14px;border:1px solid var(--line);box-shadow:0 20px 60px rgba(0,0,0,.12);overflow:hidden;background:var(--card)}
+.hero .shot{margin-top:48px}
+
+section{padding:72px 0}
+section.alt{background:var(--soft);border-block:1px solid var(--line)}
+.head{max-width:720px;margin-bottom:36px}
+.head p{margin-top:12px;color:var(--muted);font-size:18px}
+
+/* Pillars */
+.pillars{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.pillar{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px}
+.pillar .k{display:inline-block;font:600 13px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--red);margin-bottom:8px}
+.pillar p{color:var(--muted);margin-top:8px;font-size:16px}
+
+/* Feature rows */
+.feature{display:grid;grid-template-columns:1fr 1.5fr;gap:40px;align-items:center;margin-top:56px}
+.feature:first-of-type{margin-top:0}
+.feature.flip{grid-template-columns:1.5fr 1fr}
+.feature.flip .text{order:2}
+.feature .text p{color:var(--muted);margin-top:12px}
+.feature ul{margin:14px 0 0;padding-left:20px;color:var(--muted)}
+.feature li{margin:4px 0}
+@media (max-width:820px){.feature,.feature.flip{grid-template-columns:1fr;gap:20px}.feature.flip .text{order:0}}
+
+/* Phones */
+.phones{display:flex;gap:24px;justify-content:center;flex-wrap:wrap}
+.phone{width:260px;border-radius:30px;border:8px solid #141414;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.18);background:#fff}
+.phone-cap{text-align:center;margin-top:12px;font-size:15px;color:var(--muted);max-width:260px}
+
+/* Privacy list */
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px 32px;margin:0;padding:0;list-style:none}
+.checks li{padding-left:30px;position:relative}
+.checks li::before{content:"";position:absolute;left:0;top:.45em;width:16px;height:16px;border-radius:50%;background:var(--red-soft);box-shadow:inset 0 0 0 5px var(--red)}
+.checks b{display:block}
+.checks span{color:var(--muted);font-size:16px}
+
+/* Steps */
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px;counter-reset:s}
+.step{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;counter-increment:s}
+.step::before{content:counter(s);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--red);color:#fff;font:700 16px var(--display);margin-bottom:12px}
+.step p{color:var(--muted);margin-top:8px;font-size:16px}
+
+/* Apps */
+.apps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.app{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:24px;display:flex;flex-direction:column;gap:8px}
+.app .status{font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.app .status.ok{color:#1a8a3a}
+.app .status.soon{color:var(--muted)}
+.app p{color:var(--muted);font-size:16px}
+.app a.btn{margin-top:auto;align-self:flex-start}
+.cloud{margin-top:18px;border:1px dashed var(--line);border-radius:14px;padding:22px;display:flex;gap:16px;align-items:flex-start}
+.cloud .k{font:600 13px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--red)}
+.cloud p{color:var(--muted);margin-top:6px}
+
+footer{padding:40px 0 56px;border-top:1px solid var(--line);color:var(--muted);font-size:15px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center}
+footer .brand{font-size:20px;color:var(--fg)}
+footer .brand img{width:26px;height:26px}
+footer nav{margin-left:auto}
+</style>
+<style>
+.doc{max-width:760px;padding-top:48px;padding-bottom:72px}
+.doc h1{font-size:clamp(32px,5vw,44px)}
+.doc h2{font-size:22px;margin:36px 0 10px}
+.doc p,.doc li{color:var(--fg);max-width:68ch}
+.doc p+p{margin-top:12px}
+.doc ul{padding-left:22px}
+.doc li{margin:6px 0}
+.doc .meta{color:var(--muted);margin:8px 0 28px}
+.tbl{overflow-x:auto;margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px;border-bottom:1px solid var(--line)}
+th{font-weight:600}
+</style>
+<style>
+.part{border-top:1px solid var(--line);margin-top:44px;padding-top:8px}
+.doc h3{font-size:18px;margin:26px 0 8px}
+.toc{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 8px}
+.toc a{background:var(--soft);border:1px solid var(--line);border-radius:999px;padding:6px 14px;text-decoration:none;font-size:15px;font-weight:500}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="brand" href="/oxbot"><img src="/oxbot/img/icon.png" alt=""><span>o<span class="x">x</span>bot</span></a>
+    <nav>
+      <a class="hide-sm" href="/oxbot#what">What it does</a>
+      <a class="hide-sm" href="/oxbot#privacy">Privacy</a>
+      <a class="hide-sm" href="/oxbot/setup">Set it up</a>
+      <a href="/oxbot#get">Get oxbot</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap doc">
+<h1>Privacy policy</h1>
+<p class="meta">Oxbot Family and oxbot · Publisher: Jayadev Rajan, Canada · Questions: <a href="mailto:support@laughtr.ai">support@laughtr.ai</a></p>
+<nav class="toc" aria-label="On this page"><a href="#family">Oxbot Family (cloud)</a><a href="#mac">oxbot on your own Mac</a><a href="/oxbot/terms">Terms of use</a></nav>
+
+<section class="part" id="family">
+<h2>Oxbot Family</h2>
+<p class="meta">Effective November 30, 2026 · Applies to Oxbot Family on iPhone and Android, with a family's own cloud computer</p>
+<p><b>In short:</b> your family's plans, chats and files live on your family's own cloud computer, encrypted with your family's own key. We keep account details and usage counts, never what you said. We don't sell your data, show ads, or train AI on it. On Premium, what you ask a bot goes to Google's Vertex AI to get the answer.</p>
+
+<h3>Where it's kept</h3>
+<p>Your family's cloud computer, its disks and our accounts database are on Google Cloud. <b>Today that's Toronto, Canada, for every family.</b> As we grow we may run homes in other regions, usually near the families they serve. We'll tell you before your family's data moves to another region.</p>
+
+<h3>On your family's cloud computer</h3>
+<p>Chats, bots and their notes, schedules, the family Calendar, Groceries, Meal Plan and Records, your plans and pages, the files and photos you send, and the sign-ins and cookies of sites you sign in to in your home's browser. Its disks are encrypted with a key that belongs to your family alone, and backed up each night; backups are kept 7 days.</p>
+
+<h3>Sign-ins to other sites, including email</h3>
+<p>If you sign in to a site in your home's browser (for example Gmail, a school portal or an insurer), you type your password there yourself: we never receive it. The browser keeps you signed in, as any browser does, so the bots you allow can read the site and act there for you: for example, read your email to find school notices. Bots ask before they send, post, buy, book, delete or upload anything. You can sign out of any site, or all of them, in Settings → Websites.</p>
+
+<h3>What we keep</h3>
+<ul>
+<li><b>Your account:</b> the family's name, the owner's name and email, the names and roles of the people you add, and your devices' names.</li>
+<li><b>Usage:</b> for each AI request, when, which model, how much it used and what it cost; and each day, which bots were used by whom (by the name you gave them). Never what was asked or answered.</li>
+<li><b>Technical logs:</b> errors and timings, to keep the service working.</li>
+</ul>
+
+<h3>Who can see your data</h3>
+<ul>
+<li><b>Your family:</b> the people and devices you add. Administrators can see a kid's chats and approve what they send.</li>
+<li><b>Us:</b> your account and usage counts. We don't look at your family's content. Our administrators technically could, so that access is limited and recorded, and used only when you ask us to help with a problem, to protect the service or someone's safety, or when the law requires it.</li>
+<li><b>Services that run parts of Oxbot Family for us</b>, and may use your data only for that: Google Cloud (hosting, and AI through Google Vertex AI), SendGrid (email), Apple and Google (the app stores).</li>
+</ul>
+<p>We don't sell or rent your data, and don't use it for advertising.</p>
+
+<h3>What leaves your cloud computer</h3>
+<div class="tbl"><table>
+<thead><tr><th>What</th><th>To whom</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>On Premium or a trial: your request to a bot, the parts of pages and emails it reads for it, and its instructions</td><td>Google Vertex AI, through our service, in Canada or the United States</td><td>To get the AI's answer. Google doesn't use them to train its models</td></tr>
+<tr><td>Ordinary web traffic</td><td>The websites your bots visit</td><td>Browsing, as any browser does</td></tr>
+</tbody></table></div>
+<p>The Family Planner (free) sends nothing to AI providers.</p>
+
+<h3>The phone apps</h3>
+<ul>
+<li><b>Where your data goes:</b> only to your family's cloud computer, which your phone checks is your own, and to our accounts service to sign in and wake it.</li>
+<li><b>Camera:</b> used to scan a pairing code, and to take a photo only when you choose to send one.</li>
+<li><b>Kept on the phone:</b> a copy of recent chats and your family's records, so they open quickly. Unpairing the phone deletes them.</li>
+<li><b>Not collected:</b> location, contacts, advertising identifiers, analytics or crash reports.</li>
+</ul>
+
+<h3>Children</h3>
+<p>Oxbot Family is set up by an adult, who must be 18 or older. Anyone under 18 uses it only with a kid account, set up and supervised by an administrator. For them, every message is checked by AI before a bot sees it; messages that need a parent, and every photo or file, wait for an administrator; anything that needs a yes goes to the administrators; and bots answer them as a child. Their messages go to AI models like everyone else's, and are kept on your family's cloud computer.</p>
+
+<h3>Keeping and deleting data</h3>
+<p>Deleting a bot removes its chats. Closing your family's account deletes its cloud computer and disks; backups expire within 7 days after. Unpairing a phone removes what it kept. Requests already sent to Vertex AI follow Google's retention rules for it. To close your account, or to see, correct or get a copy of your information, write to <a href="mailto:support@laughtr.ai">support@laughtr.ai</a>.</p>
+
+<h3>Changes</h3>
+<p>The current version is always on this page, with its date. We'll tell you in the app or by email before changes that matter take effect.</p>
+</section>
+
+<section class="part" id="mac">
+<h2>oxbot on your own Mac</h2>
+<p class="meta">Effective November 20, 2026 · Applies to oxbot for Mac, and the iPhone and Android apps paired with a Mac</p>
+
+<p><b>In short:</b> oxbot runs on your own Mac. Its publisher has no servers that receive your data, and the apps have no ads, analytics or tracking. The phone apps talk only to your own Mac.</p>
+
+<h3>How oxbot works</h3>
+<p>The Mac app is your household's home computer: it runs the bots, their web browser, your chats and your family's records. The iPhone and Android apps pair with that Mac by scanning a QR code it shows, and connect only to it.</p>
+
+<h3>What stays on your Mac</h3>
+<ul>
+<li>Chats, bot settings, schedules, the family Calendar, Groceries, Meal Plan and Records.</li>
+<li>Files and photos you send to bots.</li>
+<li>Websites' sign-ins and cookies, in oxbot's own browser.</li>
+<li>Usage records, and your AI account key (in the Mac's Keychain).</li>
+</ul>
+<p>None of this is sent to oxbot's publisher.</p>
+
+<h3>What leaves your Mac, and to whom</h3>
+<div class="tbl"><table>
+<thead><tr><th>What</th><th>To whom</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Your request to a bot, the parts of web pages it reads, and its instructions</td><td>OpenRouter, through your household's own account, and the AI model provider it routes to</td><td>To get the AI's answer</td></tr>
+<tr><td>Ordinary web traffic</td><td>The websites your bots visit</td><td>Browsing, as any browser does</td></tr>
+<tr><td>A request for the latest version</td><td>GitHub (github.com)</td><td>Checking for and downloading oxbot updates</td></tr>
+</tbody></table></div>
+<p>OpenRouter's and the model providers' own privacy policies apply to what reaches them. oxbot turns OpenRouter's prompt logging off.</p>
+
+<h3>The phone apps</h3>
+<ul>
+<li><b>Where your data goes:</b> only to your paired Mac. The phone apps don't send data to the publisher or anyone else.</li>
+<li><b>Camera:</b> used to scan the pairing QR code, and to take a photo only when you choose to send one to a bot.</li>
+<li><b>Photos and files:</b> only the ones you pick are sent, to your Mac.</li>
+<li><b>Kept on the phone:</b> a copy of recent chats and your family's records, so they open quickly. Unpairing the phone deletes them.</li>
+<li><b>Not collected:</b> location, contacts, advertising identifiers, analytics or crash reports.</li>
+</ul>
+
+<h3>Children</h3>
+<p>oxbot is set up and run by an adult, who must be 18 or older. An administrator can mark a household member as under 18. For that person, every message is checked by AI before a bot sees it; messages that need a parent, and every photo or file, wait for an administrator's approval; their requests go to the administrators; and bots answer them as a child.</p>
+<p><b>Their messages go to AI models through the home's OpenRouter account, like everyone else's,</b> and are kept on the Mac like everyone else's. OpenRouter's terms require its users to be 18 or older: the owner and administrators are responsible for supervising a kid's use. Administrators can see a kid's chats. The publisher collects nothing from them.</p>
+
+<h3>Keeping and deleting data</h3>
+<p>Everything oxbot keeps is on your devices. Deleting a bot removes its chats; uninstalling oxbot and deleting its data folder removes everything on the Mac; unpairing a phone removes what it kept. Data that already reached OpenRouter or a model provider follows their retention rules.</p>
+
+<h3>Changes</h3>
+<p>If this policy changes, the new version is posted here with its date.</p>
+
+<h3>Contact</h3>
+<p>Questions about privacy: <a href="mailto:support@laughtr.ai">support@laughtr.ai</a>. Publisher: Jayadev Rajan, Canada.</p>
+
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="/oxbot"><img src="/oxbot/img/icon.png" alt=""><span>o<span class="x">x</span>bot</span></a>
+    
+    <nav>
+      <a href="/oxbot/terms">Terms</a>
+      <a href="/oxbot/privacy">Privacy</a>
+      <a href="https://github.com/jay-rajan/oxbot">GitHub</a>
+      <a href="/oxbot/support">Support</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

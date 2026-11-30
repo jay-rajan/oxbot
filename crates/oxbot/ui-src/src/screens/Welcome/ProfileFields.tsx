@@ -88,17 +88,17 @@ export function ProfileFields({
             I'm 18 or older.
           </Checkbox>
           <Checkbox data-confirm="terms" checked={draft.terms} onChange={(e) => set({ terms: e.target.checked })}>
-            I accept oxbot's <LegalLink onOpen={() => openLegal("terms")}>Terms of use</LegalLink> and{" "}
+            I accept {view.ai_from_service ? "Oxbot Family's" : "oxbot's"} <LegalLink onOpen={() => openLegal("terms")}>Terms of use</LegalLink> and{" "}
             <LegalLink onOpen={() => openLegal("privacy")}>Privacy policy</LegalLink>, including how kid accounts work
             {view.ai_from_service ? "." : <>, and OpenRouter's terms (openrouter.ai/terms) for the home's AI account.</>}
           </Checkbox>
           <details className="legal-read" id={`${boxId}Terms`} open={reading === "terms"} onToggle={(e) => onToggle("terms", e.currentTarget.open)}>
             <summary>Terms of use</summary>
-            <TermsText />
+            <TermsText cloud={view.ai_from_service} />
           </details>
           <details className="legal-read" id={`${boxId}Privacy`} open={reading === "privacy"} onToggle={(e) => onToggle("privacy", e.currentTarget.open)}>
             <summary>Privacy policy</summary>
-            <PrivacyText />
+            <PrivacyText cloud={view.ai_from_service} />
           </details>
         </div>
       ) : null}

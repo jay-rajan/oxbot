@@ -1,0 +1,102 @@
+# AGENTS.md
+
+Read this before changing oxbot. It covers how changes reach families once the
+apps are in the App Store and Google Play. Getting this wrong strands families
+on broken or untruthful apps that can't be fixed quickly.
+
+## The apps are released: every change is either a store release or not
+
+The phone apps (iPhone, Android: "Oxbot Family") carry their **own copy of the
+screens** (`crates/oxbot/ui-src`, bundled at build time). A change there
+reaches families only through a store release, days later, and some phones
+lag for weeks. Everything else ships without the stores.
+
+| Change | Lives in | Needs a store release? | How it ships |
+|---|---|---|---|
+| Ready-made bots: catalog, instructions, pages | `oxbot-bots`, read by each home | No | The home reads the catalog |
+| Home behavior: schedules, idle, sync, tools, pacing | The home (this repo's server crates, oxbot-cloud's home image) | No | New home image; homes move to it when they restart |
+| Plans, prices, trials, AI allowance | oxbot-cloud accounts | No | Deploy accounts or change a setting |
+| AI provider (OpenRouter → Vertex AI) | oxbot-cloud Router (and little in the home) | No | Deploy the Router |
+| Screens, layouts, words in the app, Explore UI | `crates/oxbot/ui-src` (bundled) | **Yes** | Store release |
+| Pairing, camera, notifications, sign-up, native code | `app/src-tauri` | **Yes** | Store release |
+| Terms of use and Privacy policy (full text) | `site/oxbot/terms.html`, `privacy.html`, served at laughtr.ai/oxbot/terms and /privacy | No | Publish the page (see "Terms and privacy") |
+| The in-app summary of them | `ui-src/src/screens/Settings/Legal.tsx` | Yes | Store release: keep it short and stable |
+
+Prefer the server or home side for anything likely to change. Put in the app
+only what must be there.
+
+## Old apps must keep working
+
+Families run different app versions against the same, newer home.
+
+- Changes between the app and the home (`oxbot-protocol`, the WebSocket
+  messages) must be **backward-compatible**: add optional fields with defaults
+  (`#[serde(default)]`); never rename or remove a field, a message, or change
+  a field's meaning, while released apps still use it.
+- The home must cope with an app that doesn't know a new message, and the app
+  with a home that sends one it doesn't know.
+- Need to drop support for an old app? Use a **minimum-version check**
+  (accounts tells an app that's too old to ask for an update). [To build
+  before store release.]
+
+## Releasing an app update
+
+1. Bump the version (`app/src-tauri/tauri*.conf.json`; iOS `bundleVersion`;
+   Android `versionCode`). Each upload needs a higher build number.
+2. Build release builds; never ship the debug builds made by
+   `scripts/ios-cloud-build.sh` and `scripts/android-build.sh`.
+3. **Test on our own devices first:** TestFlight internal testers (no Apple
+   review) and Google Play internal testing.
+4. Promote **the same build** to production, with Apple's phased release and
+   Google Play's staged rollout. Pause or halt if something's wrong.
+5. Expect 1–3 days from build to most families; review can add more.
+
+Never change released app identities: the app ids (`identifier`,
+`applicationId`) are permanent once published. The name families see is
+**Oxbot Family** (`CFBundleDisplayName` in `app/src-tauri/Info.ios.plist` and
+`gen/apple/.../Info.plist`; `app_name` in Android `strings.xml`).
+
+## Home updates
+
+Homes move to the current home image (accounts' `HOME_IMAGE`, from
+oxbot-cloud's `home_image` in Terraform) **the next time they wake**: accounts
+checks each sleeping home's image before waking it, sets the new one, and the
+home starts fresh on it (`families/compute.py`, `update_image`). A home that's
+awake moves on a later wake. So a home release reaches every family within
+about a day, with no store involved.
+
+- Test a new home image on our own home first (switch it by hand), then set
+  `home_image` for everyone.
+- The home must keep working with apps already in families' hands (above).
+
+## Terms and privacy must stay true
+
+- **The full text is on the web**: laughtr.ai/oxbot/terms and
+  laughtr.ai/oxbot/privacy, one page each, with Oxbot Family (cloud, `#family`)
+  first and oxbot on your own Mac (`#mac`) after. Source: `site/oxbot/`.
+  Publish:
+  `gcloud storage cp site/oxbot/privacy.html gs://laughtr-platform-oxbot/oxbot/privacy --content-type=text/html --cache-control="public,max-age=300"`
+  (and `terms`), then
+  `gcloud compute url-maps invalidate-cdn-cache laughtr-urlmap --path "/oxbot/privacy" --project laughtr-platform`.
+  Change the effective date when the meaning changes.
+- The app shows a **short summary** of Oxbot Family's terms and privacy on
+  cloud homes, linking to those pages (`CloudTermsText`, `CloudPrivacyText` in
+  `Legal.tsx`, chosen by `profile.ai_from_service`); a Mac home shows the Mac
+  text. The owner accepts them at their first sign-in. Keep the summary to
+  things that rarely change: the pages carry the detail.
+- They must describe **what the service actually does**. When a change
+  affects what data is collected, where it's kept (regions: Toronto today),
+  who processes it (Google Cloud, Vertex AI, SendGrid, the app stores), what
+  bots can do, kid accounts, or deletion, **update the terms and privacy in
+  the same change**, and the draft for legal review
+  ("Oxbot Family: Privacy Policy and Terms", Google Docs).
+- Don't name a provider or promise a protection that isn't live. (They say
+  Vertex AI: the move from OpenRouter must be done before strangers sign up.)
+- Store disclosures (Apple's privacy label, Google Play's Data safety form)
+  must match the privacy policy.
+
+## Before store submission (open)
+
+- In-app account deletion (both stores require it).
+- Minimum-version check.
+- Release builds and signing; final app ids decided.

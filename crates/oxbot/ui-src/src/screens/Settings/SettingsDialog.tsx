@@ -130,6 +130,8 @@ export function SettingsDialog() {
   const { dispatch, send, store } = app;
   const open = useSel((s) => s.ui.dialog === "settings");
   const tab = useSel((s) => s.activity.tab);
+  // A family's cloud home: Oxbot Family's terms and privacy.
+  const cloud = useSel((s) => !!s.home.profile?.ai_from_service);
   const profilesChanged = useSel((s) => s.home.profilesChanged);
   const arg = useSel((s) => (s.ui.dialog === "settings" ? s.ui.dialogArg : null));
   const phone = useMedia(PHONE);
@@ -233,8 +235,8 @@ export function SettingsDialog() {
           <SchedulesTab hidden={!open || tab !== "setSchedules"} />
           <ActivityTab hidden={tab !== "setActivity"} />
           <div id="setLegal" className="settings-pane" role="tabpanel" hidden={tab !== "setLegal"}>
-            <TermsText />
-            <PrivacyText />
+            <TermsText cloud={cloud} />
+            <PrivacyText cloud={cloud} />
           </div>
         </div>
       </DialogFrame>
