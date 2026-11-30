@@ -37,8 +37,13 @@ export function UsageTab({ hidden }: { hidden: boolean }) {
     ? (key?.usage_monthly_usd ?? (key?.limit_usd != null && key.remaining_usd != null ? key.limit_usd - key.remaining_usd : 0))
     : (or?.spent_this_month_usd ?? 0);
   const share = limit ? Math.min(100, (used / limit) * 100) : 0;
-  const parts = [!managed && key?.is_free_tier ? "No credit bought: free models only" : limit ? `${money(used)} of ${money(limit)} limit this month` : `${money(used)} this month · no limit`];
-  if (managed && key) parts.push(`${money(key.usage_daily_usd)} today`);
+  // A cloud home's AI comes with its plan (Premium's monthly AI and any
+  // extra packs): shown as a share used, never in dollars. The Family
+  // Planner has none (a limit of 0).
+  const planner = managed && limit === 0 && key?.limit_usd === 0;
+  const parts = managed
+    ? [planner ? "AI comes with Premium" : limit ? `${Math.round(share)}% of this month's AI used` : "No monthly limit"]
+    : [key?.is_free_tier ? "No credit bought: free models only" : limit ? `${money(used)} of ${money(limit)} limit this month` : `${money(used)} this month · no limit`];
   if (!managed && key?.free_limit) parts.push(`${key.free_used ?? 0} of ${key.free_limit} free questions today`);
   const byBot = botShares(or?.bots_this_month ?? []);
   const capShown = !managed && !!or?.signed_in && admin && !key?.is_free_tier;
@@ -73,7 +78,15 @@ export function UsageTab({ hidden }: { hidden: boolean }) {
               </div>
               <small id="orMonthText">{parts.join(" · ")}</small>
             </div>
-            {managed && <Hint id="usageLimitHint">{limit ? "Your family's monthly limit. It starts again on the 1st." : "Your plan has no monthly limit."}</Hint>}
+            {managed && (
+              <Hint id="usageLimitHint">
+                {planner
+                  ? "Your family is on the Family Planner: plans, lists and pages, synced, without AI. Premium adds AI for everyone."
+                  : limit
+                    ? "Premium's AI for this month, and any extra you added. It starts again on the 1st."
+                    : "Your plan has no monthly limit."}
+              </Hint>
+            )}
             <form className="cap-form" id="orCapForm" hidden={!capShown} ref={capFormRef} onSubmit={saveCap}>
               <Field label="Monthly limit for paid AI ($)">
                 <Input type="number" id="orPaidCap" min="0" max="500" step="1" inputMode="decimal" ref={capRef} />
@@ -93,7 +106,7 @@ export function UsageTab({ hidden }: { hidden: boolean }) {
                 {byBot.rows.map((r) => (
                   <li key={r.bot}>
                     <span className="bot-use-name">{r.name}</span>
-                    <small className="bot-use-num">{byBot.byCost ? money(r.cost_usd) : `${r.requests} ${r.requests === 1 ? "question" : "questions"}`}</small>
+                    <small className="bot-use-num">{byBot.byCost && !managed ? money(r.cost_usd) : `${r.requests} ${r.requests === 1 ? "question" : "questions"}`}</small>
                     <div className="meter-bar">
                       <i style={vars({ fill: pct(r.share, 100) })} />
                     </div>

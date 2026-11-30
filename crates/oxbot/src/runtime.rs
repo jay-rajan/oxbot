@@ -61,12 +61,25 @@ pub struct ServerOptions {
 
 /// A model service speaking `OpenRouter`'s API somewhere else, and the key
 /// for it. Whoever made it keeps the key current (`KeyCell::set`).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct ModelService {
     /// Where requests go.
     pub endpoint: oxbot_llm::Endpoint,
     /// The key sent with them.
     pub key: oxbot_llm::KeyCell,
+    /// Where the household's AI allowance and use are read (Settings →
+    /// Usage, and pacing), in place of the service's `GET /key`: a cloud
+    /// home asks accounts, which answers in shares, not dollars.
+    pub usage: Option<Arc<dyn oxbot_core::Account>>,
+}
+
+impl std::fmt::Debug for ModelService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModelService")
+            .field("endpoint", &self.endpoint)
+            .field("usage", &self.usage.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl ServerOptions {
@@ -230,6 +243,10 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
         }
         .context("couldn't set up the OpenRouter client")?,
     );
+    let usage = options.model_service.as_ref().and_then(|s| s.usage.clone());
+    if let Some(source) = &usage {
+        openrouter.read_usage_from(Arc::clone(source));
+    }
     let helper = mac_helper();
     // Small scripts run on oxbot's own Node.js (never one with libraries
     // elsewhere on the Mac, which their sandbox can't reach).
@@ -257,9 +274,14 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
         plan_first: !e2e,
         // Codex bots' tools, routing and meter (oxbot-loop), with the
         // household's key.
-        openrouter: Some(oxbot_core::LoopParts {
-            sandbox: options.sandbox.clone(),
-            ..oxbot_core::LoopParts::openrouter(openrouter.client(), openrouter.key_cell())
+        openrouter: Some({
+            let mut parts =
+                oxbot_core::LoopParts::openrouter(openrouter.client(), openrouter.key_cell());
+            parts.sandbox.clone_from(&options.sandbox);
+            if usage.is_some() {
+                parts.account.clone_from(&usage);
+            }
+            parts
         }),
         // Codex bots: their requests reach OpenRouter's Responses API
         // through oxbot's relay, on the same client and key.

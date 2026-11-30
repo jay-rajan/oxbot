@@ -70,6 +70,9 @@ pub struct OpenRouter {
     client: OpenAiClient,
     pending: Mutex<Option<PendingAuth>>,
     key_info: RwLock<Option<KeyInfo>>,
+    /// Where the allowance and use are read instead of the key's
+    /// `GET /key` (a cloud home: accounts).
+    usage: std::sync::OnceLock<Arc<dyn oxbot_core::Account>>,
     /// When the key's limits were last asked for (ms since the epoch).
     key_info_asked_ms: std::sync::atomic::AtomicI64,
     /// Names the key on `OpenRouter`'s site, e.g. `oxbot on Jay's Mac`.
@@ -141,6 +144,7 @@ impl OpenRouter {
             client,
             pending: Mutex::new(None),
             key_info: RwLock::new(None),
+            usage: std::sync::OnceLock::new(),
             key_info_asked_ms: std::sync::atomic::AtomicI64::new(0),
             label,
             open_browser,
@@ -337,12 +341,24 @@ impl OpenRouter {
         true
     }
 
+    /// Reads the allowance and use from `source` from now on, instead of
+    /// the key's `GET /key` (a cloud home: accounts). Set once.
+    pub fn read_usage_from(&self, source: Arc<dyn oxbot_core::Account>) {
+        if self.usage.set(source).is_err() {
+            tracing::warn!("the usage source was already set");
+        }
+    }
+
     /// Reads the key's limits and today's use again (nothing if signed out).
     pub async fn refresh_key_info(&self) {
         if !self.signed_in() {
             return;
         }
-        match self.client.key_info().await {
+        let read = match self.usage.get() {
+            Some(source) => source.key_info().await,
+            None => self.client.key_info().await,
+        };
+        match read {
             Ok(info) => {
                 *self
                     .key_info

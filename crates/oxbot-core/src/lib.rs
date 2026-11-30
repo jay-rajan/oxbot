@@ -41,6 +41,7 @@ pub use home::Home;
 pub use hub::{CodexParts, DeviceVisit, Hub, HubConfig, HubError, LoopParts, OxbotCall, Pace};
 pub use id::{BotId, BotIdError, MAX_BOT_ID_LEN};
 /// Where bots' programs run, for a host that brings its own sandbox.
+pub use oxbot_loop::Account;
 pub use oxbot_loop::tools::program::{Interpreter, MacSandbox, ProgramSandbox};
 pub use prompt::{Capabilities, system_prompt};
 pub use store::{SavedSession, Store, StoreError};
