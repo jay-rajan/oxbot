@@ -137,7 +137,12 @@ in Secret Manager (oxbot-platform).
 - **Apple:** individual team "Jayadev Rajan" (3P46AD5J2K). App Store
   Connect app **Oxbot Family** (`ai.laughtr.oxbot`, Apple ID 6841252254, SKU
   oxbot-family); its App ID is registered in Certificates, Identifiers &
-  Profiles (explicit; the debug builds use the wildcard `*`). The old app
+  Profiles (explicit; the debug builds use the wildcard `*`). TestFlight
+  builds: Tauri numbers them `<bundleVersion>.<build>` (`1.1` for build 1),
+  so the next upload is build 2 (`1.2`). Uploaded: 1.0.1 (1.1). Internal
+  group "Laughtr team" (automatic distribution; the account holder);
+  Test Information has the description, feedback email support@laughtr.ai
+  and the privacy URL. The old app
   "Oxbot" (`dev.oxbot.gate`, 6837721984) was removed from sale on
   2026-11-30; keep it removed.
 
