@@ -451,6 +451,15 @@ impl Browser {
         })
     }
 
+    /// Where the last sign-in page ended up (its address when the window
+    /// closed, or the last it went to): signing in at `gmail.com` ends on
+    /// `mail.google.com`, whose site holds the sign-in. `None` if no
+    /// sign-in has opened or the browser doesn't say.
+    pub async fn sign_in_last_url(&self) -> Option<String> {
+        let v = self.native.call("signin_last_url", json!({})).await.ok()?;
+        v.as_str().filter(|u| !u.is_empty()).map(str::to_owned)
+    }
+
     /// The person's tap, typing, key or scroll on the sign-in page
     /// (`{"kind": "tap", "x": 10, "y": 20}`, as the app sends it).
     ///

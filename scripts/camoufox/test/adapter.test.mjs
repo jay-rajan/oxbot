@@ -276,6 +276,43 @@ test(
 );
 
 test(
+  "the sign-in's last address is kept after a redirect and after the window closes",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-url-"));
+    const server = createServer((req, res) => {
+      if (req.url === "/start") {
+        res.writeHead(302, { Location: "/mail/u/0/" });
+        res.end();
+        return;
+      }
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end("<!doctype html><title>Inbox</title><p>Inbox</p>");
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({
+      bundle,
+      profile: resolve(root, "profile"),
+      headless: true,
+    });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    assert.equal(await adapter.admin("signin_last_url"), null, "nothing before a sign-in");
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    await adapter.admin("open_window", { url: `${origin}/start` });
+    assert.equal(await adapter.admin("signin_last_url"), `${origin}/mail/u/0/`);
+    await adapter.admin("close_window");
+    assert.equal(await adapter.admin("signin_last_url"), `${origin}/mail/u/0/`, "still known once closed");
+  },
+);
+
+test(
   "opening the sign-in window twice keeps one sign-in page",
   { skip: !bundle, timeout: 90000 },
   async (t) => {

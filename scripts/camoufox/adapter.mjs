@@ -683,6 +683,12 @@ export class Adapter {
       // (track counts it as a sign-in page already, as paused.)
       this.track(page);
       if (!this.signInPages.includes(page)) this.signInPages.push(page);
+      // Where the sign-in ends up (gmail.com ends on mail.google.com): the
+      // site whose cookies hold it, asked for once the window has closed.
+      this.signInUrl = params.url;
+      page.on("framenavigated", (frame) => {
+        if (frame === page.mainFrame()) this.signInUrl = page.url();
+      });
       await this.runtime.showForUser();
       await page.bringToFront();
       await page
@@ -703,6 +709,7 @@ export class Adapter {
         url: page.url(),
       };
     }
+    if (method === "signin_last_url") return this.signInUrl ?? null;
     if (method === "signin_input") {
       const page = this.signInPage();
       const input = params.input ?? {};
@@ -730,6 +737,8 @@ export class Adapter {
     }
     if (method === "close_window") {
       const pages = this.signInPages;
+      const last = pages.filter((page) => !page.isClosed()).at(-1);
+      if (last) this.signInUrl = last.url();
       this.signInPages = [];
       // "I'm signed in" often comes right after the person submitted the
       // form, while the site is still logging them in (a few redirects that

@@ -229,18 +229,44 @@ impl Hub {
             .iter()
             .any(|s| s.site == site);
         // Both sets of value hashes go as soon as they're compared.
-        let (keep, held) = match shared.browser.cookie_marks().await {
+        let (keep, held, after_marks) = match shared.browser.cookie_marks().await {
             Ok(after) => (
                 keep_signed_in_site(&site, listed, before.as_ref(), &after),
                 Some(after.sites()),
+                Some(after),
             ),
             Err(err) => {
                 // Can't tell: keep it, as the user says they signed in.
                 tracing::debug!(%err, "couldn't read the cookies after signing in");
-                (true, None)
+                (true, None, None)
             }
         };
+        // The site the sign-in ended on, when it isn't the one asked for
+        // (gmail.com ends on mail.google.com): it holds the sign-in's
+        // cookies, so it goes on the list too if the window changed them.
+        // Bots' checks go by the page's site, and the list keeps it.
+        let ended = match (&after_marks, shared.browser.sign_in_last_url().await) {
+            (Some(after), Some(url)) => web_host(&url)
+                .map(|host| site_of(&host))
+                .filter(|end| *end != site && !is_home_network(&url))
+                .filter(|end| {
+                    let listed = self
+                        .store
+                        .sites(&shared.owner)
+                        .unwrap_or_default()
+                        .iter()
+                        .any(|s| s.site == *end);
+                    keep_signed_in_site(end, listed, before.as_ref(), after)
+                }),
+            _ => None,
+        };
         drop(before);
+        drop(after_marks);
+        if let Some(end) = &ended
+            && let Err(err) = self.store.add_site(&shared.owner, end)
+        {
+            tracing::warn!(%err, "couldn't remember the site the sign-in ended on");
+        }
         if keep {
             if let Err(err) = self.store.add_site(&shared.owner, &site) {
                 tracing::warn!(%err, "couldn't remember the site");
@@ -252,7 +278,7 @@ impl Hub {
             self.keep_sites_with_cookies(shared, held);
         }
         self.announce_sites(shared);
-        keep
+        keep || ended.is_some()
     }
 
     /// Shows `site` in `owner`'s visible Chrome window, e.g. to check an
