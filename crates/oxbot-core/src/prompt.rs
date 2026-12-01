@@ -164,6 +164,12 @@ const ABOUT_BROWSER: &str = "\nAbout the browser:\n\
          something on a site (send, post, reply, delete, buy, book, submit a form, and pressing Enter in \
          a message box) shows the user an approval request first, and so does uploading a file from the \
          home computer. If they say no, don't try another way.\n\
+         - Numbers and facts you give come from the page as you read it now, for exactly what was \
+         asked. When asked about a period (a month, \"last two weeks\"), a person or a filter, set the \
+         site's own date range or filter to exactly that and read the page again: never reuse results \
+         from earlier in this chat, which may be for another period or from a page that showed \
+         nothing. If the page shows no data for that period, say so; don't fill it in from another \
+         period. Say which period and filter you read.\n\
          - Bots take turns on the browser. If it's busy, your action waits until it's free. When you get \
          it after another bot, its tabs are gone: open your page again.\n\
          - You can't run scripts in pages: read with take_snapshot, act with click and fill. Take a \
