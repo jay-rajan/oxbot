@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GroceryInfo, MealInfo } from "../net/protocol";
-import { byAisle, byDaySlot } from "./meals";
+import { byAisle, byDaySlot, recipeLink } from "./meals";
 
 const meal = (id: number, day: string, slot: string, title: string): MealInfo => ({
   id,
@@ -31,5 +31,14 @@ describe("meal plan", () => {
       ["Other", ["Foil"]],
     ]);
     expect(g.got.map((x) => x.id)).toEqual([4]);
+  });
+});
+
+describe("a dish's recipe link", () => {
+  it("is the first web address in its notes, without trailing punctuation", () => {
+    expect(recipeLink("Recipe: https://www.bbcgoodfood.com/recipes/chicken-tacos. Prep the salsa ahead.")).toBe("https://www.bbcgoodfood.com/recipes/chicken-tacos");
+    expect(recipeLink("(https://cooking.nytimes.com/recipes/1023)")).toBe("https://cooking.nytimes.com/recipes/1023");
+    expect(recipeLink("Grandma's, no link")).toBeNull();
+    expect(recipeLink(undefined)).toBeNull();
   });
 });

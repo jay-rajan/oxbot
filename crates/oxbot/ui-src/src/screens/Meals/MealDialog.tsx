@@ -4,7 +4,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, Checkbox, Dialog, DialogForm, Field, Input, Select, TextArea } from "../../components/ui";
 import type { MealInfo, MealInput } from "../../net/protocol";
-import { SLOTS } from "../../state/meals";
+import { recipeLink, SLOTS } from "../../state/meals";
 import { longDay } from "../Calendar/CalendarView";
 
 export interface MealDraft {
@@ -121,6 +121,11 @@ function MealForm({ draft, onClose }: { draft: MealDraft; onClose: () => void })
       <Field label="Notes" hint={draft.meal?.made_by ? `Planned by ${draft.meal.made_by}` : "A recipe link, what to prep, who's cooking."}>
         <TextArea value={notes} rows={3} maxLength={4000} onChange={(x) => setNotes(x.target.value)} />
       </Field>
+      {recipeLink(notes) ? (
+        <a className="meal-recipe open" href={recipeLink(notes) ?? undefined} target="_blank" rel="noreferrer">
+          Open the recipe ↗
+        </a>
+      ) : null}
     </DialogForm>
   );
 }

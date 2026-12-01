@@ -70,3 +70,9 @@ export function byAisle(items: readonly GroceryInfo[]): { aisles: [string, Groce
   const aisles = [...groups.entries()].sort(([a], [b]) => (a === "Other" ? 1 : b === "Other" ? -1 : a.localeCompare(b)));
   return { aisles, got: items.filter((g) => g.done) };
 }
+
+/** The recipe's link in a dish's notes (the first web address), if any. */
+export function recipeLink(notes: string | undefined): string | null {
+  const m = /https?:\/\/[^\s<>"')\]]+/.exec(notes ?? "");
+  return m ? m[0].replace(/[.,;:!?]+$/, "") : null;
+}
