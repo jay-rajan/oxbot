@@ -3,6 +3,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Oxbot Family</title>
 <style>
+  .about { margin: 0 0 .25rem; line-height: 1.45; }
+  .about-small { margin: 0 0 1rem; font-size: .85rem; opacity: .7; }
 :root { --bg:#F3F4F6; --card:#fff; --ink:#1d2229; --muted:#5A6371; --line:#dfe3e8; --accent:#1d2229; --accent-ink:#fff; --red:#C8102E; color-scheme: light; }
 @media (prefers-color-scheme: dark) { :root { --bg:#111419; --card:#1a1e25; --ink:#e6eaf0; --muted:#9AA3AF; --line:#2a303a; --accent:#e6eaf0; --accent-ink:#111419; color-scheme: dark; } }
 * { box-sizing: border-box; }
@@ -46,8 +48,9 @@ textarea { font: 14px ui-monospace, Menlo, monospace; width: 100%; min-height: 9
 
   <section id="choose" class="row" hidden>
     <h1>Welcome to Oxbot Family</h1>
-    <p>Your family's bots run on one computer. This phone talks to it; it never runs bots itself.</p>
-    <button class="primary choice" id="useRent" type="button" disabled aria-disabled="true"><span>Start your family, or sign back in <span class="soon" id="rentSoon">Coming soon</span></span><small>Free: a planner for the whole family, on its own cloud computer. Started one already? Sign in with the same email to get back to it.</small></button>
+    <p class="about">The family's calendar, meals, groceries and records, shared on everyone's phone. Premium adds AI bots that plan and find things for you.</p>
+    <p class="about-small">Free to start. Your family's data lives on its own private computer.</p>
+    <button class="primary choice" id="useRent" type="button" disabled aria-disabled="true"><span>Start your family, or sign back in <span class="soon" id="rentSoon">Coming soon</span></span><small>New here? Start free. Started one already? Use the same email.</small></button>
     <button class="choice" id="useJoin" type="button"><span>Join a family</span><small>Someone in your family adds you. Scan the code they show you, or use the link they sent.</small></button>
     <button class="choice advanced" id="useHome" type="button"><span>Use your own Mac <span class="soon">Advanced</span></span><small>oxbot is open source: run it on a Mac at home, then scan its pairing code.</small></button>
   </section>
