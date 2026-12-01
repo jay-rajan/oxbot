@@ -54,7 +54,11 @@ Families run different app versions against the same, newer home.
 
 1. Bump the version (`app/src-tauri/tauri*.conf.json`; iOS `bundleVersion`;
    Android `versionCode`). Each upload needs a higher build number.
-2. Build release builds; never ship the debug builds made by
+2. Build release builds with `scripts/ios-store-build.sh <build> [<version>]`
+   (an App Store .ipa; Xcode must be signed in to team 3P46AD5J2K) and
+   `scripts/android-store-build.sh <code> [<version>]` (a Play .aab signed
+   with the upload key `~/.oxbot-release/android.jks`); both land in
+   `target/store/`. Never ship the debug builds made by
    `scripts/ios-cloud-build.sh` and `scripts/android-build.sh`. **The app
    carries the screens from `crates/oxbot/ui-dist`, built from `ui-src` by
    `npm run build`**: the build scripts run it first; any other build must
@@ -113,4 +117,7 @@ about a day, with no store involved.
 
 - In-app account deletion (both stores require it).
 - Minimum-version check.
-- Release builds and signing; final app ids decided.
+- Release builds and signing: scripts above; app ids final (ai.laughtr.oxbot).
+- Store reviewers sign in with the review address and its fixed code (the
+  `review-sign-in` secret in oxbot-platform, read with
+  `gcloud secrets versions access latest --secret review-sign-in --project oxbot-platform`).
