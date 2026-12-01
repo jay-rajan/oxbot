@@ -4,7 +4,8 @@
    buttons. */
 .toast {
   position: fixed; z-index: 10; left: 0; right: 0; bottom: 0;
-  padding: var(--s-4) var(--s-5) calc(var(--s-4) + env(safe-area-inset-bottom));
+  padding: var(--s-5) var(--s-6) calc(var(--s-6) + env(safe-area-inset-bottom));
+  line-height: 1.45;
   border-radius: var(--r-lg) var(--r-lg) 0 0;
   background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow-pop);
   font-size: var(--text-md); text-align: center; overflow-wrap: anywhere; cursor: pointer;
@@ -13,7 +14,7 @@
 .toast.error { background: var(--danger); color: var(--accent-ink); }
 body.has-cards .toast, dialog .toast {
   top: 0; bottom: auto;
-  padding: calc(var(--s-4) + env(safe-area-inset-top)) var(--s-5) var(--s-4);
+  padding: calc(var(--s-6) + env(safe-area-inset-top)) var(--s-6) var(--s-5);
   border-radius: 0 0 var(--r-lg) var(--r-lg);
   animation-name: toast-down;
 }
