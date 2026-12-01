@@ -183,6 +183,28 @@ shared on every phone."; the full description is in Play Console → Grow
 users → Store listings. It must stay true (no OpenRouter, AI only with
 Premium).
 
+## App Store submission (1.0.1, Dec 2026)
+
+Done: screenshots (iPhone 6.3" 1206×2622 and iPad 13" 2048×2732 from
+`node e2e/phone/store-shots.mjs` against `target/debug/oxbot-e2e preview`,
+sample data only), promotional text, description, keywords, support URL
+https://laughtr.ai/oxbot/support, version 1.0.1 with build 1.1, copyright,
+review notes, **Manually release this version** (approved builds wait for
+Release), category Productivity / Lifestyle, subtitle, price Free.
+
+Declarations the owner answers (legal statements, not for an agent):
+- Content Rights: the app accesses third-party content (bots read and sign
+  in to websites for the family): "Yes ... and I have the necessary rights".
+- Age rating: Parental controls yes (kid accounts); unrestricted web
+  access no (no in-app browser for people); user-generated content and
+  messaging yes (family chats, private to the family); the rest none.
+- App Privacy: data collected, linked to the user, not for tracking:
+  contact info (email; phone if given at sign-up), user content (the
+  family's messages, files, calendar, lists), identifiers (device ids),
+  usage data (AI usage counts). No ads, no tracking, no data sold.
+- Availability: the countries to sell in (data stays in Toronto).
+- Review contact and sign-in (`appreview@laughtr.ai` + the review code).
+
 ## Before store submission (open)
 
 - Release builds and signing: scripts above; app ids final (ai.laughtr.oxbot).
