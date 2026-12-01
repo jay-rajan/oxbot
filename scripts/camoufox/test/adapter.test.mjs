@@ -398,6 +398,52 @@ test(
 );
 
 test(
+  "a page that changes mid-step: a read is tried again, an action isn't repeated",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-page-changed-"));
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end("<!doctype html><title>Dashboard</title><button>Go</button>");
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({ bundle, profile: resolve(root, "profile"), headless: true });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const workspace = resolve(root, "work");
+    await mkdir(resolve(workspace, "downloads"), { recursive: true });
+    await adapter.admin("downloads", { dir: resolve(workspace, "downloads") });
+    await adapter.tool("navigate_page", { url: `http://127.0.0.1:${server.address().port}/` }, workspace);
+    // The page changes under the next step, once.
+    const real = adapter.runTool.bind(adapter);
+    let calls = 0;
+    adapter.runTool = async (name, args) => {
+      calls += 1;
+      if (calls === 1) throw new Error("page.evaluate: Execution context was destroyed, most likely because of a navigation");
+      return real(name, args);
+    };
+    const snapshot = await adapter.tool("take_snapshot", {}, workspace);
+    assert.match(snapshot.text ?? String(snapshot), /Go/, "the snapshot was taken again");
+    assert.equal(calls, 2);
+    calls = 0;
+    const clicked = await adapter.tool("click", { uid: "1_1" }, workspace);
+    assert.equal(calls, 1, "the click isn't made twice");
+    assert.match(String(clicked), /take a fresh snapshot/);
+    // Anything else still fails as it did.
+    adapter.runTool = async () => {
+      throw new Error("Something else broke");
+    };
+    await assert.rejects(adapter.tool("take_snapshot", {}, workspace), /Something else broke/);
+  },
+);
+
+test(
   "opening the sign-in window twice keeps one sign-in page",
   { skip: !bundle, timeout: 90000 },
   async (t) => {

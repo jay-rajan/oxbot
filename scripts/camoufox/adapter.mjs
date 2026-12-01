@@ -7,6 +7,10 @@ import { workspaceFile } from "./files.mjs";
 import { names } from "./tool-specs.mjs";
 import { toDevtools } from "./snapshot.mjs";
 
+// A page that changed under a tool: a new document loaded mid-call.
+const PAGE_CHANGED = /Execution context was destroyed|navigated|frame was detached|Target page, context or browser has been closed by navigation/i;
+// Tools that only read the page: safe to run again once it has loaded.
+const READS = new Set(["take_snapshot", "take_screenshot", "list_pages", "wait_for"]);
 const factsSource = await readFile(
   new URL("./element-facts.js", import.meta.url),
   "utf8",
@@ -367,6 +371,21 @@ export class Adapter {
       throw new Error(
         "This tool session does not own the active bot workspace",
       );
+    try {
+      return await this.runTool(name, args);
+    } catch (error) {
+      // A new page loaded while the tool was reading this one (a click that
+      // navigates, a site that reloads itself): "Execution context was
+      // destroyed". Once it has loaded, a read is tried again; an action
+      // already happened (doing it again could click twice), so the bot is
+      // told to look afresh.
+      if (!PAGE_CHANGED.test(String(error?.message))) throw error;
+      await this.settle().catch(() => {});
+      if (READS.has(name)) return await this.runTool(name, args);
+      return "The page changed after that (a new page loaded): take a fresh snapshot.";
+    }
+  }
+  async runTool(name, args) {
     const page = this.page();
     switch (name) {
       case "navigate_page": {
