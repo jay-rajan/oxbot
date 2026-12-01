@@ -60,6 +60,9 @@ function Explore({ close }: { close: () => void }) {
           show(null);
           // The home answers with it among the added.
           send({ type: "list_ready_bots" });
+          // Straight to the new bot: Explore closes, and the bot opens as
+          // soon as the home has made it (Sidebar, `created`).
+          close();
         }}
       />
     );

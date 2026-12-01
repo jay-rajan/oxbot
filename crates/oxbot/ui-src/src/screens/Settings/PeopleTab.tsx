@@ -323,6 +323,8 @@ function AdminSwitch({ person, last }: { person: Person; last: boolean }) {
 /** Under 18 (a kid account) or not. Administrators can't be kids. */
 function KidSwitch({ person }: { person: Person }) {
   const { send } = useApp();
+  // A cloud home's AI is the service's: no OpenRouter account to name.
+  const cloud = useSel((st) => !!st.home.profile?.ai_from_service);
   return (
     <div className="admin-switch">
       <Switch id={`kid-${person.name}`} checked={person.role === "kid"} onChange={(e) => send({ type: "set_kid", name: person.name, on: e.target.checked })}>
@@ -330,8 +332,10 @@ function KidSwitch({ person }: { person: Person }) {
       </Switch>
       <small className="field-hint">
         Every message they send is checked by AI first; anything a parent should see, and every photo or file, waits for an administrator. Their requests go to the administrators, and
-        bots answer them as a child. Their messages still go to AI models through the home's OpenRouter account, whose terms require users to be 18 or older: you supervise their use.
-        See Settings → Terms &amp; privacy.
+        bots answer them as a child.{" "}
+        {cloud
+          ? "You supervise their use. See Settings → Terms & privacy."
+          : "Their messages still go to AI models through the home's OpenRouter account, whose terms require users to be 18 or older: you supervise their use. See Settings → Terms & privacy."}
       </small>
     </div>
   );

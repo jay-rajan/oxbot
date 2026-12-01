@@ -150,13 +150,19 @@ function AiSection() {
   // happens in the home computer's browser.
   const admin = !!settings?.admin;
   const or = engines?.openrouter ?? null;
-  const managed = !!or?.managed;
+  // A cloud home's AI is the service's (its plan), known from the profile
+  // even before the engines come: never "OpenRouter" there.
+  const profile = useSel((s) => s.home.profile);
+  const managed = !!or?.managed || !!profile?.ai_from_service;
+  const aiOff = !!profile?.ai_off;
   const waiting = !!settings?.keychain_waiting;
   const signed = !!or?.signed_in;
   const ready = !!settings?.openrouter_ready;
   const owner = settings?.owner_name || engines?.owner || "the owner";
   const status = managed
-    ? "AI comes with your plan."
+    ? aiOff
+      ? "AI comes with Premium."
+      : "AI comes with your plan."
     : waiting
       ? KEYCHAIN_WAITING
       : !or
@@ -178,7 +184,7 @@ function AiSection() {
   return (
     <Section id="aiSection" title="AI">
       <div className="ai-line">
-        <i className={cx("dot", (managed || (signed && ready)) && "on")} id="orDot" aria-hidden="true" />
+        <i className={cx("dot", ((managed && !aiOff) || (signed && ready)) && "on")} id="orDot" aria-hidden="true" />
         <span id="orStatus">{status}</span>
         <span className="spacer" />
         <Button kind="primary" id="orSignIn" hidden={managed || !homeComputer || signed || waiting || !or} onClick={() => send({ type: "open_router_sign_in" })}>

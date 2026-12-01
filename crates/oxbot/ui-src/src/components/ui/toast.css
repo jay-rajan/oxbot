@@ -1,7 +1,6 @@
-/* Every message (saved, couldn't reach, what needs Premium) looks the same:
-   a bar across the bottom of the screen; a tap hides it. While cards or a
-   dialog are open it runs across the top instead, so it never covers their
-   buttons. */
+/* Every message (saved, couldn't reach, what needs Premium) looks the same
+   and shows in the same place: a bar across the bottom of the screen, also
+   over a dialog or approval requests; a tap hides it. */
 .toast {
   position: fixed; z-index: 10; left: 0; right: 0; bottom: 0;
   padding: var(--s-5) var(--s-6) calc(var(--s-6) + env(safe-area-inset-bottom));
@@ -12,12 +11,6 @@
   animation: toast-up var(--slow) var(--ease);
 }
 .toast.error { background: var(--danger); color: var(--accent-ink); }
-body.has-cards .toast, dialog .toast {
-  top: 0; bottom: auto;
-  padding: calc(var(--s-6) + env(safe-area-inset-top)) var(--s-6) var(--s-5);
-  border-radius: 0 0 var(--r-lg) var(--r-lg);
-  animation-name: toast-down;
-}
+
 @keyframes toast-up { from { opacity: 0; transform: translateY(8px); } }
-@keyframes toast-down { from { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
