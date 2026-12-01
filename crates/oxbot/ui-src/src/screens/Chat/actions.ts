@@ -259,3 +259,8 @@ export const PREMIUM_CHAT = "Chats need Premium, which adds AI for the whole fam
 
 /** What New bot says on the Family Planner. */
 export const PREMIUM_BOTS = "Making your own bots needs Premium, which adds AI for the whole family.";
+
+/** Shows what needs Premium: a note across the bottom that stays a while. */
+export function premiumNote(app: App, text: string): void {
+  app.dispatch(local("ui/toast", { text, wide: true }));
+}

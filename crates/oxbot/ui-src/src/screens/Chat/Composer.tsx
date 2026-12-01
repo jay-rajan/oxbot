@@ -9,7 +9,7 @@ import type { Chip } from "../../state/chat";
 import { HOME_LEADS } from "../../state/sidebar";
 import { local } from "../../state/store";
 import { FileDialog } from "../Notes/FileDialog";
-import { NOTES_BOT, PHONE_FILES, PREMIUM_CHAT, addFiles, canAttach, isLocked, onAttachMenu, removeChip, sendMessage, sizeText, startDictation, stopDictation } from "./actions";
+import { NOTES_BOT, PHONE_FILES, PREMIUM_CHAT, premiumNote, addFiles, canAttach, isLocked, onAttachMenu, removeChip, sendMessage, sizeText, startDictation, stopDictation } from "./actions";
 
 const MIC_TITLE = "Dictate with the home computer's microphone (the audio stays on the home computer)";
 const NO_CHIPS: Chip[] = [];
@@ -74,7 +74,7 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
   // still takes files, filed privately (no message, so no AI).
   const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const records = current === NOTES_BOT;
-  const premiumHint = () => app.toast(PREMIUM_CHAT);
+  const premiumHint = () => premiumNote(app, PREMIUM_CHAT);
 
   // The box grows with its text, up to 40% of the window.
   useLayoutEffect(() => {

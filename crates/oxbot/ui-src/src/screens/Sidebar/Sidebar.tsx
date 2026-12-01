@@ -12,7 +12,7 @@ import { BotList } from "./BotList";
 import { BotMenu, type MenuAt, type MenuFor, menuKey, refocus } from "./BotMenu";
 import { avatarColor, avatarSvg } from "../../components/brand";
 import { BrandMark } from "./BrandMark";
-import { PREMIUM_BOTS } from "../Chat/actions";
+import { PREMIUM_BOTS, premiumNote } from "../Chat/actions";
 import { HomeIcon } from "./HomeIcon";
 import { keep, keptJson } from "./storage";
 import { useBackCloses } from "../../web/back";
@@ -223,7 +223,7 @@ export function Sidebar() {
               id="newBot"
               label="New bot"
               title="New bot: say what it should do, in your own words"
-              onClick={() => (aiOff ? app.toast(PREMIUM_BOTS) : dispatch(local("ui/open", { dialog: "newBot" })))}
+              onClick={() => (aiOff ? premiumNote(app, PREMIUM_BOTS) : dispatch(local("ui/open", { dialog: "newBot" })))}
             >
               <PlusIcon />
             </IconButton>

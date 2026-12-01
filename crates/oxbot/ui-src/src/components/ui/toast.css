@@ -14,3 +14,11 @@ dialog .toast { animation-name: toast-down; }
 /* While cards or a dialog are open, the toast moves to the top so it never
    covers their buttons. */
 body.has-cards .toast, dialog .toast { top: calc(var(--s-3) + env(safe-area-inset-top)); bottom: auto; }
+/* What needs Premium: a bar across the bottom of the screen. */
+.toast.wide, body.has-cards .toast.wide {
+  left: 0; right: 0; transform: none; top: auto; bottom: 0; max-width: none;
+  border-radius: var(--r-lg) var(--r-lg) 0 0; text-align: center; cursor: pointer;
+  padding: var(--s-4) var(--s-5) calc(var(--s-4) + env(safe-area-inset-bottom));
+  animation-name: toast-up;
+}
+@keyframes toast-up { from { opacity: 0; transform: translateY(8px); } }

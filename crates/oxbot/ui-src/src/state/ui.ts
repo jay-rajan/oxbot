@@ -31,7 +31,8 @@ export interface UiState {
   /** What the open dialog is about (e.g. the Settings tab, a report id). */
   dialogArg: string | null;
   /** The toast: `n` counts up so the same text shown twice still restarts its timer. */
-  toast: { text: string; error: boolean; n: number } | null;
+  /** `wide`: a note across the bottom that stays longer (Premium's). */
+  toast: { text: string; error: boolean; wide?: boolean; n: number } | null;
   /** The sidebar on a narrow screen. */
   sideOpen: boolean;
   /** What the main column shows: the open bot's chat, or a Home view. */
@@ -81,7 +82,7 @@ export function uiReducer(state: UiState, action: Action): UiState {
     case "ui/close":
       return action.dialog && action.dialog !== state.dialog ? state : { ...state, dialog: null, dialogArg: null };
     case "ui/toast":
-      return toast(state, action.text as string, Boolean(action.error));
+      return toast(state, action.text as string, Boolean(action.error), Boolean(action.wide));
     case "ui/hideToast":
       return state.toast && state.toast.n === action.n ? { ...state, toast: null } : state;
     case "ui/side":
@@ -93,6 +94,6 @@ export function uiReducer(state: UiState, action: Action): UiState {
   }
 }
 
-function toast(state: UiState, text: string, error: boolean): UiState {
-  return { ...state, toast: { text, error, n: (state.toast?.n ?? 0) + 1 } };
+function toast(state: UiState, text: string, error: boolean, wide = false): UiState {
+  return { ...state, toast: { text, error, wide, n: (state.toast?.n ?? 0) + 1 } };
 }
