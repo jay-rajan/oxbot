@@ -70,6 +70,10 @@
    and the fingers' own: pinch to zoom, drag to move. */
 .signin-view.full .signin-box { touch-action: none; width: min(100%, calc((100dvh - 250px) * var(--ratio, 0.5))); justify-self: center; }
 .signin-site { white-space: nowrap; flex: none; font: inherit; font-weight: 600; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; min-height: 32px; cursor: pointer; }
+.signin-dot { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--accent); opacity: 0; pointer-events: none; animation: signin-dot 600ms ease-out; }
+@keyframes signin-dot { from { opacity: .45; transform: scale(.4); } to { opacity: 0; transform: scale(1.4); } }
+.signin-busy { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: var(--text-xs); font-weight: 600; pointer-events: none; opacity: .85; }
+@media (prefers-reduced-motion: reduce) { .signin-dot { animation-duration: 1ms; } }
 .signin-again { border-color: var(--danger); color: var(--danger); }
 .signin-type { display: flex; gap: 6px; align-items: center; }
 .signin-type input { flex: 1 1 auto; min-width: 0; }

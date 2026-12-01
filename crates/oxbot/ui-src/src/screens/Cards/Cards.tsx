@@ -77,7 +77,20 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
   const [desktop, setDesktop] = useState(() => !window.matchMedia?.(PHONE).matches);
   // The whole screen for the page, the typing box and keys (a phone's card
   // is small); Done goes back to the card.
-  const [full, setFull] = useState(() => !!window.matchMedia?.(PHONE).matches);
+  const [full, setFull] = useState(false);
+  // After a tap, typing or a key: where the tap was (a dot that fades), and
+  // "Loading…" until the page's next picture comes.
+  const [busy, setBusy] = useState(false);
+  const [dot, setDot] = useState<{ x: number; y: number; n: number } | null>(null);
+  const busySince = useRef("");
+  useEffect(() => {
+    if (busy && frame?.image && frame.image !== busySince.current) setBusy(false);
+  }, [busy, frame?.image]);
+  useEffect(() => {
+    if (!busy) return;
+    const t = setTimeout(() => setBusy(false), 8000);
+    return () => clearTimeout(t);
+  }, [busy]);
   // Fingers on the picture now (pointer id → where), for a pinch.
   const fingers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ start: View; from: number; fx: number; fy: number } | null>(null);
@@ -96,7 +109,13 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
       if (pending.current) clearTimeout(pending.current);
     };
   }, [id, send]);
-  const input = (input: SignInInput) => send({ type: "sign_in_input", id, input });
+  const input = (input: SignInInput) => {
+    if (input.kind !== "view") {
+      busySince.current = frame?.image ?? "";
+      setBusy(true);
+    }
+    send({ type: "sign_in_input", id, input });
+  };
   const where = (e: React.PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
     return { px: e.clientX - r.left, py: e.clientY - r.top, w: r.width, h: r.height };
@@ -176,6 +195,7 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
       return;
     }
     lastTap.current = { t: now, x: px, y: py };
+    setDot((d) => ({ x: px, y: py, n: (d?.n ?? 0) + 1 }));
     const at = toPage(viewRef.current, px, py, w, h, frame.width, frame.height);
     pending.current = setTimeout(() => {
       pending.current = null;
@@ -230,6 +250,8 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
                 ...(frame.width > 0 && frame.height > 0 ? { aspectRatio: `${frame.width} / ${frame.height}` } : {}),
               }}
             />
+            {dot ? <span key={dot.n} className="signin-dot" style={{ left: dot.x, top: dot.y }} /> : null}
+            {busy ? <span className="signin-busy">Loading…</span> : null}
           </div>
           <div className="signin-hint">
             <span>{zoomed ? "Drag to move · double-tap to zoom out" : "Tap to click · double-tap to zoom in"}</span>
