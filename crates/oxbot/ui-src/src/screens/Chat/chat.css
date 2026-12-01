@@ -254,3 +254,8 @@
   .chip .spin::before, .chip .spin::after { animation: none; }
   .chip .spin::before { display: none; }
 }
+
+/* Math in a reply (MathML): a fraction stacks, a block one sits centred. */
+.math math { font-size: 1.1em; }
+.math-block { display: block; overflow-x: auto; margin: var(--s-2) 0; text-align: center; }
+.math-raw { white-space: pre-wrap; }

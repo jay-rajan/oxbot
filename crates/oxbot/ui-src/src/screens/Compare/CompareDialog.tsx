@@ -583,6 +583,10 @@ function MdNodes({ nodes }: { nodes: MdNode[] }): ReactNode {
             {kids}
           </a>
         );
+      // Math shows as its LaTeX here (a comparison of answers, not a reading).
+      case "math":
+        // biome-ignore lint/suspicious/noArrayIndexKey: static content
+        return <code key={i}>{n.tex}</code>;
       default: {
         const Tag = n.tag;
         // biome-ignore lint/suspicious/noArrayIndexKey: static content

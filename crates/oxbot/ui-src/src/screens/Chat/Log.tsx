@@ -1,7 +1,8 @@
 // The chat log: every stored event as the hand-written page drew it, the
 // reply streaming in, the "Working…" line, meters, report cards, the owner's
 // thumbs, and the blurred picture of someone else's private bot.
-import { Fragment, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import temml from "temml";
 import { useApp, useSel } from "../../app/context";
 import type { BotEvent, BotInfo } from "../../net/protocol";
 import { type BotChat, type Meter, type Ratings, newBotChat } from "../../state/chat";
@@ -46,8 +47,24 @@ function MdNodes({ nodes }: { nodes: MdNode[] }): ReactNode {
       case "tr": return <tr key={i}>{kids}</tr>;
       case "th": return <th key={i}>{kids}</th>;
       case "td": return <td key={i}>{kids}</td>;
+      case "math": return <MathView key={i} tex={n.tex} block={n.block} />;
     }
   });
+}
+
+/** LaTeX as math (MathML, which the phone draws itself). What Temml can't
+ *  read shows as the LaTeX it was given. */
+function MathView({ tex, block }: { tex: string; block: boolean }) {
+  const html = useMemo(() => {
+    try {
+      return temml.renderToString(tex, { displayMode: block, throwOnError: true, trust: false });
+    } catch {
+      return null;
+    }
+  }, [tex, block]);
+  if (html === null) return <code className="math-raw">{tex}</code>;
+  // biome-ignore lint/security/noDangerouslySetInnerHtml: Temml's own MathML, made from the LaTeX with trust off (no links, no HTML)
+  return <span className={block ? "math math-block" : "math"} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 export function MdView({ text }: { text: string }) {

@@ -64,3 +64,21 @@ describe("md", () => {
     expect(md("2 * 3 * 4")).toEqual([{ tag: "p", children: ["2 * 3 * 4"] }]);
   });
 });
+
+describe("math in a reply", () => {
+  const maths = (text: string) =>
+    JSON.stringify(md(text)).match(/"tex":"(?:[^"\\]|\\.)*","block":(true|false)/g) ?? [];
+  it("reads LaTeX fractions inline and on their own line", () => {
+    const nodes = md("Half is \\(\\frac{1}{2}\\), and:\n\n$$\\frac{3}{4} + \\frac{1}{4} = 1$$");
+    const flat = JSON.stringify(nodes);
+    expect(flat).toContain('"tag":"math","tex":"\\\\frac{1}{2}","block":false');
+    expect(flat).toContain('"tex":"\\\\frac{3}{4} + \\\\frac{1}{4} = 1","block":true');
+    expect(flat).toContain("Half is ");
+  });
+  it("leaves prices, code and plain dollars as text", () => {
+    expect(maths("It costs $5 and $10 at the store.")).toEqual([]);
+    expect(maths("Use `$x$` in code.")).toEqual([]);
+    expect(maths("```\n$\\frac{1}{2}$\n```")).toEqual([]);
+    expect(maths("Solve $x^2 = 9$ for $x$.")).toHaveLength(2);
+  });
+});
