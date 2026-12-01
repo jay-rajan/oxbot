@@ -15,6 +15,7 @@ mod browser;
 mod camoufox;
 mod cookies;
 pub mod docfetch;
+pub mod linkcheck;
 mod element;
 pub mod netguard;
 pub mod sealed;

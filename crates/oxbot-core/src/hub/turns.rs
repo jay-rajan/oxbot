@@ -568,6 +568,11 @@ impl Hub {
             self.local_now(),
             &self.config.zone.name(),
         ));
+        // Links it gave last time that don't open (see `links`).
+        if let Some(note) = Self::take_link_note(&bot.id) {
+            message.push_str("\n\n");
+            message.push_str(&note);
+        }
         // A bot with a page keeps it in step with the chat: said once in
         // its instructions isn't enough for every model.
         if let Some(line) = crate::prompt::page_reminder(bot, self.week_start()) {
