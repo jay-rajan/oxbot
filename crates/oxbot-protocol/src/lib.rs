@@ -1940,6 +1940,12 @@ pub enum SignInInput {
         /// Pixels.
         dy: i32,
     },
+    /// The page at a phone's width (its mobile layout, easy to use on a
+    /// phone), or at the browser window's own size: the desktop site.
+    View {
+        /// The desktop site.
+        desktop: bool,
+    },
 }
 
 /// A bot asking the user to sign in to a site in the shared browser.

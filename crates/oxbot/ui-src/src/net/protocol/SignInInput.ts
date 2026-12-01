@@ -24,4 +24,8 @@ key: string, } | { "kind": "scroll",
 /**
  * Pixels.
  */
-dy: number, };
+dy: number, } | { "kind": "view", 
+/**
+ * The desktop site.
+ */
+desktop: boolean, };

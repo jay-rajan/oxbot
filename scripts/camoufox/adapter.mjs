@@ -641,6 +641,23 @@ export class Adapter {
     if (!this.paused || !page) throw new Error("No sign-in is open");
     return page;
   }
+  // The sign-in page at a phone's width (most sites then show their mobile
+  // layout, easy to tap on a phone), or back at the size it had before: the
+  // desktop site. A page never made narrow is left as it is, so the Mac's
+  // own window keeps following its size.
+  async signInView(page, desktop) {
+    const PHONE = { width: 390, height: 760 };
+    if (desktop) {
+      if (!page.oxbotDesktopSize) return;
+      await page.setViewportSize(page.oxbotDesktopSize);
+      page.oxbotDesktopSize = undefined;
+      return;
+    }
+    if (page.oxbotDesktopSize) return;
+    const [width, height] = await page.evaluate(() => [innerWidth, innerHeight]);
+    page.oxbotDesktopSize = { width: width || 1280, height: height || 800 };
+    await page.setViewportSize(PHONE);
+  }
   // Back to automation: what bots read before is stale.
   async endSignIn() {
     this.refs.clear();
@@ -702,6 +719,9 @@ export class Adapter {
           break;
         case "scroll":
           await page.mouse.wheel(0, Number(input.dy) || 0);
+          break;
+        case "view":
+          await this.signInView(page, input.desktop === true);
           break;
         default:
           throw new Error("Unknown input");

@@ -236,6 +236,46 @@ test(
 );
 
 test(
+  "a sign-in page switches between phone width and the desktop site",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-view-"));
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end("<!doctype html><title>Sign in</title><input>");
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({
+      bundle,
+      profile: resolve(root, "profile"),
+      headless: true,
+    });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    await adapter.admin("open_window", { url: `http://127.0.0.1:${server.address().port}/` });
+    const before = (await adapter.admin("signin_frame")).width;
+    assert.ok(before > 390, `the desktop page is wider than a phone (${before})`);
+    // A desktop view first changes nothing (a Mac's own window).
+    await adapter.admin("signin_input", { input: { kind: "view", desktop: true } });
+    assert.equal((await adapter.admin("signin_frame")).width, before);
+    await adapter.admin("signin_input", { input: { kind: "view", desktop: false } });
+    assert.equal((await adapter.admin("signin_frame")).width, 390);
+    // Twice is the same as once: desktop still goes back to the real size.
+    await adapter.admin("signin_input", { input: { kind: "view", desktop: false } });
+    await adapter.admin("signin_input", { input: { kind: "view", desktop: true } });
+    assert.equal((await adapter.admin("signin_frame")).width, before);
+    await adapter.admin("signin_input", { input: { kind: "view", desktop: false } });
+    assert.equal((await adapter.admin("signin_frame")).width, 390);
+  },
+);
+
+test(
   "opening the sign-in window twice keeps one sign-in page",
   { skip: !bundle, timeout: 90000 },
   async (t) => {

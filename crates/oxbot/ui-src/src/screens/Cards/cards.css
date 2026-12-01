@@ -59,7 +59,8 @@
 .signin-box.zoomed { touch-action: none; cursor: grab; }
 .signin-page { display: block; width: 100%; height: auto; transform-origin: 0 0; transform: translate(var(--zx, 0px), var(--zy, 0px)) scale(var(--zs, 1)); transition: transform var(--fast, 150ms) var(--ease, ease-out); }
 .signin-page.dragging { transition: none; }
-.signin-hint { font-size: var(--text-xs); color: var(--muted); text-align: center; }
+.signin-hint { font-size: var(--text-xs); color: var(--muted); display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.signin-site { font: inherit; font-weight: 600; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; min-height: 32px; cursor: pointer; }
 .signin-type { display: flex; gap: 6px; align-items: center; }
 .signin-type input { flex: 1 1 auto; min-width: 0; }
 .signin-keys { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }

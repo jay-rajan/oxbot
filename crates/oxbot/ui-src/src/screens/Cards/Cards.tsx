@@ -55,6 +55,8 @@ function CheckIn({ who, steps, seconds, onGo, onStop }: { who: string; steps: st
 const FRAME_MS = 500;
 /** Two taps this close together are a double tap (zoom), in ms. */
 const DOUBLE_MS = 280;
+/** Screens this narrow get the sign-in page at a phone's width. */
+const PHONE = "(max-width: 700px)";
 
 /** The sign-in page, live from the home computer: tap it, type into it.
  * Works on any device; the home computer does the browsing. On a phone the
@@ -70,6 +72,13 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
   const press = useRef<{ x: number; y: number; start: View; moved: boolean } | null>(null);
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // On a phone the page opens at a phone's width (the site's mobile
+  // layout); "Desktop site" switches to the full-size page, as in Safari.
+  const [desktop, setDesktop] = useState(() => !window.matchMedia?.(PHONE).matches);
+  useEffect(() => {
+    send({ type: "sign_in_input", id, input: { kind: "view", desktop } });
+    setView(FLAT);
+  }, [id, desktop, send]);
   useEffect(() => {
     const ask = () => {
       if (!document.hidden) send({ type: "sign_in_frame", id });
@@ -163,7 +172,12 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
               style={vars({ zx: `${view.x}px`, zy: `${view.y}px`, zs: view.s })}
             />
           </div>
-          <div className="signin-hint">{zoomed ? "Drag to move · double-tap to zoom out" : "Tap to click · double-tap to zoom in"}</div>
+          <div className="signin-hint">
+            <span>{zoomed ? "Drag to move · double-tap to zoom out" : "Tap to click · double-tap to zoom in"}</span>
+            <button type="button" className="signin-site" onClick={() => setDesktop((d) => !d)}>
+              {desktop ? "Phone site" : "Desktop site"}
+            </button>
+          </div>
         </>
       ) : (
         <div className="where">Opening the sign-in page…</div>
