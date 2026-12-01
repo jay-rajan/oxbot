@@ -21,6 +21,7 @@ import {
   splitCards,
 } from "../../state/cards";
 import { local } from "../../state/store";
+import { useBackCloses } from "../../web/back";
 import { expose, exposeFn } from "../../web/testBridge";
 import "./cards.css";
 
@@ -78,6 +79,9 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
   // On a phone, the whole screen for the page, the typing box and keys (a
   // card is small); Exit full screen goes back to the card in the chat.
   const [full, setFull] = useState(() => !!window.matchMedia?.(PHONE).matches);
+  // The phone's Back leaves full screen for the card in the chat (Full
+  // screen and Start again are there), not the chat itself.
+  useBackCloses(full, () => setFull(false));
   // After a tap, typing or a key: where the tap was (a dot that fades), and
   // "Loading…" until the page's next picture comes.
   const [busy, setBusy] = useState(false);
