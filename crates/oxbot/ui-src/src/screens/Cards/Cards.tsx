@@ -305,6 +305,14 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
         <Btn label="▲" kind="quiet" onClick={() => input({ kind: "scroll", dy: -400 })} />
         <Btn label="▼" kind="quiet" onClick={() => input({ kind: "scroll", dy: 400 })} />
       </div>
+      {/* Full screen covers the card: its answers are here too, always in
+          sight at the bottom. */}
+      {full ? (
+        <div className="signin-done btn-row">
+          <Btn label="I'm signed in" kind="primary" onClick={() => send({ type: "sign_in_done", id })} />
+          <Btn label="Cancel" kind="secondary" onClick={() => send({ type: "cancel_sign_in", id })} />
+        </div>
+      ) : null}
     </div>
   );
 }

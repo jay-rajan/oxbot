@@ -68,7 +68,8 @@
   padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
 /* Full screen: the picture as big as fits with the typing box under it,
    and the fingers' own: pinch to zoom, drag to move. */
-.signin-view.full .signin-box { touch-action: none; width: min(100%, calc((100dvh - 250px) * var(--ratio, 0.5))); justify-self: center; }
+.signin-view.full .signin-box { touch-action: none; width: min(100%, calc((100dvh - 330px) * var(--ratio, 0.5))); justify-self: center; }
+.signin-view.full .signin-done { position: sticky; bottom: 0; padding: var(--s-2) 0 max(var(--s-2), env(safe-area-inset-bottom)); background: var(--bg); }
 .signin-site { white-space: nowrap; flex: none; font: inherit; font-weight: 600; color: var(--ink); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; min-height: 32px; cursor: pointer; }
 .signin-dot { position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%; background: var(--accent); opacity: 0; pointer-events: none; animation: signin-dot 600ms ease-out; }
 @keyframes signin-dot { from { opacity: .45; transform: scale(.4); } to { opacity: 0; transform: scale(1.4); } }
