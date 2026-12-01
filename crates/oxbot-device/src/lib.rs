@@ -45,8 +45,10 @@ use tokio_rustls::client::TlsStream;
 pub const CERT_NAME: &str = "oxbot-farm";
 /// How long the home computer has to answer a request.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
-/// How long the wake service has to wake the home and answer.
-const WAKE_TIMEOUT: Duration = Duration::from_secs(90);
+/// How long the wake service has to wake the home and answer: a resume
+/// takes seconds, but the first wake on a new home image pulls it and boots
+/// afresh (the service waits up to 150 s for that, behind a 240 s limit).
+const WAKE_TIMEOUT: Duration = Duration::from_secs(200);
 /// How long the wake service's answer is used before asking again.
 const WAKE_KEPT: Duration = Duration::from_secs(60);
 /// How long to wait for one address before trying the next.
