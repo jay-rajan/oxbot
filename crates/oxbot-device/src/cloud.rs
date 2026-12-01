@@ -105,6 +105,10 @@ struct Finish<'a> {
     /// A phone number to reach them, given at sign-up (optional).
     #[serde(skip_serializing_if = "str::is_empty")]
     phone: &'a str,
+    /// This phone's time zone (`America/Toronto`): a new family's home
+    /// keeps its time in it (schedules, "today").
+    #[serde(skip_serializing_if = "String::is_empty")]
+    time_zone: String,
 }
 
 /// Signs in with the emailed `code`, registering this device (`device`,
@@ -129,6 +133,7 @@ pub async fn sign_in(
         name,
         device,
         phone,
+        time_zone: iana_time_zone::get_timezone().unwrap_or_default(),
     })
     .map_err(|e| bad(&e))?;
     let (status, answer) = post_service(
