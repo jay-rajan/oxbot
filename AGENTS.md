@@ -113,11 +113,66 @@ about a day, with no store involved.
 - Store disclosures (Apple's privacy label, Google Play's Data safety form)
   must match the privacy policy.
 
+## The store accounts and records (as of Dec 2026)
+
+- **Google Play:** personal developer account "Jayadev Rajan" (ID
+  5820444820450099344), signed in as the Google account jayadevpr@gmail.com
+  (in a browser with several Google accounts it's not the first: use
+  `play.google.com/console/u/1/...`, or the account switcher). App
+  **Oxbot Family** (`ai.laughtr.oxbot`, app 4975890871343131206). Testing →
+  Internal testing → list "Family testers" (up to 100 Google accounts).
+  Testers join at https://play.google.com/apps/internaltest/4701298514951054918
+  (only accounts on the list). Version codes used: 1 (1.0, Nov 21), 2 (1.0.1).
+- **Apple:** individual team "Jayadev Rajan" (3P46AD5J2K). App Store
+  Connect app **Oxbot Family** (`ai.laughtr.oxbot`, Apple ID 6841252254, SKU
+  oxbot-family); its App ID is registered in Certificates, Identifiers &
+  Profiles (explicit; the debug builds use the wildcard `*`). The old app
+  "Oxbot" (`dev.oxbot.gate`, 6837721984) was removed from sale on
+  2026-11-30; keep it removed.
+
+## Releasing to testers: step by step
+
+What was done for 1.0.1; do the same, with the next numbers.
+
+1. **Pick the numbers.** Version name (e.g. 1.0.2) and, for each store, a
+   build number above every earlier upload (Play: the version code; Apple:
+   the build number). Record them in "The store accounts" above.
+2. **Android bundle:** `scripts/android-store-build.sh <code> <version>` →
+   `target/store/oxbot-family-android-<version>-<code>.aab` (64-bit only,
+   ~7.5 MB; macOS asks once to let it read the "oxbot android key" password).
+3. **Play upload:** Play Console → Oxbot Family → Test and release → Internal
+   testing → Create new release → upload the .aab (Play App Signing accepts
+   our upload key) → release name "Oxbot Family <version>" and short notes →
+   Next → the only expected warning is "no debug symbols" → Save and publish.
+   Internal testers have it within minutes; no review. (Browser automation
+   can upload at most ~10 MB per file: the 64-bit-only bundle fits.)
+4. **iPhone build:** `scripts/ios-store-build.sh <build> <version>` → an App
+   Store .ipa in `target/store/`. Signing needs either Xcode signed in to the
+   team (Xcode → Settings → Accounts/Apple Accounts) or an App Store Connect
+   API key (`~/.oxbot-release/AuthKey_<id>.p8`, Admin) for
+   `xcodebuild -exportArchive -allowProvisioningUpdates -authenticationKey…`.
+5. **TestFlight upload:** Apple's Transporter app (drag in the .ipa), or
+   `xcrun altool --upload-app -f <ipa> -t ios --apiKey <id> --apiIssuer <issuer>`
+   with the API key. Processing takes 5–30 minutes.
+6. **TestFlight testers:** internal testers (App Store Connect users) get it
+   without review; for friends and family use an external group with a
+   public link: the first build of each version goes through Beta App Review
+   (hours to a day). Beta information: feedback email, privacy policy URL
+   https://laughtr.ai/oxbot/privacy, and the reviewer's sign-in (below).
+7. **Check on our own phones** (`/phone_test`), then tell testers.
+
+Store listing text (Play's default listing; reuse for Apple): name **Oxbot
+Family**; short: "Your family's calendar, meals, groceries and records,
+shared on every phone."; the full description is in Play Console → Grow
+users → Store listings. It must stay true (no OpenRouter, AI only with
+Premium).
+
 ## Before store submission (open)
 
-- In-app account deletion (both stores require it).
-- Minimum-version check.
 - Release builds and signing: scripts above; app ids final (ai.laughtr.oxbot).
-- Store reviewers sign in with the review address and its fixed code (the
-  `review-sign-in` secret in oxbot-platform, read with
+- Store reviewers sign in with the review address `appreview@laughtr.ai` and
+  its fixed code (the `review-sign-in` secret in oxbot-platform, read with
   `gcloud secrets versions access latest --secret review-sign-in --project oxbot-platform`).
+- AI on Vertex before strangers sign up (the terms say Vertex).
+- Production: screenshots, privacy label / Data safety, content rating,
+  and the listing reviewed.

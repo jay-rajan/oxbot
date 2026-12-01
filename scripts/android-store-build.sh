@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds Oxbot Family for Google Play (ai.laughtr.oxbot, production
-# accounts): a release App Bundle for arm64 and 32-bit arm phones, signed
+# accounts): a release App Bundle for 64-bit phones (OXBOT_ANDROID_TARGETS,
+# default aarch64; add armv7 for old 32-bit phones), signed
 # with the upload key, ready to upload in Play Console (Play App Signing
 # re-signs it for phones):
 #   scripts/android-store-build.sh <version code> [<version name>]
@@ -26,7 +27,8 @@ export OXBOT_ACCOUNTS_URL="${OXBOT_ACCOUNTS_URL:-https://oxbot-accounts-10414156
 # The app carries the screens built from ui-src: never an old copy.
 (cd "$root/crates/oxbot/ui-src" && npm run build)
 cd "$root/app/src-tauri"
-cargo tauri android build --aab --target aarch64 armv7 \
+# shellcheck disable=SC2086 # the targets are words
+cargo tauri android build --aab --target ${OXBOT_ANDROID_TARGETS:-aarch64} \
   --config "{\"version\":\"$name\",\"bundle\":{\"android\":{\"versionCode\":$code}}}"
 aab=$(ls -t "$root"/app/src-tauri/gen/android/app/build/outputs/bundle/universalRelease/*.aab | head -1)
 mkdir -p "$root/target/store"
