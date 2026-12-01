@@ -15,12 +15,12 @@
 #
 # Keys, all on this Mac and none in the repo:
 # - Developer ID and the notary profile "oxbot" (make-dmg.sh).
-# - The update key: OXBOT_UPDATE_KEY (default ~/.oxbot-release/update.key),
+# - The update key: OXBOT_UPDATE_KEY (default ~/Documents/Oxbot/update.key),
 #   made once with `cargo tauri signer generate`; its password in the
 #   Keychain as "oxbot update key". Its public half is in
 #   app/src-tauri/tauri.conf.json.
 # - The Android key: OXBOT_ANDROID_KEYSTORE (default
-#   ~/.oxbot-release/android.jks, alias "oxbot"); its password in the
+#   ~/Documents/Oxbot/android.jks, alias "oxbot"); its password in the
 #   Keychain as "oxbot android key". Without it there's no .apk.
 # Passwords are read from the Keychain (macOS asks you to allow it) and
 # passed through the environment, never printed.
@@ -38,7 +38,7 @@ fail() { echo "release: $*" >&2; exit 1; }
   fail "Cargo.toml doesn't say version $version"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || fail "commit your changes first"
 git tag | grep -qx "v$version" && fail "v$version is already tagged"
-update_key=${OXBOT_UPDATE_KEY:-$HOME/.oxbot-release/update.key}
+update_key=${OXBOT_UPDATE_KEY:-$HOME/Documents/Oxbot/update.key}
 [ -f "$update_key" ] || fail "no update key at $update_key (cargo tauri signer generate -w $update_key)"
 pubkey=$(target/tools-bundle/node/bin/node -e 'console.log(require("./app/src-tauri/tauri.conf.json").plugins.updater.pubkey)')
 [ -n "$pubkey" ] || fail "tauri.conf.json has no update key (plugins.updater.pubkey)"
@@ -81,7 +81,7 @@ for (const p of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).
 done
 
 # 4 · Android: the device app, signed with your key
-keystore=${OXBOT_ANDROID_KEYSTORE:-$HOME/.oxbot-release/android.jks}
+keystore=${OXBOT_ANDROID_KEYSTORE:-$HOME/Documents/Oxbot/android.jks}
 if [ -f "$keystore" ]; then
   say "building the Android app"
   OXBOT_ANDROID_PASS=$(security find-generic-password -s "oxbot android key" -w) ||

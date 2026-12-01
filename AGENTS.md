@@ -57,7 +57,7 @@ Families run different app versions against the same, newer home.
 2. Build release builds with `scripts/ios-store-build.sh <build> [<version>]`
    (an App Store .ipa; Xcode must be signed in to team 3P46AD5J2K) and
    `scripts/android-store-build.sh <code> [<version>]` (a Play .aab signed
-   with the upload key `~/.oxbot-release/android.jks`); both land in
+   with the upload key `~/Documents/Oxbot/android.jks`); both land in
    `target/store/`. Never ship the debug builds made by
    `scripts/ios-cloud-build.sh` and `scripts/android-build.sh`. **The app
    carries the screens from `crates/oxbot/ui-dist`, built from `ui-src` by
@@ -113,6 +113,17 @@ about a day, with no store involved.
 - Store disclosures (Apple's privacy label, Google Play's Data safety form)
   must match the privacy policy.
 
+## Secrets on the release Mac
+
+Everything secret lives in `~/Documents/Oxbot` (private to the user, not
+synced to iCloud; `~/.oxbot-release` links there for old scripts): the
+Android upload key `android.jks` (its password in the Keychain, "oxbot
+android key"), the Mac update key `update.key` (password in the Keychain,
+"oxbot update key"), the App Store Connect API key `AuthKey_56PLH86BWL.p8`
+(Admin; Apple lets it be downloaded only once: back it up), and the user's
+own notes. Never copy them into a repo, a log or a chat. Cloud secrets stay
+in Secret Manager (oxbot-platform).
+
 ## The store accounts and records (as of Dec 2026)
 
 - **Google Play:** personal developer account "Jayadev Rajan" (ID
@@ -149,7 +160,7 @@ What was done for 1.0.1; do the same, with the next numbers.
 4. **iPhone build:** `scripts/ios-store-build.sh <build> <version>` → an App
    Store .ipa in `target/store/`. Signing needs either Xcode signed in to the
    team (Xcode → Settings → Accounts/Apple Accounts) or an App Store Connect
-   API key (`~/.oxbot-release/AuthKey_<id>.p8`, Admin) for
+   API key (`~/Documents/Oxbot/AuthKey_<id>.p8`, Admin) for
    `xcodebuild -exportArchive -allowProvisioningUpdates -authenticationKey…`.
 5. **TestFlight upload:** Apple's Transporter app (drag in the .ipa), or
    `xcrun altool --upload-app -f <ipa> -t ios --apiKey <id> --apiIssuer <issuer>`
