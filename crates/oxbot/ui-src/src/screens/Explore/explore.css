@@ -54,3 +54,9 @@
 .explore-free, .explore-premium { font-size: var(--text-xs, 12px); font-weight: 600; }
 .explore-free { color: var(--ok); }
 .explore-premium { color: var(--danger-ink, var(--muted)); }
+
+/* Create your own: as the sidebar's New bot. */
+.explore-own-link { all: unset; cursor: pointer; color: var(--accent); font-weight: var(--weight-mid); white-space: nowrap; }
+.explore-own-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.explore-own { border-style: dashed; align-items: flex-start; }
+.explore-plus { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--accent-ink, #fff); font-size: 20px; font-weight: var(--weight-bold); line-height: 1; }

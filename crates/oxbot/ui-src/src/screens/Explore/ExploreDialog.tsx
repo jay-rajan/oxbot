@@ -9,6 +9,7 @@ import { useApp, useSel } from "../../app/context";
 import { BackIcon, Button, Dialog, DialogForm, DialogFrame, Field, IconButton, Input, TextArea } from "../../components/ui";
 import type { ReadyBot } from "../../net/protocol";
 import { local } from "../../state/store";
+import { PREMIUM_BOTS, premiumNote } from "../Chat/actions";
 import { addedText, CAPS, KINDS } from "./catalog";
 import "./explore.css";
 
@@ -26,7 +27,18 @@ export function ExploreDialog() {
 }
 
 function Explore({ close }: { close: () => void }) {
-  const { send } = useApp();
+  const app = useApp();
+  const { send, dispatch } = app;
+  // Your own bot, from what you say it should do (as the sidebar's ＋):
+  // Explore closes and New bot opens. The Family Planner says it's Premium.
+  const createOwn = () => {
+    if (aiOff) {
+      premiumNote(app, PREMIUM_BOTS);
+      return;
+    }
+    close();
+    dispatch(local("ui/open", { dialog: "newBot" }));
+  };
   const ready = useSel((s) => s.home.readyBots);
   // Before any early return: hooks run the same every time.
   const aiOff = useSel((s) => !!s.home.profile?.ai_off);
@@ -74,7 +86,10 @@ function Explore({ close }: { close: () => void }) {
       <p className="explore-lead">
         {aiOff
           ? "Ready-made bots for the family. Those marked “Works without AI” keep a page you fill in yourself; the others come with Premium."
-          : "Ready-made bots for the family. Open one to see what it does, make it yours, and add it."}
+          : "Ready-made bots for the family. Open one to see what it does, make it yours, and add it."}{" "}
+        <button type="button" className="explore-own-link" id="exploreOwnTop" onClick={createOwn}>
+          Or create your own ＋
+        </button>
       </p>
       <div className="explore-shelves" role="group" aria-label="Kind">
         {(["All", ...KINDS] as const).map((k) => (
@@ -105,6 +120,18 @@ function Explore({ close }: { close: () => void }) {
             </li>
           );
         })}
+        {ready !== null ? (
+          <li>
+            <button type="button" className="explore-card explore-own" id="exploreOwn" onClick={createOwn}>
+              <span className="explore-plus" aria-hidden="true">
+                ＋
+              </span>
+              <b className="explore-name">Create your own</b>
+              <span className="explore-blurb">Say what it should do, in your own words: oxbot makes the bot.</span>
+              <span className="explore-go">{aiOff ? "Needs Premium" : "Start ›"}</span>
+            </button>
+          </li>
+        ) : null}
       </ul>
     </DialogFrame>
   );
