@@ -163,6 +163,13 @@ export function sendWhenAwake(app: App, was: ConnectionState["status"]) {
   if (status === "open") {
     if (uploading(s.chat, s.ui.current)) return;
     app.dispatch(local("connection/sendWhenOpen", { on: false }));
+    // A file that didn't go up: not sent without it (the bot would get the
+    // words and no picture). The chip says why; the message stays.
+    const bot = s.ui.current;
+    if (bot && (s.chat.drafts[bot] ?? []).some((c) => c.state === "error")) {
+      app.toast("A file didn't upload, so nothing was sent. Remove it or try again; your message is still here.", true);
+      return;
+    }
     sendMessage(app);
   } else if ((status === "closed" || status === "asleep") && (was === "waking" || was === "connecting")) {
     app.dispatch(local("connection/sendWhenOpen", { on: false }));
@@ -235,7 +242,15 @@ export function sendMessage(app: App) {
   if (!bot) return;
   const text = s.chat.input.trim();
   const chips = s.chat.drafts[bot] ?? [];
-  if (uploading(s.chat, bot)) { app.toast("Wait until the files finish uploading."); return; }
+  // Files still on their way (a phone's go once the home is awake): the
+  // message goes as soon as they're up (sendWhenAwake), without pressing
+  // Send again.
+  if (uploading(s.chat, bot)) {
+    app.dispatch(local("connection/sendWhenOpen", { on: true }));
+    if (app.phone && s.connection.status !== "open") app.wake();
+    app.toast("It sends as soon as the files are up.");
+    return;
+  }
   const ready = chips.filter((c) => c.state === "ready" && c.att);
   const files = ready.map((c) => (c.att as { id: string }).id);
   // Only the files the person let the AI read; the rest stay private.
