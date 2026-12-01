@@ -6,8 +6,8 @@
 // app comes back to the screen, and whenever the bot finishes a turn.
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, IconButton, MenuIcon, vars } from "../../components/ui";
-import { avatarColor, avatarSvg } from "../../components/brand";
+import { Button, IconButton, MenuIcon } from "../../components/ui";
+import { avatarSvg } from "../../components/brand";
 import { local } from "../../state/store";
 import { HomeMode, useHomeMode } from "../Calendar/HomeMode";
 import { askAttachMenu, canAttach, PHONE_FILES } from "../Chat/actions";
@@ -119,7 +119,8 @@ export function BotPage() {
         {/* The bot's icon and name open its settings (or its reports), as in its chat. */}
         <button type="button" className="botpage-who" id="botPageWho" title={settingsLabel} aria-label={`${info.name}: ${settingsLabel}`} onClick={openSettings}>
           {/* biome-ignore lint/security/noDangerouslySetInnerHtml: oxbot's own SVG */}
-          <span className="avatar botpage-avatar" style={vars({ tint: avatarColor(id) })} dangerouslySetInnerHTML={{ __html: avatarSvg(id, false) }} />
+          {/* The same icon as in its chat's header, so switching doesn't change it. */}
+          <span className="avatar head-avatar" dangerouslySetInnerHTML={{ __html: avatarSvg(id, !!info.central) }} />
           <h1>{info.name}</h1>
         </button>
         <HomeMode where="view" view={info.view} />

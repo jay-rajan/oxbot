@@ -8,8 +8,6 @@
 .botpage-who:hover { background: var(--sunken); }
 .botpage-who:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .botpage-who h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.botpage-avatar { width: 32px; height: 32px; display: grid; place-items: center; flex: none; border-radius: var(--r-md); background: color-mix(in srgb, var(--tint, var(--muted)) 14%, transparent); }
-.botpage-avatar svg { width: 22px; height: 22px; }
 .botpage-body { overflow-y: auto; padding: var(--s-4) var(--s-5) var(--s-6); }
 .botpage-doc { max-width: 52rem; margin: 0 auto; line-height: 1.55; }
 .botpage-doc h1 { font-size: var(--text-xl); margin: 0 0 var(--s-3); }
@@ -17,7 +15,8 @@
 .botpage-doc h3 { font-size: var(--text-md); margin: var(--s-4) 0 var(--s-2); }
 .botpage-empty { max-width: 28rem; margin: var(--s-6) auto; text-align: center; color: var(--muted); display: grid; gap: var(--s-3); justify-items: center; }
 @media (max-width: 720px) { .botpage-body { padding: var(--s-3) var(--s-3) var(--s-5); } }
-@media (max-width: 600px) { .cal-head .botpage-who { flex: 1; } }
+/* Laid out as the chat's header: the name takes the room, the switch at the end. */
+.cal-head .botpage-who { flex: 1; }
 
 /* The bar at the foot of a bot's page: ask the bot, or add by hand. */
 .botpage { display: flex; flex-direction: column; }
