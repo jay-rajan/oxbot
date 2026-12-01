@@ -249,15 +249,9 @@ export function KeepAwakeSwitch({ id = "keepAwake", children }: { id?: string; c
   );
 }
 
-function AboutSection() {
-  const { dispatch } = useApp();
-  const mac = useSel((s) => s.connection.serverName);
-  const settings = useSel((s) => s.connection.settings);
-  const people = useSel((s) => s.home.people);
-  const you = settings?.you;
-  const color = people.find((p) => p.name === you)?.color;
-  // On a phone: the app's own version first (the one the store shows), then
-  // the home computer's.
+/** On a phone: the phone app's own version (the one the store shows, e.g.
+ *  "1.0.2"), shown before the home computer's; null elsewhere. */
+export function useAppVersion(): string | null {
   const [appVersion, setAppVersion] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -269,6 +263,17 @@ function AboutSection() {
       live = false;
     };
   }, []);
+  return appVersion;
+}
+
+function AboutSection() {
+  const { dispatch } = useApp();
+  const mac = useSel((s) => s.connection.serverName);
+  const settings = useSel((s) => s.connection.settings);
+  const people = useSel((s) => s.home.people);
+  const you = settings?.you;
+  const color = people.find((p) => p.name === you)?.color;
+  const appVersion = useAppVersion();
   return (
     <Section title="About">
       <p className="about-line">

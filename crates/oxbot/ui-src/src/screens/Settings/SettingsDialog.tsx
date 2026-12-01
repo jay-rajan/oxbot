@@ -13,7 +13,7 @@ import { useMedia } from "../Calendar/HomeMode";
 import { useBackCloses } from "../../web/back";
 import { expose } from "../../web/testBridge";
 import { ActivityTab, askNet } from "./ActivityTab";
-import { GeneralTab } from "./GeneralTab";
+import { GeneralTab, useAppVersion } from "./GeneralTab";
 import { MemoryTab } from "./MemoryTab";
 import { DeleteFamily, PeopleTab, SignOut } from "./PeopleTab";
 import { SchedulesTab } from "./SchedulesTab";
@@ -95,6 +95,7 @@ function SettingsMenu({ go, pop }: { go: (tab: SettingsTab) => void; pop: boolea
   const schedules = useSel((s) => s.cards.allSchedules?.length ?? null);
   const mac = useSel((s) => s.connection.serverName);
   const version = useSel((s) => s.connection.settings?.version);
+  const appVersion = useAppVersion();
   const about: Record<SettingsTab, string> = {
     setGeneral: "AI, notifications, about",
     setUsage: "AI use this month, by bot",
@@ -121,7 +122,9 @@ function SettingsMenu({ go, pop }: { go: (tab: SettingsTab) => void; pop: boolea
       </nav>
       <SignOut />
       <DeleteFamily />
-      <p className="set-foot">{[mac, version ? `version ${version}` : ""].filter(Boolean).join(" · ")}</p>
+      <p className="set-foot">
+        {(appVersion ? [`Oxbot Family ${appVersion}`, version ? `home ${version}` : ""] : [mac, version ? `version ${version}` : ""]).filter(Boolean).join(" · ")}
+      </p>
     </div>
   );
 }
