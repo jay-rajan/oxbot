@@ -49,3 +49,19 @@ describe("Send while a file is still uploading", () => {
     expect(store.getState().chat.input).toBe("lunch");
   });
 });
+
+describe("who reads a file goes by the plan, not a switch on each file", () => {
+  const ready = (aiOff: boolean) => {
+    const { store, app, sent, chipKey } = setup();
+    store.dispatch({ kind: "server", msg: { type: "profile", ai_off: aiOff } as never });
+    store.dispatch(local("chat/chip", { bot: "cal", key: chipKey(), patch: { state: "ready", att: { id: "f1" }, ai: undefined } }));
+    sendMessage(app);
+    return sent[0];
+  };
+  it("on Premium the bot reads every file", () => {
+    expect(ready(false)).toMatchObject({ files: ["f1"], ai_files: ["f1"] });
+  });
+  it("on the Family Planner (no AI) none is read", () => {
+    expect(ready(true)).toMatchObject({ files: ["f1"], ai_files: [] });
+  });
+});

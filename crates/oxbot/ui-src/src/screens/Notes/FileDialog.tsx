@@ -1,8 +1,8 @@
-// Attaching files in Records: a form for each file, asked right away:
-// its title, date, who it's about, topic, tags, and whether the AI may read
-// it. Save files them (and sends anything typed in the box). A private file
-// is filed with only what's typed here; one the AI may read, the bot reads
-// and fills in what's left (its date from the document, a summary).
+// Attaching files in Records: each file with a title to give it (more
+// details folded away). Save files them (and sends anything typed in the
+// box). On Premium the bot reads each file and fills in what's left (its
+// date, topic, tags, a summary); the Family Planner (no AI) files it with
+// only what's typed here.
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, Dialog, DialogForm, ErrorText } from "../../components/ui";
@@ -40,12 +40,9 @@ export function FileDialog({ bot }: { bot: string }) {
     for (const c of chips) removeChip(app, bot, c.key);
     setOpen(false);
   };
-  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const save = (ev: FormEvent) => {
     ev.preventDefault();
     if (live.some((c) => c.state === "uploading")) return;
-    // The Family Planner: private files only, so filing them needs no AI.
-    if (aiOff) for (const c of live) if (c.ai) app.dispatch(local("chat/chip", { bot, key: c.key, patch: { ai: false } }));
     sendMessage(app);
     setOpen(false);
   };
@@ -93,10 +90,12 @@ export function FileDialog({ bot }: { bot: string }) {
 
 function FileForm({ c, topics }: { c: Chip; topics: readonly string[] }) {
   const app = useApp();
-  // The Family Planner (no AI): every file is kept private; no choice shown.
+  // The Family Planner (no AI): nothing reads the file; what's typed here
+  // is all it's filed by.
   const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const note = c.note ?? EMPTY_NOTE;
   const patch = (p: Partial<Chip>) => app.dispatch(local("chat/chip", { bot: c.bot, key: c.key, patch: p }));
+
   const stem = c.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
   const progress = c.state === "uploading" ? (c.progress >= 1 ? "checking…" : `${Math.round(c.progress * 100)}%`) : sizeText(c.att?.size ?? c.size);
   return (
@@ -106,30 +105,12 @@ function FileForm({ c, topics }: { c: Chip; topics: readonly string[] }) {
         <span>{c.name}</span>
         <span className="note-file-size">{progress}</span>
       </p>
-      {aiOff ? null : (
-      <fieldset className="note-ai">
-        <legend className="field-name">Who reads it</legend>
-        <label className={`note-ai-pick${c.ai ? "" : " on"}`}>
-          <input type="radio" name={`ai${c.key}`} checked={!c.ai} onChange={() => patch({ ai: false })} />
-          <span>
-            <b>🔒 Private</b>
-            <small>Kept on the home computer. Filed only by what you type here; the AI never sees it.</small>
-          </span>
-        </label>
-        <label className={`note-ai-pick${c.ai ? " on" : ""}`}>
-          <input type="radio" name={`ai${c.key}`} checked={!!c.ai} onChange={() => patch({ ai: true })} />
-          <span>
-            <b>✦ AI may read it</b>
-            <small>The whole file is sent to the AI provider. The bot fills in what you leave empty: its date, topic, tags.</small>
-          </span>
-        </label>
-      </fieldset>
-      )}
       <NoteFields
         note={note}
         onChange={(n: NoteInput) => patch({ note: n })}
         placeholder={stem || "Title"}
-        dayHint={c.ai ? "Empty: the date in the document, or today." : "Empty: today, the day it was uploaded."}
+        dayHint={aiOff ? "Empty: today, the day it was uploaded." : "Empty: the date in the document, or today."}
+        folded
         topics={topics}
         idPrefix={`note${c.key}`}
       />

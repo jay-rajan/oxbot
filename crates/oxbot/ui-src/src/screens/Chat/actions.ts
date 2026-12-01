@@ -115,6 +115,9 @@ export function addFiles(app: App, list: FileList | File[] | null) {
       else app.dispatch(local("chat/chip", { bot, key, patch: { state: "error", error: `Couldn't reach ${app.phone?.homeComputer || "the home computer"} to send ${name}. Try again in a minute.` } }));
     });
   }
+  // In a bot's chat a picked file goes at once, with anything typed (held
+  // until it's up): no Send to press. Records asks about it first.
+  if (bot !== NOTES_BOT) sendMessage(app, { quiet: true });
 }
 
 /** Resolves once the home is connected (true), or once waking it failed or
@@ -236,7 +239,7 @@ export function removeChip(app: App, bot: string, key: number) {
 }
 
 /** Sends the message box with its files. */
-export function sendMessage(app: App) {
+export function sendMessage(app: App, opts: { quiet?: boolean } = {}) {
   const s = app.store.getState();
   const bot = s.ui.current;
   if (!bot) return;
@@ -248,13 +251,14 @@ export function sendMessage(app: App) {
   if (uploading(s.chat, bot)) {
     app.dispatch(local("connection/sendWhenOpen", { on: true }));
     if (app.phone && s.connection.status !== "open") app.wake();
-    app.toast("It sends as soon as the files are up.");
+    if (!opts.quiet) app.toast("It sends as soon as the files are up.");
     return;
   }
   const ready = chips.filter((c) => c.state === "ready" && c.att);
   const files = ready.map((c) => (c.att as { id: string }).id);
-  // Only the files the person let the AI read; the rest stay private.
-  const ai_files = ready.filter((c) => c.ai).map((c) => (c.att as { id: string }).id);
+  // The plan decides who reads files: on Premium the bot reads them all;
+  // the Family Planner has no AI, so they stay on the home computer.
+  const ai_files = s.home.profile?.ai_off ? [] : files;
   // Records: what the person said about each file, to file it by.
   const notes =
     bot === NOTES_BOT

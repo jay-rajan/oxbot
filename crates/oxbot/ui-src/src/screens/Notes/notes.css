@@ -39,6 +39,9 @@
 
 /* The forms: a note's fields, and the files being kept. */
 .note-fields { display: flex; flex-direction: column; gap: var(--s-3); }
+.note-more { border-top: 1px solid var(--line); padding-top: var(--s-2); }
+.note-more summary { cursor: pointer; font-size: var(--text-sm); color: var(--muted); padding: var(--s-1) 0; }
+.note-more[open] summary { margin-bottom: var(--s-2); }
 .note-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-3); }
 @media (max-width: 480px) { .note-row { grid-template-columns: 1fr; } }
 .note-who { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); margin: 0; padding: 0; border: 0; }
@@ -47,19 +50,6 @@
 .note-file-name { display: flex; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-3); font-weight: var(--weight-mid); overflow-wrap: anywhere; }
 .note-file-size { margin-left: auto; flex: none; font-size: var(--text-sm); color: var(--muted); font-weight: var(--weight-mid); }
 .note-file-name .spin { flex: none; width: 12px; height: 12px; border: 2px solid var(--ink); border-right-color: transparent; border-radius: 50%; animation: chat-turn 1s linear infinite; }
-.note-ai { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); margin: 0 0 var(--s-4); padding: 0; border: 0; }
-.note-ai legend { margin-bottom: var(--s-1); }
-@media (max-width: 480px) { .note-ai { grid-template-columns: 1fr; } }
-.note-ai-pick {
-  display: flex; align-items: flex-start; gap: var(--s-2); padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--line-strong); border-radius: var(--r-md); cursor: pointer;
-}
-.note-ai-pick.on { border-color: var(--home-notes); background: var(--home-notes-soft); }
-.note-ai-pick:last-child.on { border-color: var(--warn); background: var(--warn-soft); }
-.note-ai-pick input { margin-top: 3px; }
-.note-ai-pick span { display: flex; flex-direction: column; gap: 2px; }
-.note-ai-pick b { font-size: var(--text-sm); font-weight: var(--weight-bold); }
-.note-ai-pick small { font-size: var(--text-xs); color: var(--muted); }
 .note-where { margin: 0 0 var(--s-3); font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
 .note-summary { margin: 0 0 var(--s-3); font-size: var(--text-sm); }
 

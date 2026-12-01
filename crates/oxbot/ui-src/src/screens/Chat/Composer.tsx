@@ -19,24 +19,6 @@ function ChipView({ c }: { c: Chip }) {
   const name = c.state !== "error" ? c.name : c.error.includes(c.name) ? c.error : `${c.name}: ${c.error}`;
   const small =
     c.state === "sending" ? "sending…" : c.state === "uploading" ? (c.progress >= 1 ? "checking…" : `${Math.round(c.progress * 100)}%`) : c.att?.note || sizeText(c.att?.size ?? c.size);
-  // Private unless the person lets the AI read it: the whole file then goes
-  // to the AI provider.
-  const pick = c.state === "error" ? null : (
-    <button
-      type="button"
-      className={`ai-pick${c.ai ? " on" : ""}`}
-      aria-pressed={c.ai ? "true" : "false"}
-      disabled={c.state === "sending"}
-      title={
-        c.ai
-          ? "The AI reads this file: the whole file is sent to the AI provider. Tap to keep it private."
-          : "Private: kept on the home computer; the AI never sees it. Tap to let the AI read it."
-      }
-      onClick={() => app.dispatch(local("chat/chip", { bot: c.bot, key: c.key, patch: { ai: !c.ai } }))}
-    >
-      {c.ai ? "AI may read" : "Private"}
-    </button>
-  );
   return (
     <span className="file-pick">
     <ChipPiece
@@ -49,7 +31,6 @@ function ChipView({ c }: { c: Chip }) {
     >
       {name}
     </ChipPiece>
-    {pick}
     </span>
   );
 }
