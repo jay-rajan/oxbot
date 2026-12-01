@@ -1,16 +1,17 @@
 /* Every message (saved, couldn't reach, what needs Premium) looks the same
-   and shows in the same place: a bar across the bottom of the screen, also
-   over a dialog or approval requests; a tap hides it. */
+   and shows in the same place: a small box centred near the bottom of the
+   screen, also over a dialog or approval requests; a tap hides it. */
 .toast {
-  position: fixed; z-index: 10; left: 0; right: 0; bottom: 0;
-  padding: var(--s-5) var(--s-6) calc(var(--s-6) + env(safe-area-inset-bottom));
-  line-height: 1.45;
-  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  position: fixed; z-index: 10; left: 50%; transform: translateX(-50%);
+  /* Above the message box and the phone's tab bar. */
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  width: max-content; max-width: min(440px, calc(100vw - var(--s-6)));
+  padding: var(--s-3) var(--s-4); border-radius: var(--r-lg);
   background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow-pop);
-  font-size: var(--text-md); text-align: center; overflow-wrap: anywhere; cursor: pointer;
+  font-size: var(--text-sm); line-height: 1.4; text-align: center; overflow-wrap: anywhere; cursor: pointer;
   animation: toast-up var(--slow) var(--ease);
 }
 .toast.error { background: var(--danger); color: var(--accent-ink); }
 
-@keyframes toast-up { from { opacity: 0; transform: translateY(8px); } }
+@keyframes toast-up { from { opacity: 0; transform: translate(-50%, 8px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }

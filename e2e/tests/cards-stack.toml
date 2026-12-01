@@ -1,5 +1,5 @@
 name = "Approval requests stay in their own bot's chat"
-about = "With approval requests waiting in several bots, the open chat shows only its own bot's, right above the message box (the area has a max height and scrolls on its own, so the box stays on screen, and messages keep to the bar across the bottom). The other bots get one line above it, \"Recipes needs your OK · Open\", oldest first, and a \"needs you\" mark in the sidebar; Open goes to that bot and its request. (Before, every bot's requests showed in whichever chat was open.)"
+about = "With approval requests waiting in several bots, the open chat shows only its own bot's, right above the message box (the area has a max height and scrolls on its own, so the box stays on screen, and messages keep to their one place near the bottom). The other bots get one line above it, \"Recipes needs your OK · Open\", oldest first, and a \"needs you\" mark in the sidebar; Open goes to that bot and its request. (Before, every bot's requests showed in whichever chat was open.)"
 covers = ["crates/oxbot/ui-src/**"]
 
 [[step]]
@@ -54,8 +54,8 @@ expect_js = "(() => { const c = document.getElementById('cards'), before = c.scr
 note = "A redraw keeps it enlarged, and the area where it was"
 shot = "screenshot-enlarged"
 [[step]]
-expect_js = "(() => { toast('Saved.'); const t = document.getElementById('toast').getBoundingClientRect(); return Math.abs(t.bottom - innerHeight) < 2 && t.width >= innerWidth - 1; })()"
-note = "With approval requests open, a message still shows in its one place: the bar across the bottom (a tap hides it)"
+expect_js = "(() => { toast('Saved.'); const t = document.getElementById('toast').getBoundingClientRect(); return t.bottom <= innerHeight && innerHeight - t.bottom < 140 && Math.abs((t.left + t.right) / 2 - innerWidth / 2) < 2; })()"
+note = "With approval requests open, a message still shows in its one place: a small box centred near the bottom (a tap hides it)"
 shot = "toast-at-bottom"
 [[step]]
 click = "Open Recipes"
