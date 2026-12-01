@@ -561,6 +561,13 @@ impl Hub {
             message.push_str("\n\n");
             message.push_str(&line);
         }
+        // The home's date and time, and "the last N days" worked out:
+        // models otherwise count from their training year, or forward.
+        message.push_str("\n\n");
+        message.push_str(&crate::prompt::date_line(
+            self.local_now(),
+            &self.config.zone.name(),
+        ));
         // A bot with a page keeps it in step with the chat: said once in
         // its instructions isn't enough for every model.
         if let Some(line) = crate::prompt::page_reminder(bot, self.week_start()) {

@@ -6,6 +6,31 @@ use std::fmt::Write as _;
 use crate::bot::Bot;
 
 
+/// oxbot's note on every message: the home's date and time, and what "the
+/// last N days" spans, worked out (models count those forward from today,
+/// or from the year they were trained in, unless told). `now` is the
+/// home's local time; `zone` its name.
+#[must_use]
+pub fn date_line(now: chrono::NaiveDateTime, zone: &str) -> String {
+    let today = now.date();
+    let day = |d: chrono::NaiveDate| d.format("%b %-d").to_string();
+    let back = |days: i64| day(today - chrono::Duration::days(days));
+    let now_text = now.format("%A, %B %-d, %Y, %-I:%M %P").to_string();
+    format!(
+        "[oxbot] Now: {now_text} ({zone}). Past periods end today: the last 2 days are {} – {}, \
+         the last week {} – {}, the last two weeks {} – {}, the last 30 days {} – {}. Never plan \
+         past dates as future ones.",
+        back(1),
+        day(today),
+        back(6),
+        day(today),
+        back(13),
+        day(today),
+        back(29),
+        day(today),
+    )
+}
+
 /// oxbot's note after each message to a bot with a page: keep the page in
 /// step with what the message changes. `None` for a bot without one.
 #[must_use]
@@ -362,6 +387,21 @@ pub fn system_prompt(bot: &Bot, caps: Capabilities) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_date_line_counts_past_periods_back_from_today() {
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 1)
+            .unwrap()
+            .and_hms_opt(13, 19, 0)
+            .unwrap();
+        let line = super::date_line(now, "America/Toronto");
+        assert!(line.contains("Tuesday, December 1, 2026, 1:19 pm (America/Toronto)"), "{line}");
+        assert!(line.contains("the last 2 days are Nov 30 – Dec 1"), "{line}");
+        assert!(line.contains("the last week Nov 25 – Dec 1"), "{line}");
+        assert!(line.contains("the last two weeks Nov 18 – Dec 1"), "{line}");
+        assert!(line.contains("the last 30 days Nov 2 – Dec 1"), "{line}");
+    }
+
     use super::*;
     use crate::id::BotId;
     use std::path::PathBuf;

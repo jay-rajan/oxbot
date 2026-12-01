@@ -60,6 +60,16 @@ fn card_text(text: &str) -> String {
 }
 
 impl Hub {
+    /// The home's local time now (its zone), for the date line on every
+    /// message ([`crate::prompt::date_line`]).
+    pub(super) fn local_now(&self) -> chrono::NaiveDateTime {
+        let now = self.schedule_now();
+        let local = now + i64::from(self.config.zone.offset_at(now)) * 1000;
+        chrono::DateTime::from_timestamp_millis(local)
+            .map(|t| t.naive_utc())
+            .unwrap_or_default()
+    }
+
     /// Today's date, and to check the plan against it: a model plans
     /// "recent" from the year it was trained in unless told.
     fn date_check(&self) -> String {
