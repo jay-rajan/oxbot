@@ -151,8 +151,9 @@ textarea { font: 14px ui-monospace, Menlo, monospace; width: 100%; min-height: 9
 (() => {
 const T = window.__TAURI__.core;
 const $ = (id) => document.getElementById(id);
-// A pairing was just made: the app shows its tour once it opens.
-function tourDue() { try { localStorage.setItem("oxbotTourDue", "1"); } catch {} }
+// A pairing was just made: the app shows its tour once it opens, and the
+// data kept from any family before is forgotten.
+function tourDue() { try { localStorage.setItem("oxbotTourDue", "1"); localStorage.removeItem("oxbotCache.v1"); } catch {} }
 function show(which) { for (const id of ["choose", "pair", "busy", "down", "rent", "code", "wait", "rentFail"]) $(id).hidden = id !== which; }
 
 // Stands in for a WebSocket: the app carries the messages to the home computer.

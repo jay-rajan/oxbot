@@ -9,6 +9,7 @@ import { Held } from "./net/held";
 import { connect, socketUrl } from "./net/socket";
 import { sendWhenAwake } from "./screens/Chat/actions";
 import { createStore, local } from "./state/store";
+import { keepCached, loadCache } from "./state/cache";
 import { deviceBridge, sessionStore, takeKey } from "./web/address";
 import { LOGO } from "./components/brand";
 import { enableTestBridge, expose, exposeFn } from "./web/testBridge";
@@ -28,7 +29,10 @@ fitToVisible();
 /** How long in the background before it hangs up. */
 const PARK_AFTER_MS = 30_000;
 
-const store = createStore();
+// The phone app opens on the family's data as last seen, and keeps it as
+// the home sends changes (state/cache.ts).
+const store = createStore((device && loadCache(globalThis.localStorage)) || undefined);
+if (device) keepCached(store, globalThis.localStorage);
 const socket = connect({
   // The phone app leaves a sleeping home computer asleep until something
   // is sent (socket.wake).

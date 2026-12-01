@@ -5,6 +5,7 @@
 // Add person adds someone by name. Your own row edits
 // your details. The Wi-Fi networks phones may use are hidden: pairing lets
 // phones use the network the home computer is on.
+import { forgetCache } from "../../state/cache";
 import { type FormEvent, useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Banner, Button, cx, ErrorText, IconButton, Input, List, ListRow, PlusIcon, Section, Switch, vars } from "../../components/ui";
@@ -422,6 +423,7 @@ export function SignOut() {
     if (!fire("signOut")) return;
     setErr(null);
     try {
+      forgetCache(globalThis.localStorage);
       await signOut();
     } catch (e) {
       setErr(String(e));
@@ -463,6 +465,7 @@ export function DeleteFamily() {
     setErr(null);
     try {
       await deleteFamily(typed.trim());
+      forgetCache(globalThis.localStorage);
     } catch (e) {
       setErr(String(e));
       setBusy(false);
