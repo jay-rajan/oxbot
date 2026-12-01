@@ -59,6 +59,8 @@
 .signin-box.zoomed { touch-action: none; cursor: grab; }
 .signin-page { display: block; width: 100%; height: auto; transform-origin: 0 0; transform: translate(var(--zx, 0px), var(--zy, 0px)) scale(var(--zs, 1)); transition: transform var(--fast, 150ms) var(--ease, ease-out); }
 .signin-page.dragging { transition: none; }
+/* Not a card's picture (a small thumbnail to tap open): the whole page. */
+.cards .card img.signin-page { justify-self: stretch; max-width: none; max-height: none; border: 0; border-radius: 0; cursor: inherit; }
 .signin-hint { font-size: var(--text-xs); color: var(--muted); display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .signin-top { display: flex; gap: 8px; align-items: center; }
 .signin-top .where { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
