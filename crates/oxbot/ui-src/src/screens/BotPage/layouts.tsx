@@ -53,8 +53,10 @@ export interface Ctx {
   pickWhere?: (where: Where) => void;
   /** Opens the chat's + menu (Camera, Photos, Files) for the bot. */
   attach: () => void;
-  /** Reader: opens an earlier story (an item with pages) to read. */
-  openStory?: (item: Item) => void;
+  /** Reader: opens an earlier story to read (every item here is one). */
+  openStory?: ((item: Item) => void) | undefined;
+  /** Reader: opens an item that keeps a story's text, wherever it is. */
+  openWithPages?: ((item: Item) => void) | undefined;
 }
 
 /** Where on a page something added by hand goes, and what to call it. */
@@ -221,8 +223,8 @@ export function ItemRow({ item, ctx }: { item: Item; ctx: Ctx }) {
           </button>
         ) : null}
         {item.time ? <span className="vw-time">{item.time}</span> : null}
-        {item.pages?.length && ctx.openStory ? (
-          <button type="button" className="vw-grow vw-main vw-open" onClick={() => ctx.openStory?.(item)}>
+        {ctx.openStory || (item.pages?.length && ctx.openWithPages) ? (
+          <button type="button" className="vw-grow vw-main vw-open" onClick={() => (ctx.openStory ?? ctx.openWithPages)?.(item)}>
             <div className="vw-title">{item.title}</div>
             {item.sub ? <div className="vw-sub">{item.sub}</div> : null}
           </button>
@@ -595,7 +597,12 @@ function ReaderLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   const [open, setOpen] = useState<{ item: Item; from: string } | null>(null);
   const story = page.story;
   const opts = [{ id: "story", label: "Tonight" }, ...tabs.map((t, i) => ({ id: `t${i}`, label: t.label }))];
-  const readCtx: Ctx = { ...ctx, openStory: (item) => setOpen({ item, from: tab }) };
+  // In a list of stories (Series, episodes) every item opens; elsewhere
+  // (Ideas) only one that keeps a story's text.
+  const opens = (item: Item) => setOpen({ item, from: tab });
+  const storyList = /series|stor|episode|earlier|past|read/i.test(opts.find((o) => o.id === tab)?.label ?? "");
+  const readCtx: Ctx = { ...ctx, openStory: opens };
+  const tabCtx: Ctx = storyList ? readCtx : { ...ctx, openStory: undefined, openWithPages: opens };
   const pick = (t: string) => {
     setOpen(null);
     setTab(t);
@@ -611,6 +618,7 @@ function ReaderLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
           pages={open.item.pages ?? []}
           onBack={() => pick(open.from)}
           backLabel={`Back to ${opts.find((o) => o.id === open.from)?.label ?? "the list"}`}
+          onAsk={() => ctx.say(`Please add the full text of "${open.item.title}" to its place on the Stories page, from your stories folder, so we can read it again.`)}
         />
       ) : tab === "story" ? (
         story ? (
@@ -619,9 +627,9 @@ function ReaderLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
           <p className="vw-empty">No story yet tonight. Write one below, a page at a time.</p>
         )
       ) : (
-        <Sections sections={tabs[Number(tab.slice(1))]?.sections} ctx={readCtx} />
+        <Sections sections={tabs[Number(tab.slice(1))]?.sections} ctx={tabCtx} />
       )}
-      {open ? null : <Sections sections={page.sections} ctx={readCtx} />}
+      {open ? null : <Sections sections={page.sections} ctx={{ ...ctx, openStory: undefined, openWithPages: opens }} />}
     </>
   );
 }
@@ -636,6 +644,7 @@ function StoryView({
   onRemovePage,
   onBack,
   backLabel,
+  onAsk,
 }: {
   title: string;
   series?: string | undefined;
@@ -644,8 +653,11 @@ function StoryView({
   onRemovePage?: (index: number) => void;
   onBack?: () => void;
   backLabel?: string;
+  /** An earlier story kept without its text: ask the bot for it. */
+  onAsk?: () => void;
 }) {
   const [at, setAt] = useState(0);
+  const [asked, setAsked] = useState(false);
   const n = Math.min(at, Math.max(0, pages.length - 1));
   return (
     <article className="vw-story">
@@ -657,6 +669,16 @@ function StoryView({
       {series ? <div className="vw-sub">{series}</div> : null}
       <h2>{title}</h2>
       <Note text={note} />
+      {!pages.length && onAsk ? (
+        <div className="vw-ask">
+          <p className="vw-empty">{asked ? "Asked. It shows here once the bot has added it." : "This story's text isn't on the page yet."}</p>
+          {asked ? null : (
+            <Button size="sm" kind="primary" onClick={() => { onAsk(); setAsked(true); }}>
+              Ask for it
+            </Button>
+          )}
+        </div>
+      ) : null}
       <div className="vw-read">
         {(pages[n] ?? "").split(/\n{2,}/).map((para, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: paragraphs in order
