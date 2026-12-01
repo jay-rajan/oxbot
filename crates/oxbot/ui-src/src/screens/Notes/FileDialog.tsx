@@ -5,7 +5,7 @@
 // and fills in what's left (its date from the document, a summary).
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, Dialog, DialogForm } from "../../components/ui";
+import { Button, Dialog, DialogForm, ErrorText } from "../../components/ui";
 import type { NoteInput } from "../../net/protocol";
 import type { Chip } from "../../state/chat";
 import { topics as topicsOf } from "../../state/notes";
@@ -30,9 +30,11 @@ export function FileDialog({ bot }: { bot: string }) {
       setOpen(true);
       if (status === "open") app.send({ type: "home_notes" });
     }
-    if (!live.length) setOpen(false);
+    // Stays open while any file is there, one that failed too: it says why
+    // (the chat's box, where it'd show, may be off screen).
+    if (!chips.length) setOpen(false);
     count.current = chips.length;
-  }, [chips.length, live.length, status, app]);
+  }, [chips.length, status, app]);
 
   const cancel = () => {
     for (const c of chips) removeChip(app, bot, c.key);
@@ -51,10 +53,10 @@ export function FileDialog({ bot }: { bot: string }) {
   const topics = topicsOf(notes);
 
   return (
-    <Dialog id="noteFileDialog" open={open && !!live.length} onClose={() => setOpen(false)} size="md" labelledBy="noteFileTitle">
+    <Dialog id="noteFileDialog" open={open && !!chips.length} onClose={() => setOpen(false)} size="md" labelledBy="noteFileTitle">
       <DialogForm
         titleId="noteFileTitle"
-        title={live.length === 1 ? "Keep in Records" : `Keep ${live.length} files in Records`}
+        title={chips.length <= 1 ? "Keep in Records" : `Keep ${chips.length} files in Records`}
         onClose={() => setOpen(false)}
         onSubmit={save}
         className="note-file-form"
@@ -63,15 +65,27 @@ export function FileDialog({ bot }: { bot: string }) {
             <Button kind="secondary" onClick={cancel}>
               Cancel
             </Button>
-            <Button kind="primary" type="submit" id="noteFileSave" disabled={waiting || status !== "open"}>
+            <Button kind="primary" type="submit" id="noteFileSave" disabled={waiting || status !== "open" || !live.length}>
               {waiting ? "Uploading…" : status !== "open" ? "Waking the home…" : "Save"}
             </Button>
           </>
         }
       >
-        {live.map((c) => (
-          <FileForm key={c.key} c={c} topics={topics} />
-        ))}
+        {chips.map((c) =>
+          c.state === "error" ? (
+            <section className="note-file" aria-label={c.name} key={c.key}>
+              <p className="note-file-name">
+                <span>{c.name}</span>
+              </p>
+              <ErrorText>{c.error || "The file didn't upload."}</ErrorText>
+              <Button kind="quiet" size="sm" onClick={() => removeChip(app, bot, c.key)}>
+                Remove
+              </Button>
+            </section>
+          ) : (
+            <FileForm key={c.key} c={c} topics={topics} />
+          ),
+        )}
       </DialogForm>
     </Dialog>
   );
