@@ -4,8 +4,8 @@
 # TestFlight:
 #   scripts/ios-store-build.sh <build number> [<version>] [upload]
 # The build number must be higher than every upload before it (App Store
-# Connect refuses a repeat); the version defaults to the workspace's
-# (Cargo.toml).
+# Connect refuses a repeat); the version defaults to the phone app's
+# (app/src-tauri/tauri.ios.conf.json).
 # Signing and upload use the App Store Connect API key (Admin): Xcode makes
 # the Apple Distribution certificate and the App Store profile with it the
 # first time; no Xcode sign-in needed. The key: OXBOT_ASC_KEY_ID (default
@@ -16,8 +16,8 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 build=${1:-}
 case "$build" in ''|*[!0-9]*) echo "usage: ios-store-build.sh <build number> [<version>] [upload]" >&2; exit 2 ;; esac
-version=${2:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)}
-[ "$version" = upload ] && { version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1); set -- "$1" "$version" upload; }
+version=${2:-$(sed -n 's/^  "version": "\(.*\)"/\1/p' "$root/app/src-tauri/tauri.ios.conf.json")}
+[ "$version" = upload ] && { version=$(sed -n 's/^  "version": "\(.*\)"/\1/p' "$root/app/src-tauri/tauri.ios.conf.json"); set -- "$1" "$version" upload; }
 key_id=${OXBOT_ASC_KEY_ID:-56PLH86BWL}
 issuer=${OXBOT_ASC_ISSUER:-e3ea04f6-253a-4aed-a064-5f3b9ff29bbe}
 key="$HOME/Documents/Oxbot/AuthKey_$key_id.p8"

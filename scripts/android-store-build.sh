@@ -6,7 +6,7 @@
 # re-signs it for phones):
 #   scripts/android-store-build.sh <version code> [<version name>]
 # The version code must be higher than every upload before it; the name
-# defaults to the workspace's version (Cargo.toml).
+# defaults to the phone app's (app/src-tauri/tauri.android.conf.json).
 # The upload key: OXBOT_ANDROID_KEYSTORE (default ~/Documents/Oxbot/android.jks,
 # alias "oxbot"), its password in the Keychain as "oxbot android key"
 # (macOS asks to allow it; never printed).
@@ -15,7 +15,7 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 code=${1:-}
 case "$code" in ''|*[!0-9]*) echo "usage: android-store-build.sh <version code> [<version name>]" >&2; exit 2 ;; esac
-name=${2:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)}
+name=${2:-$(sed -n 's/^  "version": "\(.*\)"/\1/p' "$root/app/src-tauri/tauri.android.conf.json")}
 keystore=${OXBOT_ANDROID_KEYSTORE:-$HOME/Documents/Oxbot/android.jks}
 [ -f "$keystore" ] || { echo "no upload key at $keystore" >&2; exit 1; }
 OXBOT_ANDROID_PASS=$(security find-generic-password -s "oxbot android key" -w) ||

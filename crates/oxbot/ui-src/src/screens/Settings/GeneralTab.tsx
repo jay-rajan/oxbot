@@ -6,6 +6,7 @@ import { useApp, useSel } from "../../app/context";
 import { Banner, Button, cx, Field, Hint, Input, Section, Segmented, Switch, vars } from "../../components/ui";
 import type { WeekStart } from "../../net/protocol";
 import { local } from "../../state/store";
+import { deviceBridge } from "../../web/address";
 import { isOwner } from "../Compare/devTools";
 import { fixParts, missingChecks, setupReady } from "./format";
 
@@ -255,10 +256,31 @@ function AboutSection() {
   const people = useSel((s) => s.home.people);
   const you = settings?.you;
   const color = people.find((p) => p.name === you)?.color;
+  // On a phone: the app's own version first (the one the store shows), then
+  // the home computer's.
+  const [appVersion, setAppVersion] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    deviceBridge(window)
+      ?.appVersion?.()
+      .then((v) => live && setAppVersion(v))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   return (
     <Section title="About">
       <p className="about-line">
-        <span id="aboutMac">{mac || "…"}</span> · version <span id="aboutVersion">{settings ? settings.version : "…"}</span> ·{" "}
+        {appVersion ? (
+          <>
+            Oxbot Family <span id="aboutApp">{appVersion}</span> · home <span id="aboutVersion">{settings ? settings.version : "…"}</span> ·{" "}
+          </>
+        ) : (
+          <>
+            <span id="aboutMac">{mac || "…"}</span> · version <span id="aboutVersion">{settings ? settings.version : "…"}</span> ·{" "}
+          </>
+        )}
         <span id="aboutYou">
           {you ? (
             <>

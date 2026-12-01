@@ -237,6 +237,8 @@ function installDevice(homeComputer, person) {
     // after confirming twice: `confirm` is the word they typed); this phone
     // forgets it and goes back to the start screen.
     deleteFamily: async (confirm) => { await T.invoke("cloud_delete_family", { confirm }); location.reload(); },
+    // This app's own version (the store's, e.g. 1.0.2), for Settings → About.
+    appVersion: () => T.invoke("plugin:app|version"),
   };
   // A home computer not yet updated reads the bridge by its old name.
   window.oxbotGate = { socket: window.oxbotDevice.socket, farm: homeComputer, person };

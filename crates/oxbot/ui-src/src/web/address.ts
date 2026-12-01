@@ -26,6 +26,9 @@ export interface DeviceBridge {
    *  person's chats stay) and goes back to the app's start screen. Refuses
    *  in plain words. A phone app made before this has none. */
   signOut?(): Promise<void>;
+  /** This phone app's own version (the store's, e.g. "1.0.2"). A phone app
+   *  made before this has none. */
+  appVersion?(): Promise<string>;
   /** Deletes the family and everything it has in the cloud (its owner,
    *  having typed `confirm`), then goes back to the start screen. Refuses
    *  in plain words. A phone app made before this has none. */
