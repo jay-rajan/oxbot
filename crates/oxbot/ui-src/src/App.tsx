@@ -19,6 +19,8 @@ import { SettingsDialog } from "./screens/Settings/SettingsDialog";
 import { BotPage } from "./screens/BotPage/BotPage";
 import { ExploreDialog } from "./screens/Explore/ExploreDialog";
 import { Tour } from "./components/Tour";
+import { FileDialog } from "./screens/Notes/FileDialog";
+import { NOTES_BOT } from "./screens/Chat/actions";
 import { NewBotDialog } from "./screens/Sidebar/NewBotDialog";
 import { PhoneTabs } from "./screens/Sidebar/PhoneTabs";
 import { Sidebar } from "./screens/Sidebar/Sidebar";
@@ -28,6 +30,7 @@ import "./shell.css";
 
 export function App() {
   const page = useSel(pageOf);
+  const current = useSel((s) => s.ui.current);
   // Every calendar's first day, set before the views below draw.
   const weekStartsOn = useSel((s) => s.connection.settings?.week_start);
   setWeekStart(weekStartsOn);
@@ -47,6 +50,9 @@ export function App() {
       </div>
       <PhoneTabs />
       <NewBotDialog />
+      {/* Files for Records: asked about here, whether they came from the
+          chat's box or Records' "Add a record" (the chat may be hidden). */}
+      {current === NOTES_BOT ? <FileDialog bot={NOTES_BOT} /> : null}
       <ExploreDialog />
       <Tour />
       <BotSettingsDialog />

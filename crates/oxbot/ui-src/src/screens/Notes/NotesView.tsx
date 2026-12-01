@@ -5,7 +5,7 @@
 // home computer opens its own file, or shows it in Finder); tapping the
 // row shows and changes what it's filed by. New files come in through the
 // Records chat beside it.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, IconButton, Input, MenuIcon } from "../../components/ui";
 import type { HomeNoteInfo } from "../../net/protocol";
@@ -14,7 +14,7 @@ import { local } from "../../state/store";
 import { deviceBridge } from "../../web/address";
 import { longDay } from "../Calendar/CalendarView";
 import { HomeMode } from "../Calendar/HomeMode";
-import { askAttachMenu, canAttach, NOTES_BOT, PHONE_FILES } from "../Chat/actions";
+import { addFiles, canAttach, NOTES_BOT, PHONE_FILES } from "../Chat/actions";
 import { HomeIcon } from "../Sidebar/HomeIcon";
 import { NoteDialog } from "./NoteDialog";
 import "../Calendar/calendar.css";
@@ -44,15 +44,19 @@ function useRecordsSync(): { done: number; total: number } | null {
 export function NotesView() {
   const app = useApp();
   const { send, dispatch, toast } = app;
-  // Add a record by hand: pick a file, then the same form as attaching one
-  // (title, date, who, topic). Records' chat files it; no AI needed.
+  // Add a record by hand: pick a file here (the chat's box may be hidden,
+  // as on the Family Planner), then the same form as attaching one (title,
+  // date, who, topic). Records files it, private: no AI needed.
+  const picker = useRef<HTMLInputElement>(null);
   const addRecord = () => {
     if (!canAttach(app)) {
       toast(PHONE_FILES, true);
       return;
     }
     if (app.store.getState().ui.current !== NOTES_BOT) dispatch(local("ui/select", { bot: NOTES_BOT, keepPage: true }));
-    askAttachMenu();
+    // A sleeping home wakes while the file is picked: it files it.
+    app.wake();
+    picker.current?.click();
   };
   const copying = useRecordsSync();
   const notes = useSel((s) => s.notes.notes);
@@ -95,6 +99,17 @@ export function NotesView() {
         <Button kind="secondary" size="sm" id="addRecord" onClick={addRecord}>
           ＋ Add a record
         </Button>
+        <input
+          type="file"
+          id="recordFile"
+          multiple
+          hidden
+          ref={picker}
+          onChange={(ev) => {
+            addFiles(app, ev.currentTarget.files);
+            ev.currentTarget.value = "";
+          }}
+        />
         <HomeMode where="view" view="Records" />
       </header>
       {deleted ? (

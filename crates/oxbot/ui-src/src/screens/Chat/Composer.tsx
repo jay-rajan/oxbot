@@ -8,7 +8,6 @@ import type { BotInfo } from "../../net/protocol";
 import type { Chip } from "../../state/chat";
 import { HOME_LEADS } from "../../state/sidebar";
 import { local } from "../../state/store";
-import { FileDialog } from "../Notes/FileDialog";
 import { NOTES_BOT, PHONE_FILES, PREMIUM_CHAT, premiumNote, addFiles, canAttach, isLocked, onAttachMenu, removeChip, sendMessage, sizeText, startDictation, stopDictation } from "./actions";
 
 const MIC_TITLE = "Dictate with the home computer's microphone (the audio stays on the home computer)";
@@ -250,7 +249,6 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
           </IconButton>
         </div>
       </form>
-      {current === NOTES_BOT ? <FileDialog bot={current} /> : null}
     </>
   );
 }
