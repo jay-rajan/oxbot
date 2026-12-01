@@ -4,9 +4,9 @@
 // sits right above the message box; other bots waiting for an answer get one
 // line above them (Waiting), with Open to go there.
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FLAT, panFrom, toggleAt, toPage, type View } from "./zoom";
+import { FLAT, panFrom, pinchFrom, toggleAt, toPage, type View } from "./zoom";
 import { useApp, useSel } from "../../app/context";
-import { Banner, Button, type ButtonKind, Card, Checkbox, Field, Input, Select, TextArea, vars } from "../../components/ui";
+import { Banner, Button, type ButtonKind, Card, Checkbox, cx, Field, Input, Select, TextArea, vars } from "../../components/ui";
 import type { Answer, ClientMsg, ScheduleEdit, SignInInput } from "../../net/protocol";
 import {
   type CardApproval,
@@ -75,6 +75,12 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
   // On a phone the page opens at a phone's width (the site's mobile
   // layout); "Desktop site" switches to the full-size page, as in Safari.
   const [desktop, setDesktop] = useState(() => !window.matchMedia?.(PHONE).matches);
+  // The whole screen for the page, the typing box and keys (a phone's card
+  // is small); Done goes back to the card.
+  const [full, setFull] = useState(() => !!window.matchMedia?.(PHONE).matches);
+  // Fingers on the picture now (pointer id → where), for a pinch.
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ start: View; from: number; fx: number; fy: number } | null>(null);
   useEffect(() => {
     send({ type: "sign_in_input", id, input: { kind: "view", desktop } });
     setView(FLAT);
@@ -95,12 +101,48 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
     const r = box.current!.getBoundingClientRect();
     return { px: e.clientX - r.left, py: e.clientY - r.top, w: r.width, h: r.height };
   };
+  // Two fingers: how far apart, and the middle (in box pixels).
+  const spread = () => {
+    const [a = { x: 0, y: 0 }, b = a] = [...fingers.current.values()];
+    const r = box.current!.getBoundingClientRect();
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top, w: r.width, h: r.height };
+  };
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!frame || !box.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.current.size === 2) {
+      // A pinch: no tap, no drag, and a pending tap is called off.
+      press.current = null;
+      if (pending.current) clearTimeout(pending.current);
+      pending.current = null;
+      lastTap.current = null;
+      const g = spread();
+      pinch.current = { start: viewRef.current, from: g.d, fx: g.mx, fy: g.my };
+      return;
+    }
+    if (fingers.current.size > 2) return;
     press.current = { x: e.clientX, y: e.clientY, start: viewRef.current, moved: false };
   };
+  const lift = (e: React.PointerEvent<HTMLDivElement>) => {
+    fingers.current.delete(e.pointerId);
+    if (pinch.current) {
+      // The rest of a pinch isn't a tap or a drag.
+      if (fingers.current.size < 2) pinch.current = null;
+      press.current = null;
+      return true;
+    }
+    return false;
+  };
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pn = pinch.current;
+    if (pn && fingers.current.size === 2) {
+      const g = spread();
+      setDragging(true);
+      setView(pinchFrom(pn.start, pn.from, pn.fx, pn.fy, g.d, g.mx, g.my, g.w, g.h));
+      return;
+    }
     const p = press.current;
     if (!p || !box.current) return;
     const dx = e.clientX - p.x;
@@ -114,6 +156,10 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
     }
   };
   const up = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (lift(e)) {
+      setDragging(false);
+      return;
+    }
     const p = press.current;
     press.current = null;
     setDragging(false);
@@ -149,17 +195,24 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
   };
   const zoomed = view.s > 1;
   return (
-    <div className="signin-view">
+    <div className={cx("signin-view", full && "full")}>
       {frame ? (
         <>
-          <div className="where">{frame.url}</div>
+          <div className="signin-top">
+            <div className="where">{frame.url}</div>
+            <button type="button" className="signin-site" onClick={() => setFull((f) => !f)}>
+              {full ? "Done" : "Full screen"}
+            </button>
+          </div>
           <div
             ref={box}
             className={`signin-box${zoomed ? " zoomed" : ""}`}
+            style={frame.width > 0 && frame.height > 0 ? vars({ ratio: frame.width / frame.height }) : undefined}
             onPointerDown={down}
             onPointerMove={move}
             onPointerUp={up}
-            onPointerCancel={() => {
+            onPointerCancel={(e) => {
+              lift(e);
               press.current = null;
               setDragging(false);
             }}
@@ -169,7 +222,13 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
               alt="The sign-in page"
               draggable={false}
               src={`data:image/jpeg;base64,${frame.image}`}
-              style={vars({ zx: `${view.x}px`, zy: `${view.y}px`, zs: view.s })}
+              // The page's own shape, not the picture's: a browser on a
+              // virtual screen may send a narrow (phone-width) page as a
+              // window-sized picture, which would show stretched.
+              style={{
+                ...vars({ zx: `${view.x}px`, zy: `${view.y}px`, zs: view.s }),
+                ...(frame.width > 0 && frame.height > 0 ? { aspectRatio: `${frame.width} / ${frame.height}` } : {}),
+              }}
             />
           </div>
           <div className="signin-hint">

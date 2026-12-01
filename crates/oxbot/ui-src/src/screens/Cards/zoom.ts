@@ -8,6 +8,8 @@ export type View = { s: number; x: number; y: number };
 export const FLAT: View = { s: 1, x: 0, y: 0 };
 /** How far a double tap zooms in. */
 export const ZOOM = 2.5;
+/** The most a pinch zooms in. */
+export const MAX_ZOOM = 5;
 
 /** The picture can't be dragged off its box: no empty edges. */
 function clamp(v: View, w: number, h: number): View {
@@ -33,4 +35,25 @@ export function toPage(v: View, px: number, py: number, w: number, h: number, pa
   const ix = (px - v.x) / v.s;
   const iy = (py - v.y) / v.s;
   return { x: Math.round((ix / w) * pageW), y: Math.round((iy / h) * pageH) };
+}
+
+/** A pinch that started `from` px apart around (fx, fy), now `to` px apart
+ *  around (px, py): the spot that was between the fingers stays between
+ *  them, from the whole picture (no smaller) up to MAX_ZOOM. */
+export function pinchFrom(
+  start: View,
+  from: number,
+  fx: number,
+  fy: number,
+  to: number,
+  px: number,
+  py: number,
+  w: number,
+  h: number,
+): View {
+  const s = Math.min(MAX_ZOOM, Math.max(1, start.s * (to / Math.max(1, from))));
+  // That spot on the picture, in its unzoomed pixels.
+  const ix = (fx - start.x) / start.s;
+  const iy = (fy - start.y) / start.s;
+  return clamp({ s, x: px - s * ix, y: py - s * iy }, w, h);
 }
