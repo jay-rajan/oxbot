@@ -1,7 +1,7 @@
-// The toast: one line at the bottom, shown inside the open dialog (so it's
-// above the dialog's backdrop), else on the page. Hides after 9 s (7 s for
-// an error). A wide one (what needs Premium) runs across the bottom and
-// stays 15 s; a tap hides it.
+// The toast: every message looks the same, a bar across the bottom (the top
+// while a dialog or cards are open), shown inside the open dialog (so it's
+// above the dialog's backdrop), else on the page. Hides after 10 s, or 15 s
+// for an error or what needs Premium (`wide`); a tap hides it sooner.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useApp, useSel } from "../../app/context";
@@ -22,17 +22,17 @@ export function Toast() {
   }, [dialog, toast]);
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => dispatch(local("ui/hideToast", { n: toast.n })), toast.wide ? 15000 : toast.error ? 7000 : 9000);
+    const t = setTimeout(() => dispatch(local("ui/hideToast", { n: toast.n })), toast.wide || toast.error ? 15000 : 10000);
     return () => clearTimeout(t);
   }, [toast, dispatch]);
   return createPortal(
     <div
-      className={`toast${toast?.error ? " error" : ""}${toast?.wide ? " wide" : ""}`}
+      className={`toast${toast?.error ? " error" : ""}`}
       id="toast"
       role="status"
       aria-live="polite"
       hidden={!toast}
-      onClick={toast?.wide ? () => dispatch(local("ui/hideToast", { n: toast.n })) : undefined}
+      onClick={toast ? () => dispatch(local("ui/hideToast", { n: toast.n })) : undefined}
     >
       {toast?.text}
     </div>,

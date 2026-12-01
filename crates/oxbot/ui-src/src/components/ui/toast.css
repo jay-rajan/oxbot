@@ -1,24 +1,22 @@
+/* Every message (saved, couldn't reach, what needs Premium) looks the same:
+   a bar across the bottom of the screen; a tap hides it. While cards or a
+   dialog are open it runs across the top instead, so it never covers their
+   buttons. */
 .toast {
-  position: fixed; z-index: 10; left: 50%; transform: translateX(-50%);
-  bottom: calc(88px + env(safe-area-inset-bottom));
-  max-width: min(520px, calc(100% - var(--s-6)));
-  padding: var(--s-3) var(--s-4); border-radius: var(--r-md);
+  position: fixed; z-index: 10; left: 0; right: 0; bottom: 0;
+  padding: var(--s-4) var(--s-5) calc(var(--s-4) + env(safe-area-inset-bottom));
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
   background: var(--ink); color: var(--on-ink); box-shadow: var(--shadow-pop);
-  font-size: var(--text-md); overflow-wrap: anywhere;
-  animation: toast-in var(--slow) var(--ease);
+  font-size: var(--text-md); text-align: center; overflow-wrap: anywhere; cursor: pointer;
+  animation: toast-up var(--slow) var(--ease);
 }
 .toast.error { background: var(--danger); color: var(--accent-ink); }
-dialog .toast { animation-name: toast-down; }
-@keyframes toast-down { from { opacity: 0; transform: translate(-50%, -8px); } }
-@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
-/* While cards or a dialog are open, the toast moves to the top so it never
-   covers their buttons. */
-body.has-cards .toast, dialog .toast { top: calc(var(--s-3) + env(safe-area-inset-top)); bottom: auto; }
-/* What needs Premium: a bar across the bottom of the screen. */
-.toast.wide, body.has-cards .toast.wide {
-  left: 0; right: 0; transform: none; top: auto; bottom: 0; max-width: none;
-  border-radius: var(--r-lg) var(--r-lg) 0 0; text-align: center; cursor: pointer;
-  padding: var(--s-4) var(--s-5) calc(var(--s-4) + env(safe-area-inset-bottom));
-  animation-name: toast-up;
+body.has-cards .toast, dialog .toast {
+  top: 0; bottom: auto;
+  padding: calc(var(--s-4) + env(safe-area-inset-top)) var(--s-5) var(--s-4);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  animation-name: toast-down;
 }
 @keyframes toast-up { from { opacity: 0; transform: translateY(8px); } }
+@keyframes toast-down { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
