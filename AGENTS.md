@@ -185,6 +185,13 @@ Premium).
 
 ## App Store submission (1.0.1, Dec 2026)
 
+Submitted 2026-11-30 23:16 (Waiting for Review), manual release. Answered:
+age rating 9+ (parental controls and messaging yes); App Privacy published
+(name, email, phone, photos/videos, other user content, device ID, product
+interaction: all App Functionality, linked, no tracking; email also
+Developer's Marketing for the lead emails); content rights yes; free in all
+175 countries. After approval: press Release only once AI is on Vertex.
+
 Done: screenshots (iPhone 6.3" 1206×2622 and iPad 13" 2048×2732 from
 `node e2e/phone/store-shots.mjs` against `target/debug/oxbot-e2e preview`,
 sample data only), promotional text, description, keywords, support URL
