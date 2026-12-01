@@ -55,7 +55,7 @@ function CheckIn({ who, steps, seconds, onGo, onStop }: { who: string; steps: st
 const FRAME_MS = 500;
 /** Two taps this close together are a double tap (zoom), in ms. */
 const DOUBLE_MS = 280;
-/** Screens this narrow get the sign-in page at a phone's width. */
+/** Screens this narrow (a phone) open the sign-in full screen. */
 const PHONE = "(max-width: 700px)";
 
 /** The sign-in page, live from the home computer: tap it, type into it.
@@ -72,12 +72,12 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
   const press = useRef<{ x: number; y: number; start: View; moved: boolean } | null>(null);
   const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // On a phone the page opens at a phone's width (the site's mobile
-  // layout); "Desktop site" switches to the full-size page, as in Safari.
-  const [desktop, setDesktop] = useState(() => !window.matchMedia?.(PHONE).matches);
-  // The whole screen for the page, the typing box and keys (a phone's card
-  // is small); Done goes back to the card.
-  const [full, setFull] = useState(false);
+  // The desktop site first (sites' full sign-in pages, zoomable); "Phone
+  // site" asks for the page at a phone's width, its mobile layout.
+  const [desktop, setDesktop] = useState(true);
+  // On a phone, the whole screen for the page, the typing box and keys (a
+  // card is small); Exit full screen goes back to the card in the chat.
+  const [full, setFull] = useState(() => !!window.matchMedia?.(PHONE).matches);
   // After a tap, typing or a key: where the tap was (a dot that fades), and
   // "Loading…" until the page's next picture comes.
   const [busy, setBusy] = useState(false);
@@ -221,7 +221,7 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
           <div className="signin-top">
             <div className="where">{frame.url}</div>
             <button type="button" className="signin-site" onClick={() => setFull((f) => !f)}>
-              {full ? "Done" : "Full screen"}
+              {full ? "Exit full screen" : "Full screen"}
             </button>
           </div>
           <div
