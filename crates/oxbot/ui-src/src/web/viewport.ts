@@ -24,6 +24,23 @@ export function fitToVisible(win: Window = window): void {
   };
   vv.addEventListener("resize", fit);
   vv.addEventListener("scroll", fit);
+  // iPhone: the keyboard opening or closing scrolls the whole page and
+  // doesn't always say so (no resize once it has gone), leaving the screen
+  // shifted and the page itself scrollable. Only the chat inside scrolls:
+  // the page goes straight back to the top, and is measured again while
+  // the keyboard slides in or out.
+  win.addEventListener(
+    "scroll",
+    () => {
+      if (win.scrollY || win.scrollX) win.scrollTo(0, 0);
+    },
+    { passive: true },
+  );
+  const settle = () => {
+    for (const ms of [60, 300, 700]) win.setTimeout(fit, ms);
+  };
+  win.document.addEventListener("focusin", settle);
+  win.document.addEventListener("focusout", settle);
   // biome-ignore lint/suspicious/noFocusedTests: fits the page to the screen; not a test
   fit();
 }
