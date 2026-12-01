@@ -210,3 +210,5 @@
 @media (max-width: 899px) { .cal-week-grid { display: none; } }
 @media (max-width: 720px) { .cal-tg { --gut: 48px; --hour: 44px; } }
 .app.home { overflow-x: clip; }
+/* The Family Planner (no AI): the switch is shown, greyed but for the page. */
+.home-mode.ai-off .seg-option:has(input:not(:checked)) { opacity: .45; }
