@@ -62,6 +62,11 @@ pub struct MacZone;
 
 impl Zone for MacZone {
     fn name(&self) -> String {
+        // A cloud home is told its family's zone in `TZ` (its system's own
+        // is UTC); the offsets below follow `TZ` too.
+        if let Some(tz) = tz_name(std::env::var("TZ").ok().as_deref()) {
+            return tz;
+        }
         iana_time_zone::get_timezone().unwrap_or_else(|_| "local".to_owned())
     }
 
@@ -81,6 +86,13 @@ impl Zone for MacZone {
             LocalResult::None => Vec::new(),
         }
     }
+}
+
+/// A zone's name from a `TZ` value: an IANA name (`America/Toronto`), not
+/// a file (`:/etc/localtime`) or a POSIX rule (`EST5EDT`).
+fn tz_name(tz: Option<&str>) -> Option<String> {
+    let tz = tz?.trim();
+    (tz.contains('/') && !tz.starts_with(':') && !tz.starts_with('/')).then(|| tz.to_owned())
 }
 
 /// Why a rule isn't valid, in words for a bot or a person.
@@ -1186,5 +1198,16 @@ mod tests {
         assert_ne!(mac.name(), "");
         let now = chrono::Utc::now().timestamp_millis();
         assert!(mac.offset_at(now).abs() <= 14 * 3600);
+    }
+
+    #[test]
+    fn a_cloud_homes_zone_is_named_from_tz() {
+        assert_eq!(tz_name(Some("America/Toronto")).as_deref(), Some("America/Toronto"));
+        assert_eq!(tz_name(Some(" Europe/London ")).as_deref(), Some("Europe/London"));
+        assert_eq!(tz_name(Some(":/etc/localtime")), None);
+        assert_eq!(tz_name(Some("/usr/share/zoneinfo/UTC")), None);
+        assert_eq!(tz_name(Some("EST5EDT")), None);
+        assert_eq!(tz_name(Some("")), None);
+        assert_eq!(tz_name(None), None);
     }
 }
