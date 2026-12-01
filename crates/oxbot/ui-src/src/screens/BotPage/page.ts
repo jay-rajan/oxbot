@@ -29,6 +29,8 @@ export interface Item {
   travel?: string;
   /** Trail: a meal stop (drawn in the meals color). */
   meal?: boolean;
+  /** Reader: an earlier story's pages; tapping the item opens it to read. */
+  pages?: string[];
   actions?: Act[];
 }
 
@@ -171,9 +173,19 @@ export function checkItems(page: Page): Item[] {
   return out;
 }
 
-/** A story page split into text and **words** to sound out. */
-export function words(text: string): { text: string; word: boolean }[] {
-  return text.split(/(\*\*[^*]+\*\*)/).filter(Boolean).map((p) => (p.startsWith("**") && p.endsWith("**") ? { text: p.slice(2, -2), word: true } : { text: p, word: false }));
+/** Story text split into plain text, **words** to sound out, and
+ *  *slanted* words (a recap, a thought). */
+export function words(text: string): { text: string; word: boolean; em?: boolean }[] {
+  return text
+    .split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/)
+    .filter(Boolean)
+    .map((p) =>
+      p.startsWith("**") && p.endsWith("**") && p.length > 4
+        ? { text: p.slice(2, -2), word: true }
+        : p.startsWith("*") && p.endsWith("*") && p.length > 2
+          ? { text: p.slice(1, -1), word: false, em: true }
+          : { text: p, word: false },
+    );
 }
 
 const month = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

@@ -53,6 +53,8 @@ export interface Ctx {
   pickWhere?: (where: Where) => void;
   /** Opens the chat's + menu (Camera, Photos, Files) for the bot. */
   attach: () => void;
+  /** Reader: opens an earlier story (an item with pages) to read. */
+  openStory?: (item: Item) => void;
 }
 
 /** Where on a page something added by hand goes, and what to call it. */
@@ -126,7 +128,28 @@ function Stats({ page }: { page: Page }) {
 }
 
 function Note({ text }: { text?: string | undefined }) {
-  return text ? <p className="vw-note">{text}</p> : null;
+  return text ? <p className="vw-note"><Marked text={text} /></p> : null;
+}
+
+/** Text with its **words to sound out** marked and *slanted* words. */
+function Marked({ text }: { text: string }) {
+  return (
+    <>
+      {words(text).map((w, j) =>
+        w.word ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts in order
+          <mark key={j} className="vw-word">
+            {w.text}
+          </mark>
+        ) : w.em ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts in order
+          <em key={j}>{w.text}</em>
+        ) : (
+          w.text
+        ),
+      )}
+    </>
+  );
 }
 
 function Progress({ page }: { page: Page }) {
@@ -198,12 +221,19 @@ export function ItemRow({ item, ctx }: { item: Item; ctx: Ctx }) {
           </button>
         ) : null}
         {item.time ? <span className="vw-time">{item.time}</span> : null}
-        <div className="vw-grow vw-main">
-          <div className="vw-title">
-            <Link href={item.link}>{item.title}</Link>
+        {item.pages?.length && ctx.openStory ? (
+          <button type="button" className="vw-grow vw-main vw-open" onClick={() => ctx.openStory?.(item)}>
+            <div className="vw-title">{item.title}</div>
+            {item.sub ? <div className="vw-sub">{item.sub}</div> : null}
+          </button>
+        ) : (
+          <div className="vw-grow vw-main">
+            <div className="vw-title">
+              <Link href={item.link}>{item.title}</Link>
+            </div>
+            {item.sub ? <div className="vw-sub">{item.sub}</div> : null}
           </div>
-          {item.sub ? <div className="vw-sub">{item.sub}</div> : null}
-        </div>
+        )}
         {item.value !== undefined ? <b className="vw-value">{fmt(item.value)}</b> : null}
         {item.tag ? <Pill text={item.tag} tone={item.tone} /> : null}
         {item.id ? (
@@ -404,7 +434,6 @@ function TrailLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   const [step, setStep] = useState(0);
   const tabs = page.tabs ?? [];
   const [tab, setTab] = useState("plan");
-  const cur = steps[Math.min(step, Math.max(0, steps.length - 1))];
   const at = Math.min(step, Math.max(0, steps.length - 1));
   // biome-ignore lint/correctness/useExhaustiveDependencies: tell the page each time the step changes
   useEffect(() => ctx.pickWhere?.({ step: at, label: steps[at]?.label ?? "Day 1" }), [at, steps[at]?.label]);
@@ -415,49 +444,35 @@ function TrailLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
     <>
       <Head page={page} />
       <Stats page={page} />
-      {steps.length ? (
-        <nav className="vw-crumbs" aria-label="Steps">
-          {steps.map((s, i) => (
-            <span key={s.label} className="vw-crumb-wrap">
-              {i ? <span className="vw-crumb-sep">›</span> : null}
-              <button type="button" className={cx("vw-crumb", i === step && "on")} aria-current={i === step ? "step" : undefined} onClick={() => { setStep(i); setTab("plan"); }}>
-                {s.label}
-              </button>
-            </span>
-          ))}
-        </nav>
-      ) : null}
-      {naming ? (
-        <form
-          className="vw-add"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const t = newDay.trim();
-            if (!t) return;
-            ctx.addStep(t);
-            setNewDay("");
-            setNaming(false);
-            setStep(steps.length);
-          }}
-        >
-          <input autoFocus value={newDay} onChange={(e) => setNewDay(e.target.value)} placeholder={`e.g. Day ${steps.length + 1} · Kyoto`} aria-label="The new day" />
-        </form>
-      ) : (
-        <Button kind="quiet" size="sm" id="vwAddDay" onClick={() => { setNewDay(""); setNaming(true); }}>
-          ＋ Add a day
-        </Button>
-      )}
       {tabs.length ? <Chips label="Show" options={opts} value={tab} onChange={setTab} /> : null}
       {tab === "plan" ? (
-        cur ? (
-          <div className="vw-tl">
-            {cur.items.map((it, j) => (
-              <div key={it.id ?? `${it.title}${j}`}>
-                <div className={cx("vw-stop", it.meal && "meal")}>
-                  <ItemRow item={it} ctx={ctx} />
-                </div>
-                {it.travel ? <div className="vw-go">{it.travel}</div> : null}
-              </div>
+        steps.length ? (
+          // Every day, top to bottom: its name, then its stops in order.
+          // Tapping a day's name makes it the one added to by hand.
+          <div className="vw-days">
+            {steps.map((st, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: days in order; two may share a name
+              <section key={`${st.label}${i}`} className={cx("vw-day", i === at && "on")} aria-label={st.label}>
+                <h3 className="vw-h">
+                  <button type="button" className="vw-day-name" aria-current={i === at ? "step" : undefined} onClick={() => setStep(i)}>
+                    {st.label}
+                  </button>
+                </h3>
+                {st.items.length ? (
+                  <div className="vw-tl">
+                    {st.items.map((it, j) => (
+                      <div key={it.id ?? `${it.title}${j}`}>
+                        <div className={cx("vw-stop", it.meal && "meal")}>
+                          <ItemRow item={it} ctx={ctx} />
+                        </div>
+                        {it.travel ? <div className="vw-go">{it.travel}</div> : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="vw-empty">Nothing planned yet.</p>
+                )}
+              </section>
             ))}
           </div>
         ) : (
@@ -466,6 +481,30 @@ function TrailLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
       ) : (
         <Sections sections={tabs[Number(tab.slice(1))]?.sections} ctx={ctx} />
       )}
+      {tab === "plan" ? (
+        <>
+          {naming ? (
+            <form
+              className="vw-add"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const t = newDay.trim();
+                if (!t) return;
+                ctx.addStep(t);
+                setNewDay("");
+                setNaming(false);
+                setStep(steps.length);
+              }}
+            >
+              <input autoFocus value={newDay} onChange={(e) => setNewDay(e.target.value)} placeholder={`e.g. Day ${steps.length + 1} · Kyoto`} aria-label="The new day" />
+            </form>
+          ) : (
+            <Button kind="quiet" size="sm" id="vwAddDay" onClick={() => { setNewDay(""); setNaming(true); }}>
+              ＋ Add a day
+            </Button>
+          )}
+        </>
+      ) : null}
       <Note text={page.note} />
       {tab === "plan" ? <Sections sections={page.sections} ctx={ctx} /> : null}
     </>
@@ -552,63 +591,98 @@ function CardsLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
 function ReaderLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   const tabs = page.tabs ?? [];
   const [tab, setTab] = useState("story");
-  const [at, setAt] = useState(0);
+  // An earlier story opened from a list (Series), and the tab it came from.
+  const [open, setOpen] = useState<{ item: Item; from: string } | null>(null);
   const story = page.story;
-  const pages = story?.pages ?? [];
-  const n = Math.min(at, Math.max(0, pages.length - 1));
   const opts = [{ id: "story", label: "Tonight" }, ...tabs.map((t, i) => ({ id: `t${i}`, label: t.label }))];
+  const readCtx: Ctx = { ...ctx, openStory: (item) => setOpen({ item, from: tab }) };
+  const pick = (t: string) => {
+    setOpen(null);
+    setTab(t);
+  };
   return (
     <>
-      {tabs.length ? <Chips label="Show" options={opts} value={tab} onChange={setTab} /> : null}
-      {tab === "story" ? (
+      {tabs.length ? <Chips label="Show" options={opts} value={open ? "" : tab} onChange={pick} /> : null}
+      {open ? (
+        <StoryView
+          key={open.item.id ?? open.item.title}
+          title={open.item.title}
+          series={open.item.sub}
+          pages={open.item.pages ?? []}
+          onBack={() => pick(open.from)}
+          backLabel={`Back to ${opts.find((o) => o.id === open.from)?.label ?? "the list"}`}
+        />
+      ) : tab === "story" ? (
         story ? (
-          <article className="vw-story">
-            {story.series ? <div className="vw-sub">{story.series}</div> : null}
-            <h2>{story.title}</h2>
-            <Note text={story.note} />
-            <div className="vw-read">
-              {(pages[n] ?? "").split(/\n{2,}/).map((para, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: paragraphs in order
-                <p key={i}>
-                  {words(para).map((w, j) =>
-                    w.word ? (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: parts in order
-                      <mark key={j} className="vw-word">
-                        {w.text}
-                      </mark>
-                    ) : (
-                      w.text
-                    ),
-                  )}
-                </p>
-              ))}
-            </div>
-            {pages.length > 1 ? (
-              <div className="vw-row vw-pager">
-                <span className="vw-grow vw-sub">
-                  Page {n + 1} of {pages.length}
-                </span>
-                <Button size="sm" disabled={n === 0} onClick={() => setAt(n - 1)} aria-label="Last page">
-                  ‹
-                </Button>
-                <Button size="sm" disabled={n >= pages.length - 1} onClick={() => setAt(n + 1)} aria-label="Next page">
-                  ›
-                </Button>
-              </div>
-            ) : null}
-            {pages.length ? (
-              <Button kind="quiet" size="sm" id="vwRemovePage" onClick={() => { ctx.removePage(n); setAt(Math.max(0, n - 1)); }}>
-                Remove this page
-              </Button>
-            ) : null}
-          </article>
+          <StoryView title={story.title} series={story.series} note={story.note} pages={story.pages ?? []} onRemovePage={ctx.removePage} />
         ) : (
           <p className="vw-empty">No story yet tonight. Write one below, a page at a time.</p>
         )
       ) : (
-        <Sections sections={tabs[Number(tab.slice(1))]?.sections} ctx={ctx} />
+        <Sections sections={tabs[Number(tab.slice(1))]?.sections} ctx={readCtx} />
       )}
-      <Sections sections={page.sections} ctx={ctx} />
+      {open ? null : <Sections sections={page.sections} ctx={readCtx} />}
     </>
+  );
+}
+
+/** A story to read, a page at a time: tonight's (its pages can be
+ *  removed) or an earlier one (with the way back to its list). */
+function StoryView({
+  title,
+  series,
+  note,
+  pages,
+  onRemovePage,
+  onBack,
+  backLabel,
+}: {
+  title: string;
+  series?: string | undefined;
+  note?: string | undefined;
+  pages: string[];
+  onRemovePage?: (index: number) => void;
+  onBack?: () => void;
+  backLabel?: string;
+}) {
+  const [at, setAt] = useState(0);
+  const n = Math.min(at, Math.max(0, pages.length - 1));
+  return (
+    <article className="vw-story">
+      {onBack ? (
+        <Button kind="quiet" size="sm" className="vw-back" onClick={onBack}>
+          ‹ {backLabel}
+        </Button>
+      ) : null}
+      {series ? <div className="vw-sub">{series}</div> : null}
+      <h2>{title}</h2>
+      <Note text={note} />
+      <div className="vw-read">
+        {(pages[n] ?? "").split(/\n{2,}/).map((para, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: paragraphs in order
+          <p key={i}>
+            <Marked text={para} />
+          </p>
+        ))}
+      </div>
+      {pages.length > 1 ? (
+        <div className="vw-row vw-pager">
+          <span className="vw-grow vw-sub">
+            Page {n + 1} of {pages.length}
+          </span>
+          <Button size="sm" disabled={n === 0} onClick={() => setAt(n - 1)} aria-label="Last page">
+            ‹
+          </Button>
+          <Button size="sm" disabled={n >= pages.length - 1} onClick={() => setAt(n + 1)} aria-label="Next page">
+            ›
+          </Button>
+        </div>
+      ) : null}
+      {pages.length && onRemovePage ? (
+        <Button kind="quiet" size="sm" id="vwRemovePage" onClick={() => { onRemovePage(n); setAt(Math.max(0, n - 1)); }}>
+          Remove this page
+        </Button>
+      ) : null}
+    </article>
   );
 }

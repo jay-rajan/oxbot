@@ -34,6 +34,17 @@ describe("a bot's data page", () => {
     expect(against(undefined, 2000)).toBe("none");
   });
 
+  it("reads a story's *slanted* words as well as its **words to sound out**", () => {
+    expect(words("Last time: *Pip built a mount.* Sound out **creak**.")).toEqual([
+      { text: "Last time: ", word: false },
+      { text: "Pip built a mount.", word: false, em: true },
+      { text: " Sound out ", word: false },
+      { text: "creak", word: true },
+      { text: ".", word: false },
+    ]);
+    // A lone star is just a star.
+    expect(words("5 * 3")).toEqual([{ text: "5 * 3", word: false }]);
+  });
   it("finds tick boxes anywhere and highlights words to sound out", () => {
     const p = readPage(JSON.stringify({ layout: "plan", days: { "2026-12-01": { items: [{ id: "a", title: "x", check: true }] } }, sections: [{ items: [{ title: "y" }] }] }));
     expect(checkItems(p!).map((i) => i.id)).toEqual(["a"]);

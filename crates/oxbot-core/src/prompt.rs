@@ -75,7 +75,8 @@ the chat call it by its name, never by its file or folder (no \"view.json\").
 SECTION = {\"title\": \"...\", \"text\": \"...\", \"note\": \"...\", \"items\": [ITEM], \"actions\": [ACTION]}
 ITEM = {\"id\": \"short-unique-id\", \"title\": \"...\", \"sub\": \"second line\", \"time\": \"9:30\", \"value\": 420,
  \"tag\": \"Today\", \"tone\": \"warn\", \"check\": true, \"done\": false, \"link\": \"https://...\",
- \"travel\": \"8 min walk (trail: to the next stop)\", \"meal\": true, \"actions\": [ACTION]}
+ \"travel\": \"8 min walk (trail: to the next stop)\", \"meal\": true,
+ \"pages\": [\"reader: an earlier story's text, page by page; tapping the item opens it to read\"], \"actions\": [ACTION]}
 ACTION = {\"label\": \"Submit\", \"say\": \"what the person says to you when they tap it\", \"primary\": true}
 
 Dates are YYYY-MM-DD. Give every item with a tick box (check) an id. A button only says its \
