@@ -212,6 +212,22 @@ Declarations the owner answers (legal statements, not for an agent):
 - Availability: the countries to sell in (data stays in Toronto).
 - Review contact and sign-in (`appreview@laughtr.ai` + the review code).
 
+First review (2026-12-01): "Guideline 2.1 – Information Needed", not a
+rejection of the app. Apple wants the Review Notes (version page → App
+Review Information → Notes, max 4000 chars) to hold, numbered: (1) a link
+to a screen recording on a real iPhone, latest iOS, starting at app launch,
+showing sign-up, sign-in, typical use and **account deletion** (Settings →
+Delete family…), plus any paid content; (2) purpose and audience; (3) setup
+steps and login; (4) external services (Google Cloud, SendGrid, the AI
+provider; no payments/ads/analytics); (5) regional differences (none); (6)
+regulated-industry papers (none). Say there's no purchase anywhere and
+Premium isn't sold yet (3.1.1: when it is, it must be In-App Purchase).
+Record on the phone (Control Centre → Screen Recording) with your own
+email, not the review address (the code would be on screen), and share it
+as an iCloud/Drive "anyone with the link" URL. Then Resubmit to App Review
+from the submission page. Include all six items from the first submission
+of every new app.
+
 ## Before store submission (open)
 
 - Release builds and signing: scripts above; app ids final (ai.laughtr.oxbot).
