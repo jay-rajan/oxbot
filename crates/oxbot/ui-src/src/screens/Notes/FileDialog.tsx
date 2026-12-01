@@ -64,7 +64,7 @@ export function FileDialog({ bot }: { bot: string }) {
               Cancel
             </Button>
             <Button kind="primary" type="submit" id="noteFileSave" disabled={waiting || status !== "open"}>
-              {waiting ? "Uploading…" : "Save"}
+              {waiting ? "Uploading…" : status !== "open" ? "Waking the home…" : "Save"}
             </Button>
           </>
         }

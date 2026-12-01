@@ -90,6 +90,8 @@ export function addFiles(app: App, list: FileList | File[] | null) {
   // files too (an older app can't).
   if (!canAttach(app)) { app.toast(PHONE_FILES, true); return; }
   if (!s.bots.byId[bot] || isLocked(s.bots.byId[bot])) return;
+  // A sleeping home wakes now, while the file is described: it takes it.
+  app.wake();
   for (const file of files) {
     const chips = app.store.getState().chat.drafts[bot] ?? [];
     if (chips.filter((c) => c.state !== "error").length >= MAX_FILES) { app.toast(`oxbot takes up to ${MAX_FILES} files per message.`, true); break; }
@@ -104,8 +106,42 @@ export function addFiles(app: App, list: FileList | File[] | null) {
         error: big ? `${name} is ${sizeText(file.size)}; oxbot takes ${video ? "videos" : "files"} up to ${cap / MB} MB.` : "",
       },
     }));
-    if (!big) upload(app, bot, app.store.getState().chat.chipSeq, name, file);
+    if (big) continue;
+    const key = app.store.getState().chat.chipSeq;
+    // A phone's upload goes straight to the home: it waits until the home
+    // is awake (woken above), as a message does.
+    void whenOpen(app).then((ok) => {
+      if (ok) upload(app, bot, key, name, file);
+      else app.dispatch(local("chat/chip", { bot, key, patch: { state: "error", error: `Couldn't reach ${app.phone?.homeComputer || "the home computer"} to send ${name}. Try again in a minute.` } }));
+    });
   }
+}
+
+/** Resolves once the home is connected (true), or once waking it failed or
+ *  two minutes passed (false). */
+export function whenOpen(app: App, limitMs = 120_000): Promise<boolean> {
+  return new Promise((done) => {
+    let woke = false;
+    let off = () => {};
+    const timer = setTimeout(() => {
+      off();
+      done(false);
+    }, limitMs);
+    const check = () => {
+      const status = app.store.getState().connection.status;
+      if (status === "waking" || status === "connecting") woke = true;
+      const fin = status === "open" ? true : woke && (status === "closed" || status === "asleep") ? false : null;
+      if (fin === null) return false;
+      clearTimeout(timer);
+      off();
+      done(fin);
+      return true;
+    };
+    if (check()) return;
+    off = app.store.subscribe(() => {
+      check();
+    });
+  });
 }
 
 /** Whether files can be attached here: always on the home computer or a

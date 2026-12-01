@@ -102,8 +102,12 @@ export function NotesView() {
         <input
           type="file"
           id="recordFile"
+          // Visually hidden, not `hidden`: iOS opens no picker for an
+          // input that isn't laid out (as the chat box's).
+          className="file-input"
           multiple
-          hidden
+          tabIndex={-1}
+          aria-hidden="true"
           ref={picker}
           onChange={(ev) => {
             addFiles(app, ev.currentTarget.files);
