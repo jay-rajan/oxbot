@@ -228,6 +228,17 @@ as an iCloud/Drive "anyone with the link" URL. Then Resubmit to App Review
 from the submission page. Include all six items from the first submission
 of every new app.
 
+1.0.2 (2026-12-01): iOS build 4 (shows as 1.4; build 2 never reached Apple)
+and Play code 4, both from `scripts/ios-store-build.sh 4 1.0.2 upload` /
+`scripts/android-store-build.sh 4 1.0.2` (the version now defaults to
+tauri.ios.conf.json / tauri.android.conf.json). The rejected 1.0.1 version
+was renamed 1.0.2 in place. The review recording is in the owner's Drive
+("Oxbot Family - App Review recording (1.0.2).mp4", anyone with the link);
+item 1 of the notes links it. New families start on a free Premium trial:
+the notes say so (the reviewer's AI works). Builds, the review notes and
+the version's build can all be set with the App Store Connect API (the
+same key; a JWT signed ES256, 20 minutes at most).
+
 ## Before store submission (open)
 
 - Release builds and signing: scripts above; app ids final (ai.laughtr.oxbot).
