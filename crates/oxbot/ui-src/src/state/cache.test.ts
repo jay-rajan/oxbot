@@ -43,6 +43,19 @@ describe("the data kept on the phone", () => {
     expect(b?.subscribed).toBe(false);
     expect(b?.busy).toBe(false);
   });
+  it("keeps only each chat's newest page picture", () => {
+    const s = sample();
+    const shot = (seq: number) => ({ bot: "trip", seq, ts_ms: 0, kind: "page_shot", url: "https://ixl.com", title: "IXL", image: `data:image/jpeg;base64,${seq}` }) as never;
+    const trip = s.chat.bots.trip;
+    if (!trip) throw new Error("no chat");
+    const events = [...trip.events.slice(0, 77), shot(78), event(79), shot(80)];
+    const kept = snapshot({ ...s, chat: { ...s.chat, bots: { trip: { ...trip, events } } } }).chat.trip?.events ?? [];
+    const shots = kept.filter((e) => e.kind === "page_shot") as Array<{ seq: number; image: string }>;
+    expect(shots.map((e) => [e.seq, e.image])).toEqual([
+      [78, ""],
+      [80, "data:image/jpeg;base64,80"],
+    ]);
+  });
   it("drops chats of bots no longer there", () => {
     expect(restore(snapshot(sample())).chat.bots.gone).toBeUndefined();
   });

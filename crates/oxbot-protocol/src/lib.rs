@@ -2989,6 +2989,17 @@ pub enum EventKind {
         /// How many sources it cites.
         sources: u32,
     },
+    /// The page the bot ended on, after a turn that browsed: a picture so
+    /// the person sees where it got to (and what it read). Never sent to
+    /// the AI.
+    PageShot {
+        /// The page's address.
+        url: String,
+        /// Its title.
+        title: String,
+        /// A `data:image/jpeg;base64,…` URL.
+        image: String,
+    },
     /// oxbot refused something the bot tried (shown as a red line).
     Blocked {
         /// What was refused and why, for the user.

@@ -31,7 +31,14 @@ export function snapshot(s: State): Cached {
   const chat: Record<string, ChatCopy> = {};
   for (const [id, b] of Object.entries(s.chat.bots)) {
     if (!b.events.length || !s.bots.byId[id]) continue;
-    const events = b.events.slice(-CHAT_KEEP);
+    // Only each chat's newest page picture is kept (the phone's store is
+    // small); older ones' cards say so.
+    const kept = b.events.slice(-CHAT_KEEP);
+    let newest = -1;
+    kept.forEach((e, i) => {
+      if (e.kind === "page_shot") newest = i;
+    });
+    const events = kept.map((e, i) => (e.kind === "page_shot" && i !== newest && e.image ? { ...e, image: "" } : e));
     const trimmed = events.length < b.events.length;
     chat[id] = {
       events,

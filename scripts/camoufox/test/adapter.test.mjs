@@ -360,6 +360,44 @@ test(
 );
 
 test(
+  "a bot's page as a picture: a JPEG with its address and title, nothing for a blank page",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-page-shot-"));
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end("<!doctype html><title>Progress report</title><h1>October</h1>");
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({
+      bundle,
+      profile: resolve(root, "profile"),
+      headless: true,
+    });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const workspace = resolve(root, "work");
+    await mkdir(resolve(workspace, "downloads"), { recursive: true });
+    await adapter.admin("downloads", { dir: resolve(workspace, "downloads") });
+    assert.equal(await adapter.admin("page_shot"), null, "a blank page gives none");
+    const url = `http://127.0.0.1:${server.address().port}/report`;
+    await adapter.tool("navigate_page", { url }, workspace);
+    const shot = await adapter.admin("page_shot");
+    assert.equal(shot.url, url);
+    assert.equal(shot.title, "Progress report");
+    const jpeg = Buffer.from(shot.image, "base64");
+    assert.equal(jpeg.subarray(0, 3).toString("hex"), "ffd8ff", "a JPEG");
+    assert.ok(jpeg.length < 400_000, `small enough for chat (${jpeg.length} bytes)`);
+  },
+);
+
+test(
   "opening the sign-in window twice keeps one sign-in page",
   { skip: !bundle, timeout: 90000 },
   async (t) => {

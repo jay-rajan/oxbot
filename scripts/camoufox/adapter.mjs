@@ -795,6 +795,25 @@ export class Adapter {
         return (await this.page(params.page_url).screenshot()).toString(
           "base64",
         );
+      // The page a bot ended its turn on, for the person to see in chat: a
+      // small JPEG of what's on screen, its address and title. Web pages
+      // only (nothing for a blank or internal page).
+      case "page_shot": {
+        let page;
+        try {
+          page = this.page();
+        } catch {
+          return null;
+        }
+        const url = page.url();
+        if (!/^https?:/.test(url)) return null;
+        const image = await page.screenshot({ type: "jpeg", quality: 60, scale: "css" });
+        return {
+          image: image.toString("base64"),
+          url,
+          title: await page.title().catch(() => ""),
+        };
+      }
       case "inspect":
         return this.page(params.page_url).evaluate(params.expression);
       case "describe": {

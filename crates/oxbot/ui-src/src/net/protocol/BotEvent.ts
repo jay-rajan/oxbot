@@ -94,7 +94,19 @@ summary: string,
 /**
  * How many sources it cites.
  */
-sources: number, } | { "kind": "blocked", 
+sources: number, } | { "kind": "page_shot", 
+/**
+ * The page's address.
+ */
+url: string, 
+/**
+ * Its title.
+ */
+title: string, 
+/**
+ * A `data:image/jpeg;base64,…` URL.
+ */
+image: string, } | { "kind": "blocked", 
 /**
  * What was refused and why, for the user.
  */

@@ -165,6 +165,9 @@ impl View {
             } => println!(
                 "   · Report: {title}. {summary} ({sources} sources; open it in the oxbot app)"
             ),
+            EventKind::PageShot { url, title, .. } => {
+                println!("   · Ended on: {title} ({url}); see the picture in the oxbot app");
+            }
             EventKind::Note { text } => println!("   · {text}"),
             EventKind::Error { message } => println!("   ! {message}"),
             // Only practice runs have these, never a chat.

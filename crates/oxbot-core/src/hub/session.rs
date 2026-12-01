@@ -410,6 +410,9 @@ impl Hub {
                 if !ok {
                     self.record(bot, EventKind::Error { message: text })?;
                 }
+                if ok {
+                    self.page_shot(bot).await;
+                }
                 let done = self.record(bot, EventKind::TurnDone { ok, duration_ms })?;
                 let mut check_in = None;
                 let mut page_before = None;

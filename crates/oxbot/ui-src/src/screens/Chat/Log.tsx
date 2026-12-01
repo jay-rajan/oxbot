@@ -1,7 +1,7 @@
 // The chat log: every stored event as the hand-written page drew it, the
 // reply streaming in, the "Working…" line, meters, report cards, the owner's
 // thumbs, and the blurred picture of someone else's private bot.
-import { Fragment, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import type { BotEvent, BotInfo } from "../../net/protocol";
 import { type BotChat, type Meter, type Ratings, newBotChat } from "../../state/chat";
@@ -114,6 +114,34 @@ function ReportCard({ e }: { e: Extract<BotEvent, { kind: "report" }> }) {
   );
 }
 
+/** The signed-in page a bot ended a browsing turn on (a dashboard, a
+ *  cart, a school report): what it read its answer from, which the person
+ *  can't simply open from a link. Tap to see it large. A device keeps only
+ *  each chat's newest picture offline; older cards say so. */
+function PageShotCard({ e }: { e: Extract<BotEvent, { kind: "page_shot" }> }) {
+  const [big, setBig] = useState(false);
+  let site = e.url;
+  try {
+    site = new URL(e.url).host.replace(/^www\./, "");
+  } catch {}
+  return (
+    <figure className={`page-shot${big ? " big" : ""}`} title={new Date(e.ts_ms).toLocaleString()}>
+      <figcaption>
+        <span className="kicker">Where it ended</span>
+        <a href={e.url} target="_blank" rel="noreferrer noopener" className="where">{e.title || site}</a>
+        <span className="site">{site}</span>
+      </figcaption>
+      {e.image ? (
+        <button type="button" className="shot" aria-label={big ? "Show it smaller" : "Show the page larger"} onClick={() => setBig((b) => !b)}>
+          <img src={e.image} alt={`The page it ended on: ${e.title || site}`} loading="lazy" />
+        </button>
+      ) : (
+        <div className="shot-gone">An older picture isn't kept on this device; the newest one is.</div>
+      )}
+    </figure>
+  );
+}
+
 /** A note in Records, as kept then: opens on the home computer, or
  *  shows in Records. */
 function NoteCard({ e, homeComputer }: { e: Extract<BotEvent, { kind: "home_note" }>; homeComputer: boolean }) {
@@ -203,6 +231,7 @@ const EventView = memo(function EventView({ e, ctx }: { e: BotEvent; ctx: Ctx })
     case "error": return <div className="err" title={title}>{e.message}</div>;
     case "approval": return <div className="redline" title={title}>{`⚠ ${OUTCOME[e.outcome] || e.outcome}: ${e.action} ${e.target} on ${e.site}`}</div>;
     case "report": return <ReportCard e={e} />;
+    case "page_shot": return <PageShotCard e={e} />;
     case "home_note": return <NoteCard e={e} homeComputer={ctx.homeComputer} />;
     case "blocked": return <div className="redline" title={title}>{`⚠ ${e.message}`}</div>;
     case "allowed_by_rule": return <div className="tool" title={title}>{`always allowed: ${e.action} ${e.target} on ${e.site}`}</div>;

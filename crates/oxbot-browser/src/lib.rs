@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 pub use oxbot_engine::McpCommand;
 
 pub use browser::{
-    Browser, BrowserSpec, BrowserStatus, NO_PRACTICE_RUNS, NO_SEALED_READS, SignInFrame, UidCheck,
+    Browser, BrowserSpec, BrowserStatus, NO_PRACTICE_RUNS, NO_SEALED_READS, PageShot, SignInFrame, UidCheck,
     site_of,
 };
 pub use camoufox::CamoufoxTool;

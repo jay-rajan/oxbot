@@ -524,7 +524,7 @@ impl Hub {
     /// as the list is only checked against the cookies now and then, the
     /// browser still holds cookies for it. If the cookies can't be read,
     /// the list decides.
-    async fn signed_in_to(&self, shared: &Shared, site: &str) -> bool {
+    pub(super) async fn signed_in_to(&self, shared: &Shared, site: &str) -> bool {
         let listed = self
             .store
             .sites(&shared.owner)

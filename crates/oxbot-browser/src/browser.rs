@@ -32,6 +32,17 @@ pub const NO_PRACTICE_RUNS: &str = "Practice runs aren't available with oxbot's 
 pub const NO_SEALED_READS: &str =
     "Script reads aren't available with oxbot's browser yet; read the page snapshot instead.";
 
+/// A picture of the page a bot is on (see [`Browser::page_shot`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageShot {
+    /// A `data:image/jpeg;base64,…` URL.
+    pub image: String,
+    /// The page's address.
+    pub url: String,
+    /// Its title.
+    pub title: String,
+}
+
 /// A picture of the sign-in page (see [`Browser::sign_in_frame`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignInFrame {
@@ -297,6 +308,19 @@ impl Browser {
             .await
             .ok()
             .and_then(|v| v.as_str().map(|s| format!("data:image/png;base64,{s}")))
+    }
+
+    /// The page the browser's bot is on, as it looks now: a JPEG `data:`
+    /// URL, its address and title. `None` for a blank or internal page, or
+    /// if no picture could be taken.
+    pub async fn page_shot(&self) -> Option<PageShot> {
+        let v = self.native.call("page_shot", json!({})).await.ok()?;
+        let image = v["image"].as_str().filter(|s| !s.is_empty())?;
+        Some(PageShot {
+            image: format!("data:image/jpeg;base64,{image}"),
+            url: v["url"].as_str().unwrap_or_default().to_owned(),
+            title: v["title"].as_str().unwrap_or_default().to_owned(),
+        })
     }
 
     /// Runs `expression` in the page at `page_url` (or the one used last)
