@@ -272,7 +272,10 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
           </div>
         </>
       ) : (
-        <div className="where">Opening the sign-in page…</div>
+        <div className="signin-opening" role="status">
+          <span className="signin-spin" aria-hidden="true" />
+          Opening a sign-in window…
+        </div>
       )}
       <div className="signin-type">
         <Input
@@ -374,7 +377,7 @@ export function Cards() {
       <Card className="signin" key={`s:${s.id}`} title={`${botName(s.bot)} needs you to sign in to ${s.site}${s.before ? ` before ${s.before}` : ""}`}>
         <div className="where">
           {s.window_open
-            ? `Sign in to ${s.site} below (or in the window on the home computer), then press I'm signed in. Bots never see your password.`
+            ? `Opening a sign-in window for ${s.site} here in the chat. Sign in, then press I'm signed in. Bots never see your password.`
             : `${s.why ? `${s.why}. ` : ""}You type your password yourself, from this device. Every bot then stays signed in.`}
         </div>
         {s.window_open ? <SignInView id={s.id} frame={cards.signInFrames[s.id]} send={send} /> : null}

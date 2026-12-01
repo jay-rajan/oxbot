@@ -74,6 +74,10 @@
 @keyframes signin-dot { from { opacity: .45; transform: scale(.4); } to { opacity: 0; transform: scale(1.4); } }
 .signin-busy { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: var(--text-xs); font-weight: 600; pointer-events: none; opacity: .85; }
 @media (prefers-reduced-motion: reduce) { .signin-dot { animation-duration: 1ms; } }
+.signin-opening { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 120px; border: 1px dashed var(--line); border-radius: 8px; font-weight: 600; }
+.signin-spin { width: 18px; height: 18px; border: 2px solid var(--line); border-top-color: var(--ink); border-radius: 50%; animation: signin-spin .9s linear infinite; }
+@keyframes signin-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .signin-spin { animation: none; } }
 .signin-again { border-color: var(--danger); color: var(--danger); }
 .signin-type { display: flex; gap: 6px; align-items: center; }
 .signin-type input { flex: 1 1 auto; min-width: 0; }
