@@ -686,6 +686,7 @@ export class Adapter {
       // Where the sign-in ends up (gmail.com ends on mail.google.com): the
       // site whose cookies hold it, asked for once the window has closed.
       this.signInUrl = params.url;
+      this.signInStart = params.url;
       page.on("framenavigated", (frame) => {
         if (frame === page.mainFrame()) this.signInUrl = page.url();
       });
@@ -730,6 +731,19 @@ export class Adapter {
         case "view":
           await this.signInView(page, input.desktop === true);
           break;
+        case "restart": {
+          // Back to the start: the first sign-in page stays (its size too),
+          // the pop-ups it opened close, and it loads the sign-in again.
+          const open = this.signInPages.filter((p) => !p.isClosed());
+          const [first, ...rest] = open;
+          for (const p of rest) await p.close().catch(() => {});
+          this.signInPages = first ? [first] : [];
+          if (first && this.signInStart) {
+            await first.bringToFront().catch(() => {});
+            await first.goto(this.signInStart, { waitUntil: "domcontentloaded" }).catch(() => {});
+          }
+          break;
+        }
         default:
           throw new Error("Unknown input");
       }

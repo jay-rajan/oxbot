@@ -313,6 +313,53 @@ test(
 );
 
 test(
+  "start again closes the sign-in's pop-ups and loads its first page afresh",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-again-"));
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(
+        req.url === "/popup"
+          ? "<!doctype html><title>Pop-up</title><p>blank</p>"
+          : req.url === "/next"
+            ? "<!doctype html><title>Next</title><p>next</p>"
+            : `<!doctype html><title>Sign in</title><a id=g href="/popup" target="_blank">Google</a>`,
+      );
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({
+      bundle,
+      profile: resolve(root, "profile"),
+      headless: true,
+    });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    await adapter.admin("open_window", { url: `${origin}/signin` });
+    const first = adapter.signInPage();
+    await first.goto(`${origin}/next`);
+    // A pop-up from the sign-in becomes the page shown.
+    const opened = first.context().waitForEvent("page");
+    await first.evaluate((u) => window.open(u, "_blank"), `${origin}/popup`);
+    const popup = await opened;
+    await popup.waitForLoadState("domcontentloaded");
+    if (!adapter.signInPages.includes(popup)) adapter.signInPages.push(popup);
+    assert.equal((await adapter.admin("signin_frame")).url, `${origin}/popup`);
+    await adapter.admin("signin_input", { input: { kind: "restart" } });
+    assert.ok(popup.isClosed(), "the pop-up closed");
+    const frame = await adapter.admin("signin_frame");
+    assert.equal(frame.url, `${origin}/signin`, "back on the sign-in page");
+  },
+);
+
+test(
   "opening the sign-in window twice keeps one sign-in page",
   { skip: !bundle, timeout: 90000 },
   async (t) => {

@@ -1946,6 +1946,9 @@ pub enum SignInInput {
         /// The desktop site.
         desktop: bool,
     },
+    /// Start the sign-in again: pop-ups it opened close, and the site's
+    /// sign-in page loads afresh (stuck on a blank Google pop-up, say).
+    Restart,
 }
 
 /// A bot asking the user to sign in to a site in the shared browser.

@@ -28,4 +28,4 @@ dy: number, } | { "kind": "view",
 /**
  * The desktop site.
  */
-desktop: boolean, };
+desktop: boolean, } | { "kind": "restart" };

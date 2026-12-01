@@ -236,6 +236,17 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
             <button type="button" className="signin-site" onClick={() => setDesktop((d) => !d)}>
               {desktop ? "Phone site" : "Desktop site"}
             </button>
+            <button
+              type="button"
+              className="signin-site signin-again"
+              title="Closes any pop-ups and loads the site's sign-in page again"
+              onClick={() => {
+                setView(FLAT);
+                input({ kind: "restart" });
+              }}
+            >
+              Start again
+            </button>
           </div>
         </>
       ) : (
