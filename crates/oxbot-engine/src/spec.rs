@@ -152,6 +152,8 @@ pub struct HostTools {
     pub documents: bool,
     /// Its page is kept as lists: the list tools.
     pub lists: bool,
+    /// Its page is kept as a log: the log tools.
+    pub logs: bool,
 }
 
 /// One tool as a model sees it.

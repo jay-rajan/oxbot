@@ -104,6 +104,63 @@ fn item_from(row: &Row<'_>) -> rusqlite::Result<ListItem> {
 
 const ITEM_COLUMNS: &str = "id, list, title, details, status, due, link, tags, position, extra";
 
+/// One dated record: a meal and its kcal, a score, a news item.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct LogEntry {
+    /// Its id, the bot's own (or made when added).
+    pub id: String,
+    /// When: `YYYY-MM-DD`, or `YYYY-MM-DDTHH:MM` (the home's time).
+    pub at: String,
+    /// What.
+    pub title: String,
+    /// Its number (kcal, a score, an amount spent).
+    pub amount: Option<f64>,
+    /// What the number counts (kcal).
+    pub unit: String,
+    /// A line more.
+    pub details: String,
+    /// A link to open.
+    pub link: String,
+    /// Where it came from (a label, a photo, an email).
+    pub source: String,
+    /// More numbers by name (protein, carbs, fat) and anything else: JSON.
+    pub extra: Value,
+}
+
+fn entry_from(row: &Row<'_>) -> rusqlite::Result<LogEntry> {
+    let extra: String = row.get(8)?;
+    Ok(LogEntry {
+        id: row.get(0)?,
+        at: row.get(1)?,
+        title: row.get(2)?,
+        amount: row.get(3)?,
+        unit: row.get(4)?,
+        details: row.get(5)?,
+        link: row.get(6)?,
+        source: row.get(7)?,
+        extra: serde_json::from_str(&extra).unwrap_or(Value::Null),
+    })
+}
+
+const ENTRY_COLUMNS: &str = "id, at, title, amount, unit, details, link, source, extra";
+
+/// Whether `at` is a day (`YYYY-MM-DD`) or a day and time (`…THH:MM`).
+fn is_at(at: &str) -> bool {
+    let day = at.get(..10).unwrap_or_default();
+    super::is_day(day)
+        && match at.get(10..) {
+            None | Some("") => true,
+            Some(t) => t.len() == 6 && t.starts_with('T') && t[1..3].bytes().all(|b| b.is_ascii_digit()) && &t[3..4] == ":" && t[4..].bytes().all(|b| b.is_ascii_digit()),
+        }
+}
+
+/// A made id, unique even within a millisecond.
+fn new_id(prefix: &str) -> String {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    format!("{prefix}{}-{n}", now_ms())
+}
+
 /// Between pages in a document's text.
 const PAGE_BREAK: &str = "\n\n---\n\n";
 
@@ -269,10 +326,7 @@ impl Store {
         }
         let conn = self.conn();
         let id = if item.id.trim().is_empty() {
-            // Unique even when several are added in the same millisecond.
-            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-            let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            format!("i{}-{n}", now_ms())
+            new_id("i")
         } else {
             item.id.trim().to_owned()
         };
@@ -352,6 +406,87 @@ impl Store {
         Ok(n)
     }
 
+    /// Keeps `entry` for `bot` (an id is made when it has none); its id.
+    ///
+    /// # Errors
+    /// No title, a time that isn't one, or SQLite fails.
+    pub fn put_log_entry(&self, bot: &str, entry: &LogEntry) -> Result<String, StoreError> {
+        if entry.title.trim().is_empty() {
+            return Err(StoreError::Invalid("A log entry needs a title.".to_owned()));
+        }
+        if !is_at(entry.at.trim()) {
+            return Err(StoreError::Invalid(format!(
+                "\"{}\" isn't a day or time: use YYYY-MM-DD or YYYY-MM-DDTHH:MM.",
+                entry.at
+            )));
+        }
+        let id = if entry.id.trim().is_empty() { new_id("e") } else { entry.id.trim().to_owned() };
+        let now = now_ms();
+        self.conn().execute(
+            "INSERT INTO log_entries (bot, id, at, title, amount, unit, details, link, source, extra, created_ms, updated_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)
+             ON CONFLICT (bot, id) DO UPDATE SET at = ?3, title = ?4, amount = ?5, unit = ?6, details = ?7,
+               link = ?8, source = ?9, extra = ?10, updated_ms = ?11",
+            params![
+                bot,
+                id,
+                entry.at.trim(),
+                entry.title.trim(),
+                entry.amount,
+                entry.unit.trim(),
+                entry.details.trim(),
+                entry.link.trim(),
+                entry.source.trim(),
+                if entry.extra.is_null() { "{}".to_owned() } else { entry.extra.to_string() },
+                now
+            ],
+        )?;
+        Ok(id)
+    }
+
+    /// `bot`'s log entry `id`.
+    ///
+    /// # Errors
+    /// SQLite fails.
+    pub fn log_entry(&self, bot: &str, id: &str) -> Result<Option<LogEntry>, StoreError> {
+        Ok(self
+            .conn()
+            .query_row(
+                &format!("SELECT {ENTRY_COLUMNS} FROM log_entries WHERE bot = ?1 AND id = ?2"),
+                params![bot, id],
+                entry_from,
+            )
+            .optional()?)
+    }
+
+    /// `bot`'s log entries on days `from` to `to` (`YYYY-MM-DD`, both
+    /// included), oldest first.
+    ///
+    /// # Errors
+    /// SQLite fails.
+    pub fn log_entries(&self, bot: &str, from: &str, to: &str) -> Result<Vec<LogEntry>, StoreError> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {ENTRY_COLUMNS} FROM log_entries WHERE bot = ?1 AND substr(at, 1, 10) BETWEEN ?2 AND ?3
+             ORDER BY at, created_ms"
+        ))?;
+        let rows = stmt.query_map(params![bot, from, to], entry_from)?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Takes `bot`'s log entries `ids` away; how many there were.
+    ///
+    /// # Errors
+    /// SQLite fails.
+    pub fn remove_log_entries(&self, bot: &str, ids: &[String]) -> Result<usize, StoreError> {
+        let conn = self.conn();
+        let mut n = 0;
+        for id in ids {
+            n += conn.execute("DELETE FROM log_entries WHERE bot = ?1 AND id = ?2", params![bot, id])?;
+        }
+        Ok(n)
+    }
+
     /// Everything `bot` keeps as rows goes (the bot was deleted).
     ///
     /// # Errors
@@ -424,6 +559,23 @@ mod tests {
         assert_eq!(store.list_items("films", Some("Watched")).unwrap().len(), 1);
         assert_eq!(store.remove_list_items("films", &[c]).unwrap(), 1);
         assert!(store.put_list_item("films", &ListItem::default()).is_err(), "no title");
+    }
+
+    #[test]
+    fn log_entries_are_kept_by_day_and_checked() {
+        let store = Store::open_in_memory().unwrap();
+        let meal = |at: &str, kcal: f64| LogEntry { at: at.into(), title: "Lunch".into(), amount: Some(kcal), unit: "kcal".into(), ..LogEntry::default() };
+        store.put_log_entry("cal", &meal("2026-12-02T13:57", 470.0)).unwrap();
+        store.put_log_entry("cal", &meal("2026-12-02T08:10", 90.0)).unwrap();
+        store.put_log_entry("cal", &meal("2026-12-03", 300.0)).unwrap();
+        let day = store.log_entries("cal", "2026-12-02", "2026-12-02").unwrap();
+        assert_eq!(day.iter().map(|e| e.at.as_str()).collect::<Vec<_>>(), ["2026-12-02T08:10", "2026-12-02T13:57"]);
+        assert_eq!(store.log_entries("cal", "2026-12-01", "2026-12-31").unwrap().len(), 3);
+        for bad in ["yesterday", "2026-12-02 13:57", "2026-13-02"] {
+            assert!(store.put_log_entry("cal", &meal(bad, 1.0)).is_err(), "{bad}");
+        }
+        let id = day[0].id.clone();
+        assert_eq!(store.remove_log_entries("cal", &[id]).unwrap(), 1);
     }
 
     #[test]

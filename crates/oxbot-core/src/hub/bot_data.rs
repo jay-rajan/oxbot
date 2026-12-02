@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::Hub;
 use crate::id::BotId;
-use crate::store::{Document, ListItem};
+use crate::store::{Document, ListItem, LogEntry};
 use crate::tools;
 
 /// Beside a bot's page files: touched when its rows change, so the turn's
@@ -183,33 +183,7 @@ impl Hub {
                 Ok(false) => (false, format!("There's no document \"{}\".", text("id"))),
                 Err(err) => (false, format!("Couldn't change your page: {err}")),
             },
-            tools::PAGE_SET_TOOL => {
-                let Ok(Some(mut page)) = self.store.bot_page(id) else {
-                    return (false, "Your page isn't kept as rows.".to_owned());
-                };
-                if args.get("title").is_some() {
-                    page.title = text("title");
-                }
-                if args.get("subtitle").is_some() {
-                    page.subtitle = text("subtitle");
-                }
-                if args.get("badge").is_some() {
-                    let mut extra = if page.extra.is_object() { page.extra.clone() } else { serde_json::json!({}) };
-                    if text("badge").is_empty() {
-                        extra.as_object_mut().map(|m| m.remove("badge"));
-                    } else {
-                        extra["badge"] = serde_json::json!({ "text": text("badge"), "tone": "ok" });
-                    }
-                    page.extra = extra;
-                }
-                match self.store.set_bot_page(id, &page) {
-                    Ok(()) => {
-                        self.page_rows_changed(bot);
-                        (true, "Your page's heading is set.".to_owned())
-                    }
-                    Err(err) => (false, format!("{err}")),
-                }
-            }
+            tools::PAGE_SET_TOOL => self.page_set_tool(bot, args),
             _ => (false, "unknown tool".to_owned()),
         }
     }
@@ -240,6 +214,62 @@ fn pages_of(v: &Value) -> Vec<String> {
     v.as_array()
         .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
         .unwrap_or_default()
+}
+
+/// Macros written as "23P / 47C / 23F" in a line: protein, carbs, fat.
+fn macros(text: &str) -> serde_json::Map<String, Value> {
+    let mut out = serde_json::Map::new();
+    for part in text.split(['/', '·', ',']) {
+        let part = part.trim();
+        let (num, key) = match part.char_indices().find(|(_, c)| !(c.is_ascii_digit() || *c == '.')) {
+            Some((i, _)) if i > 0 => (&part[..i], part[i..].trim()),
+            _ => continue,
+        };
+        let name = match key {
+            "P" | "p" | "g protein" => "protein",
+            "C" | "c" | "g carbs" => "carbs",
+            "F" | "f" | "g fat" => "fat",
+            _ => continue,
+        };
+        if let Ok(n) = num.parse::<f64>() {
+            out.insert(name.to_owned(), serde_json::json!(n));
+        }
+    }
+    out
+}
+
+/// A calendar page (its `view.json`) as log entries: each day's items, at
+/// their time when they have one; a meal's macros ("23P / 47C / 23F") as
+/// named values.
+#[must_use]
+pub fn log_entries_of(page: &Value) -> Vec<LogEntry> {
+    let mut out = Vec::new();
+    for (day, d) in page["days"].as_object().into_iter().flatten() {
+        if !crate::store::is_day(day) {
+            continue;
+        }
+        for (n, item) in d["items"].as_array().into_iter().flatten().enumerate() {
+            let title = item["title"].as_str().unwrap_or_default().trim();
+            if title.is_empty() {
+                continue;
+            }
+            let time = item["time"].as_str().unwrap_or_default();
+            let at = if time.len() == 5 && time.as_bytes()[2] == b':' { format!("{day}T{time}") } else { day.clone() };
+            let sub = item["sub"].as_str().unwrap_or_default();
+            out.push(LogEntry {
+                id: item["id"].as_str().map_or_else(|| format!("{day}-{}", n + 1), str::to_owned),
+                at,
+                title: title.to_owned(),
+                amount: item["value"].as_f64().or_else(|| item["value"].as_str().and_then(|v| v.trim().parse().ok())),
+                unit: page["unit"].as_str().unwrap_or_default().to_owned(),
+                details: sub.to_owned(),
+                link: item["link"].as_str().unwrap_or_default().to_owned(),
+                source: item["tag"].as_str().unwrap_or_default().to_owned(),
+                extra: Value::Object(macros(sub)),
+            });
+        }
+    }
+    out
 }
 
 /// A checklist or cards page (its `view.json`) as list items: each
@@ -392,6 +422,145 @@ impl Hub {
         }
     }
 
+    /// `page_set`: the page's heading, its badge, and a log's target,
+    /// unit and bars.
+    fn page_set_tool(&self, bot: &BotId, args: &Value) -> (bool, String) {
+        let text = |k: &str| tools::text_arg(args, k).trim().to_owned();
+        let id = bot.as_str();
+        let Ok(Some(mut page)) = self.store.bot_page(id) else {
+            return (false, "Your page isn't kept as rows.".to_owned());
+        };
+        if args.get("title").is_some() {
+            page.title = text("title");
+        }
+        if args.get("subtitle").is_some() {
+            page.subtitle = text("subtitle");
+        }
+        if let Some(t) = args.get("target") {
+            page.target = t.as_f64();
+        }
+        if args.get("unit").is_some() {
+            page.unit = text("unit");
+        }
+        if let Some(bars) = args.get("bars").filter(|b| b.is_array()) {
+            let mut extra = if page.extra.is_object() { page.extra.clone() } else { serde_json::json!({}) };
+            extra["bars"] = bars.clone();
+            page.extra = extra;
+        }
+        if args.get("badge").is_some() {
+            let mut extra = if page.extra.is_object() { page.extra.clone() } else { serde_json::json!({}) };
+            if text("badge").is_empty() {
+                extra.as_object_mut().map(|m| m.remove("badge"));
+            } else {
+                extra["badge"] = serde_json::json!({ "text": text("badge"), "tone": "ok" });
+            }
+            page.extra = extra;
+        }
+        match self.store.set_bot_page(id, &page) {
+            Ok(()) => {
+                self.page_rows_changed(bot);
+                (true, "Your page is set.".to_owned())
+            }
+            Err(err) => (false, format!("{err}")),
+        }
+    }
+
+    /// Runs one of the log tools (`tools::LOG_TOOLS`) as `bot`.
+    pub(super) fn logs_tool(&self, bot: &BotId, tool: &str, args: &Value) -> (bool, String) {
+        let text = |k: &str| tools::text_arg(args, k).trim().to_owned();
+        let id = bot.as_str();
+        match tool {
+            tools::LOG_ADD_TOOL => {
+                let given = text("id");
+                let old = if given.is_empty() { None } else { self.store.log_entry(id, &given).ok().flatten() };
+                let mut e = old.clone().unwrap_or_default();
+                e.id = given;
+                e.at = text("at");
+                e.title = text("title");
+                let set = |k: &str| args.get(k).is_some();
+                if set("amount") {
+                    e.amount = args.get("amount").and_then(Value::as_f64);
+                }
+                for (k, field) in [("unit", &mut e.unit), ("details", &mut e.details), ("source", &mut e.source), ("link", &mut e.link)] {
+                    if set(k) {
+                        *field = text(k);
+                    }
+                }
+                if let Some(values) = args.get("values").and_then(Value::as_object) {
+                    let mut extra = if e.extra.is_object() { e.extra.clone() } else { serde_json::json!({}) };
+                    for (k, v) in values {
+                        extra[k] = v.clone();
+                    }
+                    e.extra = extra;
+                }
+                match self.store.put_log_entry(id, &e) {
+                    Ok(new_id) => {
+                        self.page_rows_changed(bot);
+                        let did = if old.is_some() { "Changed" } else { "Added" };
+                        (true, format!("{did} \"{}\" (id {new_id}); the family sees it now.", e.title))
+                    }
+                    Err(err) => (false, format!("{err} Nothing was changed.")),
+                }
+            }
+            tools::LOG_GET_TOOL => match self.store.log_entries(id, &text("from"), &text("to")) {
+                Ok(entries) if entries.is_empty() => (true, "No entries on those days.".to_owned()),
+                Ok(entries) => {
+                    let mut out = Vec::new();
+                    let mut day = String::new();
+                    let mut total = 0.0;
+                    for e in &entries {
+                        let d = e.at.get(..10).unwrap_or_default();
+                        if d != day {
+                            if !day.is_empty() {
+                                out.push(format!("  total {total}"));
+                            }
+                            d.clone_into(&mut day);
+                            total = 0.0;
+                            out.push(day.clone());
+                        }
+                        total += e.amount.unwrap_or(0.0);
+                        let amount = e.amount.map(|a| format!(" · {a} {}", e.unit)).unwrap_or_default();
+                        out.push(format!("- {} · {} · {}{amount}", e.id, e.at.get(11..).unwrap_or(""), e.title));
+                    }
+                    out.push(format!("  total {total}"));
+                    (true, out.join("\n"))
+                }
+                Err(err) => (false, format!("Couldn't read your log: {err}")),
+            },
+            tools::LOG_REMOVE_TOOL => {
+                let ids: Vec<String> = match args.get("ids") {
+                    Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
+                    _ => Vec::new(),
+                };
+                match self.store.remove_log_entries(id, &ids) {
+                    Ok(n) => {
+                        self.page_rows_changed(bot);
+                        (true, format!("Took {n} off your log."))
+                    }
+                    Err(err) => (false, format!("Couldn't change your log: {err}")),
+                }
+            }
+            _ => (false, "unknown tool".to_owned()),
+        }
+    }
+
+    /// A hand edit on a page kept as a log: an entry added on a day, or
+    /// one removed.
+    pub(super) fn edit_log(&self, bot: &BotId, edit: &oxbot_protocol::ViewEdit) -> Result<(), super::HubError> {
+        use oxbot_protocol::ViewEdit;
+        let id = bot.as_str();
+        match edit {
+            ViewEdit::Add { title, day: Some(day), .. } => {
+                self.store.put_log_entry(id, &LogEntry { at: day.clone(), title: title.clone(), ..LogEntry::default() })?;
+            }
+            ViewEdit::Remove { item } => {
+                self.store.remove_log_entries(id, std::slice::from_ref(item))?;
+            }
+            _ => return Err(super::HubError::NotAllowed("Ask the bot to change this page.".into())),
+        }
+        Ok(())
+    }
+
     /// A hand edit on a page kept as lists: tick, clear, add, remove.
     pub(super) fn edit_lists(&self, bot: &BotId, edit: &oxbot_protocol::ViewEdit) -> Result<(), super::HubError> {
         use oxbot_protocol::ViewEdit;
@@ -430,6 +599,46 @@ impl Hub {
             _ => return Err(super::HubError::NotAllowed("Ask the bot to change this page.".into())),
         }
         Ok(())
+    }
+
+    /// Moves a calendar page into a log (see [`log_entries_of`]).
+    fn import_log(&self, bot: &crate::bot::Bot, page: &Value) {
+        let entries = log_entries_of(page);
+        for e in &entries {
+            if let Err(err) = self.store.put_log_entry(bot.id.as_str(), e) {
+                tracing::warn!(bot = %bot.id, %err, "couldn't move a log entry into rows");
+                return;
+            }
+        }
+        let mut extra = serde_json::json!({});
+        for key in ["badge", "note", "stats"] {
+            if let Some(v) = page.get(key) {
+                extra[key] = v.clone();
+            }
+        }
+        // Bars become named numbers the home adds up: protein, carbs, fat.
+        if let Some(bars) = page["bars"].as_array() {
+            extra["bars"] = serde_json::json!(bars
+                .iter()
+                .map(|b| {
+                    let label = b["label"].as_str().unwrap_or_default();
+                    serde_json::json!({ "label": label, "key": label.to_lowercase(), "max": b["max"], "unit": b["unit"] })
+                })
+                .collect::<Vec<_>>());
+        }
+        let set = crate::store::BotPage {
+            kind: "log".into(),
+            layout: "calendar".into(),
+            title: page["title"].as_str().unwrap_or(bot.view.as_deref().unwrap_or("Log")).to_owned(),
+            subtitle: page["subtitle"].as_str().unwrap_or_default().to_owned(),
+            target: page["target"].as_f64().or_else(|| page["ring"]["max"].as_f64()),
+            unit: page["unit"].as_str().unwrap_or_default().to_owned(),
+            extra,
+        };
+        match self.store.set_bot_page(bot.id.as_str(), &set) {
+            Ok(()) => tracing::info!(bot = %bot.id, entries = entries.len(), "moved its page into rows"),
+            Err(err) => tracing::warn!(bot = %bot.id, %err, "couldn't move its page into rows"),
+        }
     }
 
     /// Moves a checklist or cards page into lists (see [`list_items_of`]).
@@ -472,7 +681,7 @@ impl Hub {
         let Ok(text) = std::fs::read_to_string(bot.view_data_file()) else {
             // No page yet, and its instructions name the reader: it starts
             // on documents, never writing a file.
-            let named = [("reader", "documents"), ("checklist", "list"), ("cards", "list")]
+            let named = [("reader", "documents"), ("checklist", "list"), ("cards", "list"), ("calendar", "log")]
                 .into_iter()
                 .find(|(l, _)| bot.instructions.contains(&format!("the {l} layout")));
             if let Some((layout, kind)) = named {
@@ -501,6 +710,10 @@ impl Hub {
         let Ok(page) = serde_json::from_str::<Value>(&text) else { return };
         if matches!(page["layout"].as_str(), Some("checklist" | "cards")) {
             self.import_lists(bot, &page);
+            return;
+        }
+        if page["layout"] == "calendar" {
+            self.import_log(bot, &page);
             return;
         }
         if page["layout"] != "reader" {
@@ -552,6 +765,20 @@ mod tests {
         let cards = json!({ "layout": "cards", "tabs": [ { "label": "Today", "sections": [ { "title": "Dec 2", "items": [ { "title": "GPT-6 news", "link": "https://x/2", "sub": "A summary" } ] } ] } ] });
         let items = list_items_of(&cards);
         assert_eq!((items[0].list.as_str(), items[0].extra["group"].as_str(), items[0].details.as_str()), ("Today", Some("Dec 2"), "A summary"));
+    }
+
+    #[test]
+    fn a_calendar_page_becomes_a_log_with_its_macros() {
+        let page = json!({ "layout": "calendar", "unit": "kcal", "days": {
+            "2026-12-02": { "total": 560, "items": [
+                { "id": "l1", "time": "13:57", "title": "Lunch", "sub": "Prepared Meal (380g) · 23P / 47C / 23F · from label", "value": 470, "tag": "label" },
+                { "title": "Tea", "value": "90" } ] },
+            "not a day": { "items": [ { "title": "x" } ] } } });
+        let entries = log_entries_of(&page);
+        assert_eq!(entries.len(), 2);
+        assert_eq!((entries[0].at.as_str(), entries[0].amount, entries[0].source.as_str()), ("2026-12-02T13:57", Some(470.0), "label"));
+        assert_eq!(entries[0].extra, json!({ "protein": 23.0, "carbs": 47.0, "fat": 23.0 }));
+        assert_eq!((entries[1].at.as_str(), entries[1].amount), ("2026-12-02", Some(90.0)));
     }
 
     #[test]

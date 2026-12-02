@@ -227,7 +227,8 @@ impl Hub {
         // Kept as rows: built from them (a page file left from before is
         // no longer read). A reader page still in its file moves now.
         self.import_page(&bot);
-        if let Ok(Some(page)) = crate::bot_pages::page_json(&self.store, bot.id.as_str()) {
+        let today = self.local_now().format("%Y-%m-%d").to_string();
+        if let Ok(Some(page)) = crate::bot_pages::page_json(&self.store, bot.id.as_str(), &today) {
             return Ok(Some(serde_json::to_string_pretty(&page).unwrap_or_default()));
         }
         for path in [bot.view_data_file(), bot.view_file()] {
@@ -271,6 +272,8 @@ impl Hub {
         if let Some(kind) = self.page_kind(&bot.id) {
             if kind == "list" {
                 self.edit_lists(&bot.id, edit)?;
+            } else if kind == "log" {
+                self.edit_log(&bot.id, edit)?;
             } else {
                 self.edit_documents(&bot.id, edit)?;
             }

@@ -565,6 +565,10 @@ impl Hub {
                 notes.push_str("\n\n");
                 notes.push_str(crate::prompt::LISTS_PAGE);
             }
+            Some("log") => {
+                notes.push_str("\n\n");
+                notes.push_str(crate::prompt::LOG_PAGE);
+            }
             _ => {}
         }
         notes

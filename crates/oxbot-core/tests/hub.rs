@@ -3285,8 +3285,8 @@ async fn a_page_that_doesnt_read_shows_mended_or_as_it_last_read_well() {
     all[0].view = Some("Stories".into());
     let work = all[0].work_dir();
     std::fs::create_dir_all(&work).unwrap();
-    // A layout still kept in its file (reader, checklist and cards pages move into rows).
-    let good = r#"{"layout": "calendar", "days": {"2026-12-01": {"items": [{"id": "a", "title": "The end."}]}}}"#;
+    // A layout still kept in its file (reader, checklist, cards and calendar pages move into rows).
+    let good = r#"{"layout": "plan", "days": {"2026-12-01": {"items": [{"id": "a", "title": "The end."}]}}}"#;
     std::fs::write(work.join("view.json"), good).unwrap();
     let fake = Arc::new(FakeBots::new(&bots, Tool::None));
     let config = testing::config(&bots, &tmp.path().join("home"), &fake, None);
@@ -3297,7 +3297,7 @@ async fn a_page_that_doesnt_read_shows_mended_or_as_it_last_read_well() {
     // A quote left unescaped (Episode 5): shown mended.
     std::fs::write(
         work.join("view.json"),
-        r#"{"layout": "calendar", "days": {"2026-12-02": {"items": [{"id": "b", "title": "Pip whispered. "Goodnight, Moth.""}]}}}"#,
+        r#"{"layout": "plan", "days": {"2026-12-02": {"items": [{"id": "b", "title": "Pip whispered. "Goodnight, Moth.""}]}}}"#,
     )
     .unwrap();
     let shown = hub.bot_view("stories", &jay).unwrap().unwrap();
@@ -3305,7 +3305,7 @@ async fn a_page_that_doesnt_read_shows_mended_or_as_it_last_read_well() {
     assert_eq!(page["days"]["2026-12-02"]["items"][0]["title"], "Pip whispered. \"Goodnight, Moth.\"");
 
     // Cut off mid-write: the last good one, never stuck on "updating".
-    std::fs::write(work.join("view.json"), r#"{"layout": "calendar", "days": {"2026-"#).unwrap();
+    std::fs::write(work.join("view.json"), r#"{"layout": "plan", "days": {"2026-"#).unwrap();
     assert_eq!(hub.bot_view("stories", &jay).unwrap().as_deref(), Some(good));
     hub.shutdown().await;
 }
@@ -3363,5 +3363,34 @@ async fn a_checklist_moves_into_lists_and_ticks_go_to_the_rows() {
     let page: serde_json::Value = serde_json::from_str(&hub.edit_bot_view("films", &edit, &jay).unwrap().unwrap()).unwrap();
     assert_eq!(page["sections"][0]["items"][0]["done"], true);
     assert_eq!(page["progress"]["done"], 1);
+    hub.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_calendar_moves_into_a_log_and_the_home_adds_up_the_day() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bots = tmp.path().join("bots");
+    let mut all = testing::bots(&bots, &["calories"]);
+    all[0].view = Some("Today".into());
+    let work = all[0].work_dir();
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        work.join("view.json"),
+        r#"{"layout": "calendar", "title": "Calorie Tracker", "target": 1900, "unit": "kcal",
+            "days": {"2026-11-30": {"total": 999, "items": [{"id": "a", "time": "13:00", "title": "Lunch", "value": 470}, {"id": "b", "title": "Tea", "value": 90}]}}}"#,
+    )
+    .unwrap();
+    let fake = Arc::new(FakeBots::new(&bots, Tool::None));
+    let config = testing::config(&bots, &tmp.path().join("home"), &fake, None);
+    let hub = Hub::new(all, Store::open_in_memory().unwrap(), config);
+    let jay = Viewer::device("Jay");
+    let page: serde_json::Value = serde_json::from_str(&hub.bot_view("calories", &jay).unwrap().unwrap()).unwrap();
+    // The bot's wrong 999 is gone: the home adds the day up.
+    assert_eq!(page["days"]["2026-11-30"]["total"], 560);
+    assert_eq!(page["target"], 1900);
+    // Removed in the app: gone from the rows, and the total follows.
+    let edit = oxbot_protocol::ViewEdit::Remove { item: "b".into() };
+    let page: serde_json::Value = serde_json::from_str(&hub.edit_bot_view("calories", &edit, &jay).unwrap().unwrap()).unwrap();
+    assert_eq!(page["days"]["2026-11-30"]["total"], 470);
     hub.shutdown().await;
 }

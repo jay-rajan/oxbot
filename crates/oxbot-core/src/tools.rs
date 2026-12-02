@@ -126,6 +126,14 @@ pub const LIST_GET_TOOL: &str = "list_get";
 pub const LIST_REMOVE_TOOL: &str = "list_remove";
 /// The tools of a bot whose page is kept as lists (`page_set` too).
 pub const LIST_TOOLS: &[&str] = &[LIST_ADD_TOOL, LIST_GET_TOOL, LIST_REMOVE_TOOL, PAGE_SET_TOOL];
+/// Adds a dated entry to the bot's log, or changes one (by its id).
+pub const LOG_ADD_TOOL: &str = "log_add";
+/// The bot's log entries between two days.
+pub const LOG_GET_TOOL: &str = "log_get";
+/// Takes entries off the bot's log.
+pub const LOG_REMOVE_TOOL: &str = "log_remove";
+/// The tools of a bot whose page is kept as a log (`page_set` too).
+pub const LOG_TOOLS: &[&str] = &[LOG_ADD_TOOL, LOG_GET_TOOL, LOG_REMOVE_TOOL, PAGE_SET_TOOL];
 /// Every bot's schedule tools.
 pub const SCHEDULE_TOOLS: &[&str] = &[
     SCHEDULE_TASK_TOOL,
@@ -169,6 +177,8 @@ pub struct ToolSet {
     pub documents: bool,
     /// Its page is kept as lists: the list tools.
     pub lists: bool,
+    /// Its page is kept as a log: the log tools.
+    pub logs: bool,
 }
 
 impl From<crate::engine::HostTools> for ToolSet {
@@ -183,6 +193,7 @@ impl From<crate::engine::HostTools> for ToolSet {
             groceries: tools.groceries,
             documents: tools.documents,
             lists: tools.lists,
+            logs: tools.logs,
         }
     }
 }
@@ -203,6 +214,7 @@ impl ToolSet {
             || (self.groceries && GROCERY_TOOLS.contains(&tool))
             || (self.documents && DOC_TOOLS.contains(&tool))
             || (self.lists && LIST_TOOLS.contains(&tool))
+            || (self.logs && LOG_TOOLS.contains(&tool))
     }
 }
 
@@ -289,9 +301,12 @@ fn tools(set: ToolSet) -> Vec<Value> {
     }
     if set.lists {
         list.extend(list_schemas());
-        if !set.documents {
-            list.extend(document_schemas().into_iter().filter(|s| s["name"] == PAGE_SET_TOOL));
-        }
+    }
+    if set.logs {
+        list.extend(log_schemas());
+    }
+    if !set.documents && (set.lists || set.logs) {
+        list.extend(document_schemas().into_iter().filter(|s| s["name"] == PAGE_SET_TOOL));
     }
     if set.meals {
         list.extend(meals_schemas());
@@ -689,11 +704,12 @@ fn missing_argument(tool: &str, arguments: &Value) -> Option<&'static str> {
         SCHEDULE_TASK_TOOL => &["task"],
         PLAN_TASK_TOOL => &["site", "plan"],
         SAVE_HOME_AREA_TOOL => &["area"],
-        CALENDAR_EVENTS_TOOL => &["from", "to"],
+        CALENDAR_EVENTS_TOOL | LOG_GET_TOOL => &["from", "to"],
         ADD_EVENT_TOOL | CHANGE_EVENT_TOOL => &["title", "starts"],
         DOC_ADD_TOOL => &["id", "title"],
         DOC_READ_TOOL | DOC_REMOVE_TOOL => &["id"],
         LIST_ADD_TOOL => &["title"],
+        LOG_ADD_TOOL => &["at", "title"],
         _ => &[],
     };
     required.iter().copied().find(|k| {
@@ -763,7 +779,10 @@ fn document_schemas() -> Vec<Value> {
                 "properties": {
                     "title": { "type": "string" },
                     "subtitle": { "type": "string" },
-                    "badge": { "type": "string", "description": "A short label; empty to remove it." }
+                    "badge": { "type": "string", "description": "A short label; empty to remove it." },
+                    "target": { "type": "number", "description": "A log's goal for a day (1900): the ring shows today against it." },
+                    "unit": { "type": "string", "description": "What a log's numbers count (kcal)." },
+                    "bars": { "type": "array", "description": "A log's named numbers to show for today, e.g. [{\"label\": \"Protein\", \"key\": \"protein\", \"max\": 151, \"unit\": \"g\"}]: each sums that key of today's entries' values.", "items": { "type": "object" } }
                 }
             }
         }),
@@ -813,6 +832,52 @@ fn list_schemas() -> Vec<Value> {
     ]
 }
 
+/// The log tools (a page kept as a log: a calendar).
+fn log_schemas() -> Vec<Value> {
+    vec![
+        json!({
+            "name": LOG_ADD_TOOL,
+            "description": "Add a dated entry to your page's log (a meal and its kcal, a score, a spend), or change \
+                one by giving its id. The page shows each day's entries and adds up its total itself: never \
+                write totals. This is the only way to put entries on your page.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "An entry's id, to change it (from log_get). Leave out to add one." },
+                    "at": { "type": "string", "description": "When: YYYY-MM-DDTHH:MM (the home's time), or YYYY-MM-DD." },
+                    "title": { "type": "string", "description": "What, e.g. \"Lunch: lentil soup\"." },
+                    "amount": { "type": "number", "description": "Its number, e.g. 470 (kcal)." },
+                    "unit": { "type": "string", "description": "e.g. kcal." },
+                    "details": { "type": "string", "description": "A line more, e.g. \"380 g · 23P / 47C / 23F\"." },
+                    "source": { "type": "string", "description": "Where it came from: label, photo, estimate." },
+                    "link": { "type": "string" },
+                    "values": { "type": "object", "description": "More numbers by name, e.g. {\"protein\": 23, \"carbs\": 47, \"fat\": 23}: the page's bars add these up." }
+                },
+                "required": ["at", "title"]
+            }
+        }),
+        json!({
+            "name": LOG_GET_TOOL,
+            "description": "Your log's entries from one day to another (YYYY-MM-DD, both included): ids, times, \
+                titles, numbers, and each day's total. Read before changing: the family adds and removes entries too.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "from": { "type": "string" }, "to": { "type": "string" } },
+                "required": ["from", "to"]
+            }
+        }),
+        json!({
+            "name": LOG_REMOVE_TOOL,
+            "description": "Take entries off your log, by their ids.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "ids": { "type": "array", "items": { "type": "string" } } },
+                "required": ["ids"]
+            }
+        }),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -827,6 +892,7 @@ mod tests {
         groceries: false,
         documents: false,
         lists: false,
+        logs: false,
     };
     const CENTRAL: ToolSet = ToolSet {
         central: true,
@@ -838,6 +904,7 @@ mod tests {
         groceries: false,
         documents: false,
         lists: false,
+        logs: false,
     };
     const BROWSING: ToolSet = ToolSet {
         central: false,
@@ -849,6 +916,7 @@ mod tests {
         groceries: false,
         documents: false,
         lists: false,
+        logs: false,
     };
     const BOTH: ToolSet = ToolSet {
         central: true,
@@ -860,6 +928,7 @@ mod tests {
         groceries: false,
         documents: false,
         lists: false,
+        logs: false,
     };
 
     fn names(set: ToolSet) -> Vec<String> {

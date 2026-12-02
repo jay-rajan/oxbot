@@ -60,6 +60,13 @@ pub const LISTS_PAGE: &str = "[oxbot] Your page is kept as lists: add or change 
      items off with list_remove, and set the heading with page_set. Never write view.json or any \
      page file: it isn't read any more.";
 
+/// For a bot whose page is kept as a log (a calendar): the tools.
+pub const LOG_PAGE: &str = "[oxbot] Your page is kept as a log: add or change an entry with log_add \
+     (when, title, its number and unit, a line of details, where it came from, and named values \
+     like protein), read entries and each day's total with log_get, take entries off with \
+     log_remove, and set the day's target, unit and bars with page_set. The page adds up totals \
+     itself: never write them. Never write view.json or any page file: it isn't read any more.";
+
 /// How a bot with a page writes it as data, for one of the app's layouts
 /// (screens/BotPage/page.ts in the app reads it).
 const PAGE_DATA: &str = "
