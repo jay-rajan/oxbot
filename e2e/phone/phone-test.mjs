@@ -183,6 +183,9 @@ async function testAndroid(phone) {
     page = await attach(phone.serial);
     await page.waitFor(`!!document.querySelector('#side') || !!document.querySelector('#choose:not([hidden])')`, 30_000, "the app or its first screen");
     if (await page.js(`!!document.querySelector('#choose:not([hidden])')`)) throw new Error("it's on the first screen: this phone isn't paired with a family");
+    // A locked or dark screen hides the app: it holds what it sends until
+    // it's on screen again, so every step that needs the home would wait.
+    if (await page.js(`document.hidden`)) throw new Error("the phone's screen is off or locked: unlock it and run again");
     return `${((Date.now() - launched) / 1000).toFixed(1)} s from launch`;
   });
   if (!opened) return { phone, steps };
@@ -276,7 +279,9 @@ async function testIphone(udid) {
   for (const [i, wait] of [[1, 3000], [2, 15000]]) {
     await sleep(wait);
     const file = join(udid, `${String(i).padStart(2, "0")}.png`);
-    const s = spawnSync("idevicescreenshot", ["-u", udid, join(OUT, file)], { encoding: "utf8" });
+    // devicectl needs no developer disk image; idevicescreenshot is the fallback.
+    let s = spawnSync("xcrun", ["devicectl", "device", "capture", "screenshot", "--device", udid, "--destination", join(OUT, file)], { encoding: "utf8" });
+    if (s.status !== 0) s = spawnSync("idevicescreenshot", ["-u", udid, join(OUT, file)], { encoding: "utf8" });
     rec(i === 1 ? "Screenshot right after opening" : "Screenshot once the home had time to answer", s.status === 0, s.status === 0 ? "" : (s.stderr || s.stdout).trim().split("\n").pop(), s.status === 0 ? file : "");
   }
   return { phone: { serial: udid, model: "iPhone" }, steps };
