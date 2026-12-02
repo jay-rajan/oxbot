@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::Hub;
 use crate::id::BotId;
-use crate::store::Document;
+use crate::store::{Document, ListItem};
 use crate::tools;
 
 /// Beside a bot's page files: touched when its rows change, so the turn's
@@ -15,13 +15,94 @@ use crate::tools;
 pub(super) const TOUCHED: &str = ".page-touched";
 
 impl Hub {
+    /// What `bot`'s page keeps as rows (`documents`, `list`, …); `None`:
+    /// a page file, or no page.
+    pub(super) fn page_kind(&self, bot: &BotId) -> Option<String> {
+        self.store.bot_page(bot.as_str()).ok().flatten().map(|p| p.kind)
+    }
+
     /// Whether `bot`'s page is kept as documents.
     pub(super) fn keeps_documents(&self, bot: &BotId) -> bool {
-        self.store
-            .bot_page(bot.as_str())
-            .ok()
-            .flatten()
-            .is_some_and(|p| p.kind == "documents")
+        self.page_kind(bot).as_deref() == Some("documents")
+    }
+
+    /// Runs one of the list tools (`tools::LIST_TOOLS`) as `bot`.
+    pub(super) fn lists_tool(&self, bot: &BotId, tool: &str, args: &Value) -> (bool, String) {
+        let text = |k: &str| tools::text_arg(args, k).trim().to_owned();
+        let id = bot.as_str();
+        match tool {
+            tools::LIST_ADD_TOOL => {
+                let given = text("id");
+                let old = if given.is_empty() { None } else { self.store.list_item(id, &given).ok().flatten() };
+                let mut item = old.clone().unwrap_or_default();
+                item.id = given;
+                let set = |k: &str| args.get(k).is_some();
+                if set("list") || old.is_none() {
+                    item.list = text("list");
+                }
+                item.title = text("title");
+                if set("details") {
+                    item.details = text("details");
+                }
+                if set("status") {
+                    item.status = text("status").to_lowercase();
+                }
+                if set("due") {
+                    item.due = Some(text("due")).filter(|d| !d.is_empty());
+                }
+                if set("link") {
+                    item.link = text("link");
+                }
+                if set("tags") {
+                    item.tags = text("tags");
+                }
+                if set("group") {
+                    let mut extra = if item.extra.is_object() { item.extra.clone() } else { serde_json::json!({}) };
+                    extra["group"] = serde_json::json!(text("group"));
+                    item.extra = extra;
+                }
+                match self.store.put_list_item(id, &item) {
+                    Ok(new_id) => {
+                        self.page_rows_changed(bot);
+                        let did = if old.is_some() { "Changed" } else { "Added" };
+                        (true, format!("{did} \"{}\" (id {new_id}); the family sees it now.", item.title))
+                    }
+                    Err(err) => (false, format!("{err} Nothing was changed.")),
+                }
+            }
+            tools::LIST_GET_TOOL => {
+                let list = Some(text("list")).filter(|l| !l.is_empty());
+                match self.store.list_items(id, list.as_deref()) {
+                    Ok(items) if items.is_empty() => (true, "Your lists are empty.".to_owned()),
+                    Ok(items) => (
+                        true,
+                        items
+                            .iter()
+                            .map(|i| {
+                                let status = if i.status.is_empty() { String::new() } else { format!(" [{}]", i.status) };
+                                format!("- {} · {} · {}{status}", i.id, if i.list.is_empty() { "(list)" } else { &i.list }, i.title)
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n"),
+                    ),
+                    Err(err) => (false, format!("Couldn't read your lists: {err}")),
+                }
+            }
+            tools::LIST_REMOVE_TOOL => {
+                let ids: Vec<String> = match args.get("ids") {
+                    Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
+                    _ => Vec::new(),
+                };
+                match self.store.remove_list_items(id, &ids) {
+                    Ok(n) => {
+                        self.page_rows_changed(bot);
+                        (true, format!("Took {n} off your lists."))
+                    }
+                    Err(err) => (false, format!("Couldn't change your lists: {err}")),
+                }
+            }
+            _ => (false, "unknown tool".to_owned()),
+        }
     }
 
     /// The page changed: every device showing it, and the turn's check.
@@ -161,6 +242,62 @@ fn pages_of(v: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// A checklist or cards page (its `view.json`) as list items: each
+/// section of a checklist a list, each tab of cards a list (its sections
+/// the items' groups); a tick box's item is `todo` or `done`.
+#[must_use]
+pub fn list_items_of(page: &Value) -> Vec<ListItem> {
+    let mut out: Vec<ListItem> = Vec::new();
+    let mut add = |list: &str, group: Option<&str>, item: &Value| {
+        let title = item["title"].as_str().unwrap_or_default().trim();
+        if title.is_empty() {
+            return;
+        }
+        let status = match (item["check"].as_bool(), item["done"].as_bool()) {
+            (Some(true), Some(true)) => "done",
+            (Some(true), _) => "todo",
+            _ => "",
+        };
+        let mut extra = serde_json::json!({});
+        if let Some(g) = group.filter(|g| !g.is_empty()) {
+            extra["group"] = serde_json::json!(g);
+        }
+        for key in ["value", "tone"] {
+            if let Some(v) = item.get(key) {
+                extra[key] = v.clone();
+            }
+        }
+        let n = out.len();
+        out.push(ListItem {
+            id: item["id"].as_str().map_or_else(|| format!("item-{}", n + 1), str::to_owned),
+            list: list.to_owned(),
+            title: title.to_owned(),
+            details: item["sub"].as_str().unwrap_or_default().to_owned(),
+            status: status.to_owned(),
+            due: item["time"].as_str().map(str::to_owned),
+            link: item["link"].as_str().unwrap_or_default().to_owned(),
+            tags: item["tag"].as_str().unwrap_or_default().to_owned(),
+            position: i64::try_from(n).unwrap_or(0) + 1,
+            extra,
+        });
+    };
+    for tab in page["tabs"].as_array().into_iter().flatten() {
+        let list = tab["label"].as_str().unwrap_or_default();
+        for section in tab["sections"].as_array().into_iter().flatten() {
+            for item in section["items"].as_array().into_iter().flatten() {
+                add(list, section["title"].as_str(), item);
+            }
+        }
+    }
+    for section in page["sections"].as_array().into_iter().flatten() {
+        let list = section["title"].as_str().unwrap_or_default();
+        for item in section["items"].as_array().into_iter().flatten() {
+            add(list, None, item);
+        }
+    }
+    out
+}
+
 /// A reader page (its `view.json`) as documents: tonight's story and every
 /// episode kept in its tabs, oldest first, tonight's last (newest).
 #[must_use]
@@ -255,6 +392,76 @@ impl Hub {
         }
     }
 
+    /// A hand edit on a page kept as lists: tick, clear, add, remove.
+    pub(super) fn edit_lists(&self, bot: &BotId, edit: &oxbot_protocol::ViewEdit) -> Result<(), super::HubError> {
+        use oxbot_protocol::ViewEdit;
+        let id = bot.as_str();
+        match edit {
+            ViewEdit::Tick { item, done } => {
+                if let Some(mut it) = self.store.list_item(id, item)? {
+                    if *done { "done" } else { "todo" }.clone_into(&mut it.status);
+                    self.store.put_list_item(id, &it)?;
+                }
+            }
+            ViewEdit::Clear { all } => {
+                let gone: Vec<String> = self
+                    .store
+                    .list_items(id, None)?
+                    .into_iter()
+                    .filter(|i| i.status == "done" || (*all && i.status == "todo"))
+                    .map(|i| i.id)
+                    .collect();
+                self.store.remove_list_items(id, &gone)?;
+            }
+            ViewEdit::Add { title, tab, .. } => {
+                let items = self.store.list_items(id, None)?;
+                let mut names: Vec<String> = Vec::new();
+                for i in &items {
+                    if !names.contains(&i.list) {
+                        names.push(i.list.clone());
+                    }
+                }
+                let list = tab.and_then(|t| names.get(usize::try_from(t).ok()?).cloned()).or_else(|| names.first().cloned()).unwrap_or_default();
+                self.store.put_list_item(id, &ListItem { list, title: title.clone(), status: "todo".into(), ..ListItem::default() })?;
+            }
+            ViewEdit::Remove { item } => {
+                self.store.remove_list_items(id, std::slice::from_ref(item))?;
+            }
+            _ => return Err(super::HubError::NotAllowed("Ask the bot to change this page.".into())),
+        }
+        Ok(())
+    }
+
+    /// Moves a checklist or cards page into lists (see [`list_items_of`]).
+    fn import_lists(&self, bot: &crate::bot::Bot, page: &Value) {
+        let items = list_items_of(page);
+        for item in &items {
+            if let Err(err) = self.store.put_list_item(bot.id.as_str(), item) {
+                tracing::warn!(bot = %bot.id, %err, "couldn't move a list item into rows");
+                return;
+            }
+        }
+        let mut extra = serde_json::json!({});
+        for key in ["badge", "note", "stats"] {
+            if let Some(v) = page.get(key) {
+                extra[key] = v.clone();
+            }
+        }
+        let set = crate::store::BotPage {
+            kind: "list".into(),
+            layout: page["layout"].as_str().unwrap_or("checklist").to_owned(),
+            title: page["title"].as_str().unwrap_or(bot.view.as_deref().unwrap_or("List")).to_owned(),
+            subtitle: page["subtitle"].as_str().unwrap_or_default().to_owned(),
+            target: None,
+            unit: String::new(),
+            extra,
+        };
+        match self.store.set_bot_page(bot.id.as_str(), &set) {
+            Ok(()) => tracing::info!(bot = %bot.id, items = items.len(), "moved its page into rows"),
+            Err(err) => tracing::warn!(bot = %bot.id, %err, "couldn't move its page into rows"),
+        }
+    }
+
     /// Moves a bot's reader page from its file into rows, once: its
     /// documents and its heading. The file stays as it was (not read any
     /// more). Other layouts keep their file for now.
@@ -265,10 +472,13 @@ impl Hub {
         let Ok(text) = std::fs::read_to_string(bot.view_data_file()) else {
             // No page yet, and its instructions name the reader: it starts
             // on documents, never writing a file.
-            if bot.instructions.contains("the reader layout") {
+            let named = [("reader", "documents"), ("checklist", "list"), ("cards", "list")]
+                .into_iter()
+                .find(|(l, _)| bot.instructions.contains(&format!("the {l} layout")));
+            if let Some((layout, kind)) = named {
                 let start = crate::store::BotPage {
-                    kind: "documents".into(),
-                    layout: "reader".into(),
+                    kind: kind.into(),
+                    layout: layout.into(),
                     title: bot.view.clone().unwrap_or_default(),
                     subtitle: String::new(),
                     target: None,
@@ -276,7 +486,7 @@ impl Hub {
                     extra: serde_json::Value::Null,
                 };
                 if self.store.set_bot_page(bot.id.as_str(), &start).is_ok() {
-                    tracing::info!(bot = %bot.id, "a new reader page: kept as documents");
+                    tracing::info!(bot = %bot.id, layout, "a new page: kept as rows");
                 }
             }
             return;
@@ -289,6 +499,10 @@ impl Hub {
             },
         };
         let Ok(page) = serde_json::from_str::<Value>(&text) else { return };
+        if matches!(page["layout"].as_str(), Some("checklist" | "cards")) {
+            self.import_lists(bot, &page);
+            return;
+        }
         if page["layout"] != "reader" {
             return;
         }
@@ -325,6 +539,20 @@ impl Hub {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_checklist_or_cards_page_becomes_list_items() {
+        let checklist = json!({ "layout": "checklist", "sections": [
+            { "title": "Watch list", "items": [ { "id": "a", "title": "Paddington", "check": true, "done": false, "link": "https://x/1", "tag": "family" } ] },
+            { "title": "Watched", "items": [ { "title": "Up", "check": true, "done": true }, { "title": "Wall-E" } ] } ] });
+        let items = list_items_of(&checklist);
+        assert_eq!(items.len(), 3);
+        assert_eq!((items[0].list.as_str(), items[0].status.as_str(), items[0].tags.as_str()), ("Watch list", "todo", "family"));
+        assert_eq!((items[1].status.as_str(), items[2].status.as_str()), ("done", ""));
+        let cards = json!({ "layout": "cards", "tabs": [ { "label": "Today", "sections": [ { "title": "Dec 2", "items": [ { "title": "GPT-6 news", "link": "https://x/2", "sub": "A summary" } ] } ] } ] });
+        let items = list_items_of(&cards);
+        assert_eq!((items[0].list.as_str(), items[0].extra["group"].as_str(), items[0].details.as_str()), ("Today", Some("Dec 2"), "A summary"));
+    }
 
     #[test]
     fn a_reader_page_becomes_documents_with_tonights_newest() {

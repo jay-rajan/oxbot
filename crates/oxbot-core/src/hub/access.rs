@@ -268,8 +268,12 @@ impl Hub {
     ) -> Result<Option<String>, HubError> {
         let bot = self.bot_for(id, viewer)?;
         // Kept as rows: the edit goes to them.
-        if self.keeps_documents(&bot.id) {
-            self.edit_documents(&bot.id, edit)?;
+        if let Some(kind) = self.page_kind(&bot.id) {
+            if kind == "list" {
+                self.edit_lists(&bot.id, edit)?;
+            } else {
+                self.edit_documents(&bot.id, edit)?;
+            }
             let _ = self.updates.send(ServerMsg::BotViewChanged { bot: id.to_owned() });
             drop(bot);
             return self.bot_view(id, viewer);

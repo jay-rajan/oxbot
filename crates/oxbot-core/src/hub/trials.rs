@@ -407,6 +407,7 @@ impl Hub {
             meals: false,
             groceries: false,
             documents: false,
+            lists: false,
         };
         let (ok, text) = match tools::check_call(&name, &args, set) {
             Ok(()) => self.trial_tool(&key, &name, &args).await,

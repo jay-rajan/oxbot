@@ -14,7 +14,7 @@
 
 mod alerts;
 mod bot_data;
-pub use bot_data::{BotPage, Document, KINDS as DATA_KINDS};
+pub use bot_data::{BotPage, Document, KINDS as DATA_KINDS, ListItem};
 mod codex;
 pub use alerts::{AlertChange, LimitAlert};
 mod compare;

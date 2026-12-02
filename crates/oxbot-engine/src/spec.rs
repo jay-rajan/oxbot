@@ -150,6 +150,8 @@ pub struct HostTools {
     pub groceries: bool,
     /// Its page is kept as documents: the document tools.
     pub documents: bool,
+    /// Its page is kept as lists: the list tools.
+    pub lists: bool,
 }
 
 /// One tool as a model sees it.

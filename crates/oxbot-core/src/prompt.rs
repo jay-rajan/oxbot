@@ -53,6 +53,13 @@ pub const DOCUMENTS_PAGE: &str = "[oxbot] Your page is kept as documents: add or
      there with doc_list and doc_read, and set the heading or badge with page_set. Never write \
      view.json or any page file: it isn't read any more. The newest document shows first.";
 
+/// For a bot whose page is kept as lists (a checklist, cards): the tools.
+pub const LISTS_PAGE: &str = "[oxbot] Your page is kept as lists: add or change an item with list_add \
+     (its list, title, details, status todo/done for a tick box, link, tags), see every item and \
+     its id with list_get (the family ticks and removes items too: read before you change), take \
+     items off with list_remove, and set the heading with page_set. Never write view.json or any \
+     page file: it isn't read any more.";
+
 /// How a bot with a page writes it as data, for one of the app's layouts
 /// (screens/BotPage/page.ts in the app reads it).
 const PAGE_DATA: &str = "

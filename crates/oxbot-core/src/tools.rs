@@ -118,6 +118,14 @@ pub const DOC_REMOVE_TOOL: &str = "doc_remove";
 pub const PAGE_SET_TOOL: &str = "page_set";
 /// The tools of a bot whose page is kept as documents.
 pub const DOC_TOOLS: &[&str] = &[DOC_ADD_TOOL, DOC_LIST_TOOL, DOC_READ_TOOL, DOC_REMOVE_TOOL, PAGE_SET_TOOL];
+/// Adds an item to one of the bot's lists, or changes one (by its id).
+pub const LIST_ADD_TOOL: &str = "list_add";
+/// The bot's lists: items with their ids and status.
+pub const LIST_GET_TOOL: &str = "list_get";
+/// Takes items off the bot's lists.
+pub const LIST_REMOVE_TOOL: &str = "list_remove";
+/// The tools of a bot whose page is kept as lists (`page_set` too).
+pub const LIST_TOOLS: &[&str] = &[LIST_ADD_TOOL, LIST_GET_TOOL, LIST_REMOVE_TOOL, PAGE_SET_TOOL];
 /// Every bot's schedule tools.
 pub const SCHEDULE_TOOLS: &[&str] = &[
     SCHEDULE_TASK_TOOL,
@@ -159,6 +167,8 @@ pub struct ToolSet {
     pub groceries: bool,
     /// Its page is kept as documents: the document tools.
     pub documents: bool,
+    /// Its page is kept as lists: the list tools.
+    pub lists: bool,
 }
 
 impl From<crate::engine::HostTools> for ToolSet {
@@ -172,6 +182,7 @@ impl From<crate::engine::HostTools> for ToolSet {
             meals: tools.meals,
             groceries: tools.groceries,
             documents: tools.documents,
+            lists: tools.lists,
         }
     }
 }
@@ -191,6 +202,7 @@ impl ToolSet {
             || (self.meals && MEALS_TOOLS.contains(&tool))
             || (self.groceries && GROCERY_TOOLS.contains(&tool))
             || (self.documents && DOC_TOOLS.contains(&tool))
+            || (self.lists && LIST_TOOLS.contains(&tool))
     }
 }
 
@@ -274,6 +286,12 @@ fn tools(set: ToolSet) -> Vec<Value> {
     }
     if set.documents {
         list.extend(document_schemas());
+    }
+    if set.lists {
+        list.extend(list_schemas());
+        if !set.documents {
+            list.extend(document_schemas().into_iter().filter(|s| s["name"] == PAGE_SET_TOOL));
+        }
     }
     if set.meals {
         list.extend(meals_schemas());
@@ -675,6 +693,7 @@ fn missing_argument(tool: &str, arguments: &Value) -> Option<&'static str> {
         ADD_EVENT_TOOL | CHANGE_EVENT_TOOL => &["title", "starts"],
         DOC_ADD_TOOL => &["id", "title"],
         DOC_READ_TOOL | DOC_REMOVE_TOOL => &["id"],
+        LIST_ADD_TOOL => &["title"],
         _ => &[],
     };
     required.iter().copied().find(|k| {
@@ -751,6 +770,49 @@ fn document_schemas() -> Vec<Value> {
     ]
 }
 
+/// The list tools (a page kept as lists: a checklist or cards).
+fn list_schemas() -> Vec<Value> {
+    vec![
+        json!({
+            "name": LIST_ADD_TOOL,
+            "description": "Add an item to one of your page's lists (a film to watch, a claim, a chore), or change \
+                one by giving its id. Lists are named (\"Watch list\", \"Watched\"); an item moves by giving \
+                another list. Status: \"todo\" or \"done\" gives it a tick box; another word (\"waiting\") \
+                shows as a label; leave it out for a plain card. This is the only way to put things on your page.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "An item's id, to change it (from list_get). Leave out to add a new one." },
+                    "list": { "type": "string", "description": "Which list, e.g. \"Watch list\"." },
+                    "title": { "type": "string" },
+                    "details": { "type": "string", "description": "A line or two more." },
+                    "status": { "type": "string", "description": "todo, done, another word, or empty." },
+                    "due": { "type": "string", "description": "YYYY-MM-DD." },
+                    "link": { "type": "string", "description": "A page you opened and saw load." },
+                    "tags": { "type": "string", "description": "Comma-separated, e.g. \"family, animated\"." },
+                    "group": { "type": "string", "description": "A heading inside the list (cards), e.g. a date." }
+                },
+                "required": ["title"]
+            }
+        }),
+        json!({
+            "name": LIST_GET_TOOL,
+            "description": "Your page's lists: every item's id, list, title and status (on one list if given). \
+                Read it before changing anything: the family ticks and removes items in the app too.",
+            "inputSchema": { "type": "object", "properties": { "list": { "type": "string" } } }
+        }),
+        json!({
+            "name": LIST_REMOVE_TOOL,
+            "description": "Take items off your lists, by their ids.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "ids": { "type": "array", "items": { "type": "string" } } },
+                "required": ["ids"]
+            }
+        }),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -764,6 +826,7 @@ mod tests {
         meals: false,
         groceries: false,
         documents: false,
+        lists: false,
     };
     const CENTRAL: ToolSet = ToolSet {
         central: true,
@@ -774,6 +837,7 @@ mod tests {
         meals: false,
         groceries: false,
         documents: false,
+        lists: false,
     };
     const BROWSING: ToolSet = ToolSet {
         central: false,
@@ -784,6 +848,7 @@ mod tests {
         meals: false,
         groceries: false,
         documents: false,
+        lists: false,
     };
     const BOTH: ToolSet = ToolSet {
         central: true,
@@ -794,6 +859,7 @@ mod tests {
         meals: false,
         groceries: false,
         documents: false,
+        lists: false,
     };
 
     fn names(set: ToolSet) -> Vec<String> {
