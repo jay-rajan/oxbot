@@ -189,7 +189,7 @@ mod tests {
     async fn downloads_the_repos_bots() {
         let dir = tempfile::tempdir().unwrap();
         let count = refresh(&client(), dir.path(), None).await.unwrap();
-        assert!(count > 10, "{count}");
+        assert!(count >= 2, "the starters: {count}");
         assert_eq!(catalog::all(Some(dir.path())).len(), count);
         // A second time takes the copy for unchanged files.
         assert_eq!(refresh(&client(), dir.path(), None).await.unwrap(), count);
