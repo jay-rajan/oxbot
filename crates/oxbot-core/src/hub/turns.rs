@@ -561,6 +561,33 @@ impl Hub {
             message.push_str("\n\n");
             message.push_str(&line);
         }
+        // Pushed back on ("that's wrong", asked again): look again afresh,
+        // on a stronger model (the Router sees the mark).
+        if from.is_some() && !relayed && scheduled.is_none() {
+            let earlier = self
+                .store
+                .history_page(&bot.id, Some(user_seq), 40)
+                .map(|page| page.events)
+                .unwrap_or_default();
+            let before = earlier.iter().rev().find_map(|e| match &e.kind {
+                EventKind::UserMessage { text, .. } => Some(text.as_str()),
+                _ => None,
+            });
+            let answered = earlier
+                .iter()
+                .any(|e| matches!(e.kind, EventKind::AssistantMessage { .. }));
+            if answered && super::pushback::is_pushback(text, before) {
+                tracing::info!(bot = %bot.id, "pushed back: looking again on a stronger model");
+                let _ = self.record(
+                    &bot.id,
+                    EventKind::Note {
+                        text: "Looking again from scratch, with a stronger AI model.".to_owned(),
+                    },
+                );
+                message.push_str("\n\n");
+                message.push_str(&super::pushback::line());
+            }
+        }
         // The home's date and time, and "the last N days" worked out:
         // models otherwise count from their training year, or forward.
         message.push_str("\n\n");
