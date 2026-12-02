@@ -575,6 +575,7 @@ async fn each_person_talks_to_their_own_assistant() {
             files: vec![],
             ai_files: vec![],
             notes: vec![],
+            thumbs: Vec::new(),
         },
     )
     .await;
@@ -639,6 +640,7 @@ async fn opening_a_bot_is_checked_like_subscribing() {
             files: vec![],
             ai_files: vec![],
             notes: vec![],
+            thumbs: Vec::new(),
         },
     )
     .await;

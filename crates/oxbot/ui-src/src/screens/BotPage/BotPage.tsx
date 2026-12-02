@@ -9,13 +9,15 @@ import { useApp, useSel } from "../../app/context";
 import { Button, IconButton, MenuIcon } from "../../components/ui";
 import { avatarSvg } from "../../components/brand";
 import { local } from "../../state/store";
-import { HomeMode, useHomeMode } from "../Calendar/HomeMode";
-import { askAttachMenu, canAttach, PHONE_FILES } from "../Chat/actions";
+import { HomeMode } from "../Calendar/HomeMode";
+import { Attach } from "../Chat/Attach";
+import { addFiles, canAttach, PHONE_FILES } from "../Chat/actions";
 import { MdView } from "../Chat/Log";
 import { type Ctx, PageView, type Where } from "./layouts";
 import { brokenPage, readPage } from "./page";
 import "./layouts.css";
 import "../Calendar/calendar.css";
+import "../Chat/chat.css";
 import "./botpage.css";
 
 export function BotPage() {
@@ -25,7 +27,6 @@ export function BotPage() {
   const info = useSel((s) => (s.ui.current ? s.bots.byId[s.ui.current] : undefined));
   const text = useSel((s) => (s.ui.current ? s.home.botViews[s.ui.current] : undefined));
   const status = useSel((s) => s.connection.status);
-  const mode = useHomeMode();
   const changed = useSel((s) => (s.ui.current ? (s.home.botViewChanged[s.ui.current] ?? 0) : 0));
   const busy = !!info?.busy;
   const wasBusy = useRef(busy);
@@ -64,7 +65,7 @@ export function BotPage() {
   const openSettings = () => dispatch(local("ui/open", { dialog: "botSettings" }));
   const ctx: Ctx = {
     say: (words) => {
-      if (status !== "open" || !send({ type: "send", bot: id, text: words, files: [], ai_files: [], notes: [] })) {
+      if (status !== "open" || !send({ type: "send", bot: id, text: words, files: [], ai_files: [], notes: [], thumbs: [] })) {
         app.toast("Not connected yet: try again once you're back on.", true);
         return;
       }
@@ -100,15 +101,6 @@ export function BotPage() {
       if (!send({ type: "edit_bot_view", bot: id, edit: { kind: "remove_page", index } })) app.toast("Not connected yet.", true);
     },
     pickWhere: setWhere,
-    attach: () => {
-      if (!canAttach(app)) {
-        app.toast(PHONE_FILES, true);
-        return;
-      }
-      // The page alone (a phone): show the chat first.
-      if (mode === "full") toChat();
-      askAttachMenu();
-    },
   };
   return (
     <main className="cal botpage" id="botPage" aria-label={`${info.name}: ${info.view}`}>
@@ -173,6 +165,11 @@ export function BotPage() {
         ask={ctx.say}
         add={ctx.add}
         toast={app.toast}
+        files={(list) => {
+          // Photos and files go to the bot in its chat, which shows next.
+          addFiles(app, list);
+          if (list?.length) toChat();
+        }}
       />
     </main>
   );
@@ -196,9 +193,10 @@ const ymdToday = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-/** The one bar at the foot of a bot's page: with AI, ask the bot (its
- *  chat opens) or add by hand; on the Family Planner, add by hand, and the
- *  ask button says asking comes with Premium. */
+/** The one bar at the foot of a bot's page, like the chat's message box:
+ *  + adds a photo or a file (it goes to the bot in its chat), and what's
+ *  typed asks the bot. On the Family Planner (no AI) what's typed is added
+ *  to the page by hand, and + says sending files to a bot needs Premium. */
 function PageBar(props: {
   botName: string;
   view: string;
@@ -208,47 +206,45 @@ function PageBar(props: {
   ask: (text: string) => void;
   add: (title: string, where?: Where) => void;
   toast: (text: string, error?: boolean) => void;
+  files: (list: FileList | null) => void;
 }) {
-  const { botName, view, aiOff, layout, where, ask, add, toast } = props;
+  const app = useApp();
+  const { botName, view, aiOff, layout, where, ask, add, toast, files } = props;
   const at = barPlace(layout, where, ymdToday());
-  const [asking, setAsking] = useState(!aiOff);
   const [draft, setDraft] = useState("");
-  const askNow = asking && !aiOff;
-  // The plan's AI went away (or came): follow it.
-  useEffect(() => setAsking(!aiOff), [aiOff]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const t = draft.trim();
     if (!t) return;
-    if (askNow) ask(t);
-    else add(t, at);
+    if (aiOff) add(t, at);
+    else ask(t);
     setDraft("");
   };
-  const toggle = () => {
-    if (aiOff) {
-      toast(`Asking ${botName} comes with Premium. Your ${view.toLowerCase()} works without it: add and tick things here.`);
-      return;
-    }
-    setAsking(!asking);
-  };
-  const label = askNow ? `Ask ${botName}…` : barLabel(layout, at, view);
+  const label = aiOff ? barLabel(layout, at, view) : `Message ${botName}`;
   return (
-    <form className="page-bar" id="pageBar" onSubmit={submit}>
-      {aiOff ? null : (
-      <button
-        type="button"
-        className={`page-bar-ask${askNow ? " on" : ""}${aiOff ? " locked" : ""}`}
-        aria-pressed={askNow}
-        aria-label={aiOff ? `Ask ${botName} (comes with Premium)` : askNow ? "Asking: switch to adding by hand" : `Adding by hand: switch to asking ${botName}`}
-        onClick={toggle}
-      >
-        ✦
-      </button>
-      )}
-      <input id="pageBarText" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={label} aria-label={label} autoComplete="off" />
-      <button type="submit" className="page-bar-go" aria-label={askNow ? `Send to ${botName}` : `Add to ${view}`} disabled={!draft.trim()}>
-        {askNow ? "↑" : "＋"}
-      </button>
+    <form className="composer page-bar" id="pageBar" onSubmit={submit}>
+      <div className="composer-field">
+        <Attach
+          id="pageAttach"
+          label="Add a photo or file"
+          blocked={() => {
+            if (aiOff) {
+              toast(`Sending photos and files to ${botName} comes with Premium.`);
+              return true;
+            }
+            if (!canAttach(app)) {
+              toast(PHONE_FILES, true);
+              return true;
+            }
+            return false;
+          }}
+          onFiles={files}
+        />
+        <input id="pageBarText" className="composer-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={label} aria-label={label} autoComplete="off" />
+        <IconButton className="round-btn send-btn" label={aiOff ? `Add to ${view}` : `Send to ${botName}`} type="submit" disabled={!draft.trim()}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M10 6.5 15.5 12 10 17.5" /></svg>
+        </IconButton>
+      </div>
     </form>
   );
 }

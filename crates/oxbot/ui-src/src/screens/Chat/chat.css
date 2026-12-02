@@ -259,3 +259,12 @@
 .math math { font-size: 1.1em; }
 .math-block { display: block; overflow-x: auto; margin: var(--s-2) 0; text-align: center; }
 .math-raw { white-space: pre-wrap; }
+.attach-spot { display: contents; }
+/* A photo sent: its small picture, like any chat app (the full one stays
+   on the home computer). */
+.msg-photo { all: unset; display: block; border-radius: var(--r-lg); overflow: hidden; background: var(--sunken); max-width: min(260px, 70vw); line-height: 0; }
+.msg-photo img { display: block; width: 100%; height: auto; max-height: 320px; object-fit: cover; }
+.msg-photo[title]:not(:disabled) { cursor: pointer; }
+.msg-photo:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* A photo waiting to send shows its picture on its chip. */
+.chip-thumb { width: 36px; height: 36px; border-radius: var(--r-sm, 6px); object-fit: cover; flex: none; }

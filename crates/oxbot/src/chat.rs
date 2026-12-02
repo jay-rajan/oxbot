@@ -73,7 +73,7 @@ pub async fn run(url: &str, bot: &str) -> anyhow::Result<()> {
                         let answer = if line.trim() == "/yes" { Answer::AllowOnce } else { Answer::Deny };
                         ClientMsg::Answer { id, answer, schedule: None }
                     }
-                    text => ClientMsg::Send { bot: bot.to_owned(), text: text.to_owned(), files: Vec::new(), ai_files: Vec::new(), notes: Vec::new() },
+                    text => ClientMsg::Send { bot: bot.to_owned(), text: text.to_owned(), files: Vec::new(), ai_files: Vec::new(), notes: Vec::new(), thumbs: Vec::new() },
                 };
                 sink.send(send(&msg)).await?;
             }

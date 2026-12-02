@@ -4,6 +4,7 @@ import type { ComparePrefs } from "./ComparePrefs";
 import type { EngineKind } from "./EngineKind";
 import type { EnginePrefs } from "./EnginePrefs";
 import type { EventInput } from "./EventInput";
+import type { FileThumb } from "./FileThumb";
 import type { GroceryInput } from "./GroceryInput";
 import type { MealInput } from "./MealInput";
 import type { NetKind } from "./NetKind";
@@ -89,7 +90,11 @@ ai_files: Array<string>,
  * Records only: what the person said about each file as they
  * attached it (its title, day, topic...), to file it by.
  */
-notes: Array<NoteUpload>, } | { "type": "drop_upload", 
+notes: Array<NoteUpload>, 
+/**
+ * Small pictures of the photos in `ai_files`, for the chat.
+ */
+thumbs: Array<FileThumb>, } | { "type": "drop_upload", 
 /**
  * Bot id.
  */
@@ -440,7 +445,11 @@ on: boolean, } | { "type": "set_week_start",
 /**
  * Sunday or Monday.
  */
-day: WeekStart, } | { "type": "set_home_area", 
+day: WeekStart, } | { "type": "set_home_country", 
+/**
+ * The ISO code.
+ */
+country: string, } | { "type": "set_home_area", 
 /**
  * The area, at most 100 characters.
  */

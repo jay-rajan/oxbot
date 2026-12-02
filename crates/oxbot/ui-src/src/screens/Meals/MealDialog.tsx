@@ -18,7 +18,7 @@ export const SLOT_NAME: Record<string, string> = { breakfast: "Breakfast", lunch
 
 export function MealDialog({ draft, onClose }: { draft: MealDraft | null; onClose: () => void }) {
   return (
-    <Dialog id="mealDialog" open={!!draft} onClose={onClose} size="md" labelledBy="mealTitle">
+    <Dialog id="mealDialog" open={!!draft} onClose={onClose} size={draft?.meal ? "md" : "lg"} className={draft && !draft.meal ? "dlg-page" : ""} labelledBy="mealTitle">
       {draft ? <MealForm draft={draft} onClose={onClose} /> : null}
     </Dialog>
   );

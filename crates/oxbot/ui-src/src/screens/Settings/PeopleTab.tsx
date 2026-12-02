@@ -1,5 +1,5 @@
 // Settings → People: the home computer that runs the bots, then the
-// household (up to six people). For the home's administrators (on the home
+// household (up to the plan's limit: 4 on the Family Planner, 6 otherwise). For the home's administrators (on the home
 // computer or any device) each person has a QR code to join their phone and
 // an edit button (rename, Administrator, their phones, Remove from home);
 // Add person adds someone by name. Your own row edits
@@ -8,7 +8,7 @@
 import { forgetCache } from "../../state/cache";
 import { type FormEvent, useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Banner, Button, cx, ErrorText, IconButton, Input, List, ListRow, PlusIcon, Section, Switch, vars } from "../../components/ui";
+import { Banner, Button, cx, ErrorText, Hint, IconButton, Input, List, ListRow, PlusIcon, Section, Switch, vars } from "../../components/ui";
 import type { DeviceInfo, Person } from "../../net/protocol";
 import { local } from "../../state/store";
 import { ProfileFields, useProfileDraft } from "../Welcome/ProfileFields";
@@ -30,11 +30,15 @@ export function PeopleTab({ hidden }: { hidden: boolean }) {
   );
 }
 
-const MAX_PEOPLE = 6;
+/** How many people the home's plan allows (6 until the home says). */
+function useMaxPeople(): number {
+  return useSel((s) => s.home.profile?.max_people ?? 6);
+}
 
 function HouseholdTitle() {
   const people = useSel((s) => s.home.people.length);
-  return <>{`People · ${people} of ${MAX_PEOPLE}`}</>;
+  const max = useMaxPeople();
+  return <>{`People · ${people} of ${max}`}</>;
 }
 
 /** What kind of machine runs the bots: today always the family's own Mac
@@ -163,16 +167,19 @@ function AddPerson() {
   const admin = useSel((s) => !!s.connection.settings?.admin);
   const people = useSel((s) => s.home.people);
   const open = useSel((s) => s.activity.pairFormOpen);
+  const max = useMaxPeople();
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
   if (!admin) return null;
-  const full = people.length >= MAX_PEOPLE;
+  const full = people.length >= max;
+  const why = max < 6 ? `The Family Planner has up to ${max} people. Premium has up to 6.` : `A home has up to ${max} people.`;
   if (!open)
     return (
       <div className="btn-row">
-        <Button id="addPerson" icon={<PlusIcon />} disabled={full} title={full ? `A home has up to ${MAX_PEOPLE} people` : undefined} onClick={() => dispatch(local("activity/pairForm", { open: true }))}>
+        <Button id="addPerson" icon={<PlusIcon />} disabled={full} title={full ? why : undefined} onClick={() => dispatch(local("activity/pairForm", { open: true }))}>
           Add person
         </Button>
+        {full && max < 6 ? <Hint id="peopleFull">{why}</Hint> : null}
       </div>
     );
   const submit = (ev: FormEvent) => {

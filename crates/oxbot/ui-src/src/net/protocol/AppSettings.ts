@@ -44,6 +44,11 @@ home_area: string,
  */
 week_start: WeekStart, 
 /**
+ * The country the home is in, as an ISO code like `CA`; empty when
+ * nobody has chosen it. Administrators change it.
+ */
+home_country: string, 
+/**
  * Whether oxbot tells the user when use passes 50% and 80% of the
  * household's `OpenRouter` limits.
  */

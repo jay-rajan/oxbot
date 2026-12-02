@@ -140,6 +140,39 @@ impl Hub {
         Ok(attachment)
     }
 
+    /// Puts the small pictures `viewer` made of their photos on the files
+    /// they uploaded for `bot`, for the chat to show. Only photos the AI may
+    /// read (`ai`): a private one shows no picture to the rest of the family.
+    /// Anything that isn't a small JPEG picture is ignored.
+    pub fn set_upload_thumbs(
+        &self,
+        bot: &str,
+        thumbs: &[oxbot_protocol::FileThumb],
+        ai: &[String],
+        viewer: &Viewer,
+    ) {
+        if thumbs.is_empty() {
+            return;
+        }
+        let Ok(target) = self.bot_for(bot, viewer) else {
+            return;
+        };
+        let uploader = self.resolve(viewer).id.clone();
+        let mut uploads = lock(&self.uploads);
+        for t in thumbs {
+            if !ai.contains(&t.id) || !good_thumb(&t.data) {
+                continue;
+            }
+            if let Some(p) = uploads.get_mut(&t.id)
+                && p.bot == target.id
+                && p.uploader == uploader
+                && p.accepted.attachment.kind == oxbot_protocol::AttachmentKind::Image
+            {
+                p.accepted.attachment.thumb = Some(t.data.clone());
+            }
+        }
+    }
+
     /// Deletes a file `viewer` uploaded for `bot` that won't be sent.
     ///
     /// # Errors
@@ -345,4 +378,27 @@ fn gone() -> HubError {
         "A file you attached is no longer waiting to be sent (unsent files are cleared after an hour). Attach it again."
             .to_owned(),
     )
+}
+
+/// A small JPEG picture as a data address, and nothing else.
+fn good_thumb(data: &str) -> bool {
+    const HEAD: &str = "data:image/jpeg;base64,";
+    data.len() <= oxbot_protocol::MAX_THUMB
+        && data.strip_prefix(HEAD).is_some_and(|b| {
+            !b.is_empty() && b.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'='))
+        })
+}
+
+#[cfg(test)]
+mod thumb_tests {
+    use super::good_thumb;
+
+    #[test]
+    fn only_small_jpeg_pictures_are_kept() {
+        assert!(good_thumb("data:image/jpeg;base64,/9j/4AAQSkZJRg=="));
+        assert!(!good_thumb("data:image/svg+xml;base64,PHN2Zz4="));
+        assert!(!good_thumb("data:image/jpeg;base64,<script>"));
+        assert!(!good_thumb("data:image/jpeg;base64,"));
+        assert!(!good_thumb(&format!("data:image/jpeg;base64,{}", "A".repeat(oxbot_protocol::MAX_THUMB))));
+    }
 }

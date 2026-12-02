@@ -5,9 +5,9 @@
 // home computer opens its own file, or shows it in Finder); tapping the
 // row shows and changes what it's filed by. New files come in through the
 // Records chat beside it.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, IconButton, Input, MenuIcon } from "../../components/ui";
+import { Button, Dialog, DialogFrame, Fab, IconButton, Input, MenuIcon } from "../../components/ui";
 import type { HomeNoteInfo } from "../../net/protocol";
 import { byYearTopic, dayFrom, search, topics as topicsOf } from "../../state/notes";
 import { local } from "../../state/store";
@@ -48,7 +48,11 @@ export function NotesView() {
   // as on the Family Planner), then the same form as attaching one (title,
   // date, who, topic). Records files it, private: no AI needed.
   const picker = useRef<HTMLInputElement>(null);
-  const addRecord = () => {
+  const camera = useRef<HTMLInputElement>(null);
+  const gallery = useRef<HTMLInputElement>(null);
+  const [choosing, setChoosing] = useState(false);
+  const addRecord = (from: HTMLInputElement | null) => {
+    setChoosing(false);
     if (!canAttach(app)) {
       toast(PHONE_FILES, true);
       return;
@@ -56,7 +60,11 @@ export function NotesView() {
     if (app.store.getState().ui.current !== NOTES_BOT) dispatch(local("ui/select", { bot: NOTES_BOT, keepPage: true }));
     // A sleeping home wakes while the file is picked: it files it.
     app.wake();
-    picker.current?.click();
+    from?.click();
+  };
+  const picked = (ev: ChangeEvent<HTMLInputElement>) => {
+    addFiles(app, ev.currentTarget.files);
+    ev.currentTarget.value = "";
   };
   const copying = useRecordsSync();
   const notes = useSel((s) => s.notes.notes);
@@ -94,26 +102,15 @@ export function NotesView() {
         <IconButton className="menu cal-menu" label="Bots" onClick={() => dispatch(local("ui/side", { open: true }))}>
           <MenuIcon />
         </IconButton>
-        <HomeIcon id="home-notes" />
-        <h1>Records</h1>
-        <Button kind="secondary" size="sm" id="addRecord" onClick={addRecord}>
-          ＋ Add a record
-        </Button>
-        <input
-          type="file"
-          id="recordFile"
-          // Visually hidden, not `hidden`: iOS opens no picker for an
-          // input that isn't laid out (as the chat box's).
-          className="file-input"
-          multiple
-          tabIndex={-1}
-          aria-hidden="true"
-          ref={picker}
-          onChange={(ev) => {
-            addFiles(app, ev.currentTarget.files);
-            ev.currentTarget.value = "";
-          }}
-        />
+        <div className="page-who">
+          <HomeIcon id="home-notes" />
+          <h1>Records</h1>
+        </div>
+        {/* Visually hidden, not `hidden`: iOS opens no picker for an input
+            that isn't laid out (as the chat box's). */}
+        <input type="file" id="recordFile" className="file-input" multiple tabIndex={-1} aria-hidden="true" ref={picker} onChange={picked} />
+        <input type="file" id="recordPhoto" className="file-input" accept="image/*" capture="environment" tabIndex={-1} aria-hidden="true" ref={camera} onChange={picked} />
+        <input type="file" id="recordGallery" className="file-input" accept="image/*,video/*" multiple tabIndex={-1} aria-hidden="true" ref={gallery} onChange={picked} />
         <HomeMode where="view" view="Records" />
       </header>
       {deleted ? (
@@ -167,7 +164,7 @@ export function NotesView() {
       <div className="cal-body notes-body">
         {!loaded ? null : !notes.length ? (
           <p className="cal-empty">
-            Nothing kept yet. Attach a file in the Records chat: a bill, a report, a school form. You choose whether the AI may read it.
+            Nothing kept yet. Tap + to add a bill, a report or a school form, or attach one in the Records chat. You choose whether the AI may read it.
           </p>
         ) : !found.length ? (
           <p className="cal-empty">Nothing matches. Try fewer words, or ask the Records bot.</p>
@@ -218,7 +215,28 @@ export function NotesView() {
             </section>
           ))
         )}
+        <div className="fab-room" />
       </div>
+      <Fab id="addRecord" label="Add a record" onClick={() => setChoosing(true)} />
+      <Dialog id="recordAdd" open={choosing} onClose={() => setChoosing(false)} size="lg" className="dlg-page" labelledBy="recordAddTitle">
+        <DialogFrame titleId="recordAddTitle" title="Add a record" onClose={() => setChoosing(false)}>
+          <p className="add-lead">A bill, a report, a school form, an ID. Records files it by what it is, when and who it's about.</p>
+          <div className="add-choices">
+            <button type="button" className="add-choice" id="recordCamera" onClick={() => addRecord(camera.current)}>
+              <span className="add-choice-icon" aria-hidden="true">📷</span>
+              <span><b>Take a photo</b><small>Snap a paper document</small></span>
+            </button>
+            <button type="button" className="add-choice" id="recordPhotos" onClick={() => addRecord(gallery.current)}>
+              <span className="add-choice-icon" aria-hidden="true">🖼️</span>
+              <span><b>Choose photos</b><small>From this phone's pictures</small></span>
+            </button>
+            <button type="button" className="add-choice" id="recordFiles" onClick={() => addRecord(picker.current)}>
+              <span className="add-choice-icon" aria-hidden="true">📄</span>
+              <span><b>Choose files</b><small>PDFs, documents, spreadsheets</small></span>
+            </button>
+          </div>
+        </DialogFrame>
+      </Dialog>
       <NoteDialog note={editing} onClose={() => setEditing(null)} onDeleted={(n) => setDeleted({ note: n, back: false })} />
     </main>
   );

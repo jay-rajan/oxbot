@@ -123,11 +123,6 @@
 .vw-pager { margin-top: var(--s-2); }
 
 /* the camera button */
-.vw-camera { position: sticky; bottom: var(--s-4); align-self: flex-end; margin-top: var(--s-2); }
-.vw-fab.icon-button { width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow-pop); }
-.vw-fab.icon-button:hover:not(:disabled) { background: var(--accent-hover); color: var(--accent-ink); }
-.vw-fab.icon-button:active:not(:disabled) { background: var(--accent-pressed); }
-.vw-fab.icon-button svg { width: 26px; height: 26px; }
 
 @media (min-width: 900px) {
   .vw-md { min-height: 68px; }

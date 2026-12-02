@@ -21,7 +21,12 @@ export interface Step {
   side?: boolean;
   /** A page to show for it. */
   page?: "calendar";
+  /** Where it points instead on a phone-sized screen (the tab bar's there). */
+  phone?: { target: string; side: boolean };
 }
+
+/** A phone-sized screen: the tab bar shows and the sidebar has only bots (shell.css). */
+const PHONE = "(max-width: 720px)";
 
 export const STEPS: Step[] = [
   {
@@ -30,8 +35,15 @@ export const STEPS: Step[] = [
   },
   {
     title: "Your family's home",
-    text: "Calendar, Meal Plan, Groceries and Records, shared with the whole family. Below them, your bots; Explore has ready-made ones to add.",
+    text: "Calendar, Meal Plan, Groceries and Records, shared with the whole family.",
     target: "#side .side-home",
+    side: true,
+    phone: { target: ".phone-tabs", side: false },
+  },
+  {
+    title: "Explore bots",
+    text: "Ready-made bots for trips, study plans, meals and more. Add one in a tap, then make it your family's own.",
+    target: "#exploreBtn",
     side: true,
   },
   {
@@ -42,15 +54,9 @@ export const STEPS: Step[] = [
     page: "calendar",
   },
   {
-    title: "People and websites",
-    text: "Add the family under People: each person joins by scanning a code from this phone. Websites lists the sites your bots are signed in to.",
+    title: "People, websites and settings",
+    text: "Add the family under People: each person joins by scanning a code from this phone. Settings has your profile, usage, your plan and this tour again (under General).",
     target: "#side .side-foot",
-    side: true,
-  },
-  {
-    title: "Settings and your plan",
-    text: "Settings has your profile, schedules, usage, and this tour again (under General). Your plan shows under your home's name.",
-    target: "#settingsBtn",
     side: true,
   },
 ];
@@ -108,15 +114,18 @@ export function Tour() {
   useLayoutEffect(() => {
     if (!open || !step) return;
     if (step.page) dispatch(local("ui/page", { page: step.page }));
-    if (step.side !== undefined) dispatch(local("ui/side", { open: step.side }));
+    const phone = step.phone && globalThis.matchMedia?.(PHONE).matches ? step.phone : null;
+    const side = phone ? phone.side : step.side;
+    const target = phone ? phone.target : step.target;
+    if (side !== undefined) dispatch(local("ui/side", { open: side }));
     let tries = 0;
     let timer: ReturnType<typeof setTimeout>;
     const find = () => {
-      if (!step.target) {
+      if (!target) {
         setBox(null);
         return;
       }
-      const el = document.querySelector(step.target);
+      const el = document.querySelector(target);
       const r = el?.getBoundingClientRect();
       if (r && r.width > 0 && r.height > 0) {
         el?.scrollIntoView({ block: "nearest" });

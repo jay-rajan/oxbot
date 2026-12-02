@@ -184,9 +184,21 @@ function NoteCard({ e, homeComputer }: { e: Extract<BotEvent, { kind: "home_note
 /** The files sent with a message. On the home computer a click opens one there. */
 function SentFiles({ e, homeComputer }: { e: Extract<BotEvent, { kind: "user_message" }>; homeComputer: boolean }) {
   const { send } = useApp();
+  const photos = e.files.filter((f) => f.thumb);
   return (
     <div className="msg-files">
-      {e.files.map((f) => {
+      {photos.map((f) => (
+        <button
+          key={f.id}
+          type="button"
+          className="msg-photo"
+          title={homeComputer ? `Open ${f.name} on the home computer` : f.name}
+          onClick={homeComputer ? () => send({ type: "open_file", bot: e.bot, seq: e.seq, id: f.id }) : undefined}
+        >
+          <img src={f.thumb} alt={f.name} loading="lazy" />
+        </button>
+      ))}
+      {e.files.filter((f) => !f.thumb).map((f) => {
         const kept = f.filed != null ? " · in Records" : "";
         const sub = f.private
           ? `Private · ${sizeText(f.size)}${kept}`

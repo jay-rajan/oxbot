@@ -19,6 +19,8 @@ use crate::store::{PEOPLE_COLORS, PersonRecord, Profile, Role};
 pub const PREF_HOME_AREA: &str = "home.area";
 /// The first day of the week: "sunday" (or unset) or "monday".
 pub const PREF_WEEK_START: &str = "home.week_start";
+/// The home's country, as an ISO code like `CA` (unset: not chosen yet).
+pub const PREF_HOME_COUNTRY: &str = "home.country";
 /// Whether bots may use the home area (`1`, the default, or `0`).
 pub const PREF_HOME_AREA_USE: &str = "home.area_use";
 
@@ -155,6 +157,44 @@ impl Hub {
         Ok(())
     }
 
+    /// The home's country code, e.g. `CA` ("" when not chosen yet).
+    #[must_use]
+    pub fn home_country(&self) -> String {
+        self.store
+            .pref(PREF_HOME_COUNTRY)
+            .ok()
+            .flatten()
+            .filter(|c| crate::countries::country_name(c).is_some())
+            .unwrap_or_default()
+    }
+
+    /// Sets the home's country for everyone (bots then use it); empty
+    /// clears it.
+    ///
+    /// # Errors
+    /// The code isn't a country oxbot knows, or the database failed.
+    pub fn set_home_country(&self, code: &str) -> Result<(), HubError> {
+        let code = code.trim().to_ascii_uppercase();
+        if !code.is_empty() && crate::countries::country_name(&code).is_none() {
+            return Err(HubError::NotAllowed("Pick a country from the list.".into()));
+        }
+        self.store.set_pref(PREF_HOME_COUNTRY, &code)?;
+        tracing::info!(country = %code, "set the home's country");
+        Ok(())
+    }
+
+    /// The line every bot gets with each task: the country the home is in,
+    /// so plans use its money, units, holidays, school year and shops.
+    /// `None` when it isn't chosen.
+    pub(super) fn country_line(&self) -> Option<String> {
+        let name = crate::countries::country_name(&self.home_country())?;
+        Some(format!(
+            "[oxbot] This home is in {name}. Unless the person says otherwise, use what people there \
+             use: its currency and prices, units (metric or imperial) and date style, its public \
+             holidays and school year, and the stores, services, brands and websites available there."
+        ))
+    }
+
     /// The home area, and whether bots may use it.
     fn home_area(&self) -> (String, bool) {
         let area = self
@@ -218,6 +258,7 @@ impl Hub {
             ai_from_service: self.config.ai_from_service,
             ai_off: self.ai_off(),
             plan: self.plan_name(),
+            max_people: u32::try_from(self.max_people()).unwrap_or(6),
         }))
     }
 
@@ -440,6 +481,13 @@ impl Hub {
                 {
                     bits.push(format!("food: {food}"));
                 }
+                if let Some(langs) = rec
+                    .as_ref()
+                    .filter(|r| r.profile.languages_use && !r.profile.languages.trim().is_empty())
+                    .map(|r| r.profile.languages.trim().to_owned())
+                {
+                    bits.push(format!("speaks: {langs}"));
+                }
                 format!("{} ({})", p.name, bits.join(", "))
             })
             .collect();
@@ -534,6 +582,28 @@ mod tests {
         // From then on, saving needs no confirming again.
         let home_computer = hub.home_computer_viewer("Jay");
         assert!(hub.set_profile(&home_computer, &edit("Jayadev")).is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_home_country_reaches_every_bot() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub(dir.path());
+        assert_eq!(hub.home_country(), "");
+        assert!(hub.country_line().is_none());
+        assert!(hub.set_home_country("Narnia").is_err());
+        hub.set_home_country(" ca ").unwrap();
+        assert_eq!(hub.home_country(), "CA");
+        let line = hub.country_line().unwrap();
+        assert!(line.contains("This home is in Canada"), "{line}");
+        assert!(line.contains("currency"), "{line}");
+        hub.set_home_country("").unwrap();
+        assert!(hub.country_line().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_home_on_its_own_computer_has_six_people() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(hub(dir.path()).max_people(), 6);
     }
 
     #[tokio::test]
@@ -669,7 +739,7 @@ mod tests {
         owner.owner_confirmed = true;
         hub.set_profile(&hub.home_computer_viewer("Jay"), &owner).unwrap();
         let line = hub.family_line().unwrap();
-        assert!(line.contains("Jay (adult, food: vegetarian); Sam (child)"), "{line}");
+        assert!(line.contains("Jay (adult, food: vegetarian, speaks: English, Hindi); Sam (child)"), "{line}");
         assert!(line.contains("no food needs listed means none"), "{line}");
         // Sent with everyone's messages.
         assert!(hub.asker_lines(Some(&sam.id)).iter().any(|l| l.starts_with("[oxbot] The family")));

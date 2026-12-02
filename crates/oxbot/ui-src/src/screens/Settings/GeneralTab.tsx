@@ -3,7 +3,8 @@
 import { TOUR_EVENT } from "../../components/Tour";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Banner, Button, cx, Field, Hint, Input, Section, Segmented, Switch, vars } from "../../components/ui";
+import { Banner, Button, cx, Field, Hint, Input, Section, Segmented, Select, Switch, vars } from "../../components/ui";
+import { countryOptions, deviceCountry } from "./countries";
 import type { WeekStart } from "../../net/protocol";
 import { local } from "../../state/store";
 import { deviceBridge } from "../../web/address";
@@ -100,6 +101,7 @@ function HomeSection() {
       ) : (
         <Hint id="homeAreaView">{area ? `Home area: ${area}. Set by the home's administrators.` : "No home area yet. The home's administrators set it."}</Hint>
       )}
+      <CountryField />
       <Field label="Weeks start on" hint={settings.admin ? "For every calendar in the home, and the bots' plans." : "Set by the home's administrators."}>
         <Segmented<WeekStart>
           id="weekStart"
@@ -112,6 +114,38 @@ function HomeSection() {
         />
       </Field>
     </Section>
+  );
+}
+
+// The home's country: bots use its money, units, holidays and shops. Not
+// chosen yet, the device's own country is offered with a Save button.
+function CountryField() {
+  const { send } = useApp();
+  const settings = useSel((s) => s.connection.settings);
+  const saved = settings?.home_country ?? "";
+  const [draft, setDraft] = useState(saved || deviceCountry());
+  useEffect(() => setDraft(saved || deviceCountry()), [saved]);
+  const [options] = useState(countryOptions);
+  if (!settings) return null;
+  const name = options.find(([c]) => c === saved)?.[1];
+  if (!settings.admin)
+    return <Hint id="homeCountryView">{name ? `Country: ${name}. Set by the home's administrators.` : "No country yet. The home's administrators set it."}</Hint>;
+  return (
+    <form className="home-area" onSubmit={(e) => (e.preventDefault(), send({ type: "set_home_country", country: draft }))}>
+      <Field label="Country" hint="Bots use it for money, units, holidays, school terms and shops.">
+        <Select id="homeCountry" value={draft} onChange={(e) => setDraft(e.target.value)}>
+          <option value="">Not set</option>
+          {options.map(([code, label]) => (
+            <option key={code} value={code}>
+              {label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Button size="sm" type="submit" id="homeCountrySave" hidden={draft === saved}>
+        Save
+      </Button>
+    </form>
   );
 }
 

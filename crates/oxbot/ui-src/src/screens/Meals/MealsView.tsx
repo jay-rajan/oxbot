@@ -3,7 +3,7 @@
 // the meals need goes on Groceries. Under 900px the week is a list of days.
 import { useEffect, useMemo, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, IconButton, MenuIcon } from "../../components/ui";
+import { Button, Fab, IconButton, MenuIcon } from "../../components/ui";
 import { addDays, shortDay, weekStart } from "../../state/calendar";
 import { byDaySlot, recipeLink, SLOTS } from "../../state/meals";
 import { local } from "../../state/store";
@@ -70,8 +70,10 @@ export function MealsView() {
         <IconButton className="menu cal-menu" label="Bots" onClick={() => dispatch(local("ui/side", { open: true }))}>
           <MenuIcon />
         </IconButton>
-        <HomeIcon id="home-meals" />
-        <h1>Meal Plan</h1>
+        <div className="page-who">
+          <HomeIcon id="home-meals" />
+          <h1>Meal Plan</h1>
+        </div>
         <HomeMode where="view" view="Plan" />
         <span className="cal-break" aria-hidden="true" />
         <div className="cal-range">
@@ -127,7 +129,10 @@ export function MealsView() {
               ))}
             </div>
         </div>
+        <div className="fab-room" />
       </div>
+      {/* New dish: today's dinner, or the first day of the week shown. */}
+      <Fab id="newMeal" label="Add a meal" onClick={() => setDraft({ day: now >= from && now <= to ? now : from, slot: "dinner" })} />
       <MealDialog draft={draft} onClose={() => setDraft(null)} />
     </main>
   );

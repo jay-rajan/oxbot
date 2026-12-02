@@ -4,7 +4,7 @@
 // days (calendar.css).
 import { useEffect, useMemo, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, IconButton, MenuIcon, Segmented, vars } from "../../components/ui";
+import { Button, Fab, IconButton, MenuIcon, Segmented, vars } from "../../components/ui";
 import type { HomeEventInfo } from "../../net/protocol";
 import {
   addDays,
@@ -220,8 +220,10 @@ export function CalendarView() {
         <IconButton className="menu cal-menu" label="Bots" onClick={() => dispatch(local("ui/side", { open: true }))}>
           <MenuIcon />
         </IconButton>
-        <HomeIcon id="home-calendar" />
-        <h1>Calendar</h1>
+        <div className="page-who">
+          <HomeIcon id="home-calendar" />
+          <h1>Calendar</h1>
+        </div>
         <HomeMode where="view" view="Calendar" />
         <span className="cal-break" aria-hidden="true" />
         <Segmented className="cal-views" name="calView" label="Calendar view" options={VIEWS} value={view} onChange={setView} />
@@ -237,10 +239,15 @@ export function CalendarView() {
             Today
           </Button>
         </div>
-        <div className="cal-actions">
+      </header>
+      <SavedLine />
+      <div className="cal-body">
+        {body}
+        <p className="cal-foot">
           <Button
             kind="quiet"
             size="sm"
+            id="recentlyDeleted"
             onClick={() => {
               send({ type: "deleted_events" });
               setShowDeleted(true);
@@ -248,13 +255,9 @@ export function CalendarView() {
           >
             Recently deleted
           </Button>
-          <Button kind="primary" id="newEvent" onClick={() => add(view === "day" ? day : day < from || day > to ? from : day)}>
-            New event
-          </Button>
-        </div>
-      </header>
-      <SavedLine />
-      <div className="cal-body">{body}</div>
+        </p>
+      </div>
+      <Fab id="newEvent" label="New event" onClick={() => add(view === "day" ? day : day < from || day > to ? from : day)} />
       <EventDialog draft={draft} onClose={() => setDraft(null)} />
       <DeletedDialog open={showDeleted} onClose={() => setShowDeleted(false)} />
     </main>

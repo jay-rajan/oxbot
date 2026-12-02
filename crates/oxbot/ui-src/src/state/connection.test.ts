@@ -10,7 +10,7 @@ const settings: AppSettings = {
   launch_at_login: null,
   you: "Jay",
   home_area: "",
-  week_start: "sunday",
+  week_start: "sunday", home_country: "",
   home_computer: true,
   admin: true,
   usage_alerts: true,

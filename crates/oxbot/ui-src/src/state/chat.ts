@@ -64,6 +64,8 @@ export interface Chip {
   ai?: boolean;
   /** Records: what the person said about it, to file it by. */
   note?: NoteInput;
+  /** A small picture of a photo (a JPEG data address), made on this device. */
+  thumb?: string;
 }
 
 /** The owner's thumbs and kept test cases, per bot. */

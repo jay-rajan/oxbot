@@ -76,3 +76,34 @@ export function recipeLink(notes: string | undefined): string | null {
   const m = /https?:\/\/[^\s<>"')\]]+/.exec(notes ?? "");
   return m ? m[0].replace(/[.,;:!?]+$/, "") : null;
 }
+
+/** Items typed in one go: one per line or comma ("milk, eggs\nbread"), trimmed,
+ *  without "and" at the front, empty ones and repeats dropped; at most 50. */
+export function splitItems(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of text.split(/[\n,;]+/)) {
+    const name = raw.trim().replace(/^and\s+/i, "").replace(/[.\s]+$/, "").slice(0, 120);
+    if (!name || seen.has(name.toLowerCase())) continue;
+    seen.add(name.toLowerCase());
+    out.push(name);
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
+const AISLE_WORDS: [string, RegExp][] = [
+  ["Produce", /\b(apples?|bananas?|oranges?|lemons?|limes?|berries|strawberr\w*|grapes?|avocados?|tomato\w*|potato\w*|onions?|garlic|carrots?|lettuce|spinach|cucumbers?|peppers?|broccoli|mushrooms?|celery|herbs?|cilantro|ginger|fruit|vegetables?|veggies)\b/i],
+  ["Dairy", /\b(milk|cheese|butter|yogh?urt|cream|eggs?|paneer|ghee)\b/i],
+  ["Meat & fish", /\b(chicken|beef|pork|lamb|mutton|turkey|bacon|sausages?|ham|fish|salmon|tuna|shrimp|prawns?|mince)\b/i],
+  ["Bakery", /\b(bread|buns?|bagels?|rolls?|tortillas?|naan|croissants?|muffins?|cake)\b/i],
+  ["Frozen", /\b(frozen|ice cream|ice)\b/i],
+  ["Drinks", /\b(juice|water|soda|pop|coffee|tea|beer|wine)\b/i],
+  ["Household", /\b(soap|detergent|paper towels?|toilet paper|tissues?|napkins|foil|wrap|bags|sponges?|bleach|cleaner|shampoo|toothpaste|diapers?|batteries)\b/i],
+  ["Pantry", /\b(rice|pasta|flour|sugar|salt|oil|vinegar|beans|lentils|dal|cereal|oats|sauce|spices?|honey|jam|peanut butter|nuts|snacks?|chips|crackers|cookies|canned|tins?)\b/i],
+];
+
+/** A guess at the aisle for an item typed by hand ("" when unsure: Other). */
+export function guessAisle(name: string): string {
+  return AISLE_WORDS.find(([, re]) => re.test(name))?.[0] ?? "";
+}

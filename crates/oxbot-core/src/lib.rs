@@ -22,6 +22,7 @@ pub mod bot_pages;
 pub mod catalog;
 pub mod view;
 pub mod compare;
+pub mod countries;
 pub mod engine;
 pub mod home;
 pub mod hub;

@@ -150,6 +150,9 @@ pub enum ClientMsg {
         /// attached it (its title, day, topic...), to file it by.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         notes: Vec<NoteUpload>,
+        /// Small pictures of the photos in `ai_files`, for the chat.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        thumbs: Vec<FileThumb>,
     },
     /// Forget a file uploaded for `bot` that won't be sent after all (its
     /// chip was removed): oxbot deletes it.
@@ -591,6 +594,13 @@ pub enum ClientMsg {
         /// Sunday or Monday.
         day: WeekStart,
     },
+    /// Administrators only: the country the home is in (an ISO code like
+    /// `CA`; empty clears it), which bots use for money, units, holidays
+    /// and shops. Everyone gets the new [`ServerMsg::Settings`].
+    SetHomeCountry {
+        /// The ISO code.
+        country: String,
+    },
     /// Administrators only: set the home's area (city, region), which bots
     /// use for local results; empty clears it. The asker gets the new
     /// [`ServerMsg::Settings`].
@@ -737,7 +747,8 @@ pub enum ClientMsg {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         id: i64,
     },
-    /// Home computer only: add someone to the household (up to six people),
+    /// Home computer only: add someone to the household (up to
+    /// [`ProfileView::max_people`]),
     /// or bring back someone removed. The answer is [`ServerMsg::People`].
     AddPerson {
         /// What to call them, e.g. `Sam`.
@@ -1831,6 +1842,10 @@ pub struct AppSettings {
     /// The first day of the week for every calendar in the home.
     #[serde(default)]
     pub week_start: WeekStart,
+    /// The country the home is in, as an ISO code like `CA`; empty when
+    /// nobody has chosen it. Administrators change it.
+    #[serde(default)]
+    pub home_country: String,
     /// Whether oxbot tells the user when use passes 50% and 80% of the
     /// household's `OpenRouter` limits.
     #[serde(default = "yes")]
@@ -2462,6 +2477,15 @@ pub struct ProfileView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub plan: Option<String>,
+    /// How many people the home's plan allows on its household list (4 on
+    /// the Family Planner, 6 otherwise).
+    #[serde(default = "six")]
+    pub max_people: u32,
+}
+
+/// The household limit an older home computer didn't send.
+const fn six() -> u32 {
+    6
 }
 
 /// One's own profile as saved from the welcome screen or Settings →
@@ -2736,7 +2760,25 @@ pub struct Attachment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(type = "number | null", optional))]
     pub filed: Option<i64>,
+    /// A small picture of it for the chat (`data:image/jpeg;base64,...`),
+    /// made by the device that sent it; photos the AI may read only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub thumb: Option<String>,
 }
+
+/// A small picture of a photo being sent ([`Attachment::thumb`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct FileThumb {
+    /// The upload id ([`Attachment::id`]).
+    pub id: String,
+    /// `data:image/jpeg;base64,...`, at most [`MAX_THUMB`] characters.
+    pub data: String,
+}
+
+/// The longest [`FileThumb::data`] kept, in characters.
+pub const MAX_THUMB: usize = 60_000;
 
 #[allow(
     clippy::trivially_copy_pass_by_ref,
@@ -3730,6 +3772,7 @@ mod tests {
             admin: true,
             home_area: String::new(),
             week_start: WeekStart::Sunday,
+            home_country: String::new(),
             usage_alerts: true,
             dictation: false,
             owner: true,
@@ -3818,6 +3861,7 @@ mod tests {
             text: "what's due?".into(),
             from: Some("Jay".into()),
             files: vec![Attachment {
+                thumb: None,
                 id: "0a1b".into(),
                 name: "bill.pdf".into(),
                 size: 1234,
@@ -3837,6 +3881,7 @@ mod tests {
         );
         assert_eq!(serde_json::from_str::<EventKind>(&json).unwrap(), sent);
         let video = Attachment {
+            thumb: None,
             kind: AttachmentKind::Video,
             readable: Some("inbox/2026-11-02/2-clip.mov.frames".into()),
             frames: 3,
@@ -4000,6 +4045,7 @@ mod tests {
             files: vec![],
             ai_files: vec![],
             notes: vec![],
+            thumbs: Vec::new(),
         };
         assert_eq!(
             serde_json::to_string(&msg).unwrap(),

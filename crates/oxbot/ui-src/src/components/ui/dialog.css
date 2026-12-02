@@ -53,3 +53,14 @@
   .dlg-foot { padding-bottom: max(var(--s-4), env(safe-area-inset-bottom)); }
   .dlg-foot .btn { flex: 1 1 auto; }
 }
+
+/* A page-sized dialog (a new event): fills the screen on phones and tablets. */
+@media (max-width: 900px) {
+  .dlg.dlg-page {
+    width: 100%; max-width: 100%; height: var(--usable-h, 100dvh); max-height: none;
+    margin: 0; border-radius: 0;
+  }
+  .dlg.dlg-page .dlg-frame { height: 100%; }
+  .dlg.dlg-page .dlg-body { flex: 1; }
+  .dlg.dlg-page .dlg-head { padding-top: max(var(--s-4), env(safe-area-inset-top)); }
+}

@@ -2242,6 +2242,7 @@ async fn files_go_with_a_message_and_the_bot_is_told_where_they_are() {
     );
     // Sent for the AI to read: no longer private.
     let shared = oxbot_protocol::Attachment {
+        thumb: None,
         private: false,
         ..csv.clone()
     };
@@ -2456,6 +2457,7 @@ async fn files_sent_to_a_working_bot_go_into_its_task() {
     assert_eq!(
         last.unwrap(),
         [oxbot_protocol::Attachment {
+            thumb: None,
             private: false,
             ..csv
         }]

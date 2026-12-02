@@ -6,7 +6,7 @@ const view: ProfileView = {
   name: "Jay", color: "#111", colors: ["#111", "#222"], photo: null, role: "owner",
   food: "", food_use: true, languages: "", languages_use: true, notes: "", notes_use: false,
   home_area: "", home_area_use: true, can_edit_area: true, welcome: true, owner_confirm: true,
-  ai_from_service: false, ai_off: false,
+  ai_from_service: false, ai_off: false, max_people: 6,
 };
 
 describe("profile", () => {

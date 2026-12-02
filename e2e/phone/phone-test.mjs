@@ -202,15 +202,19 @@ async function testAndroid(phone) {
 
   await step("Groceries opens", async () => {
     await page.js(TAP("#groceriesBtn"));
-    await page.waitFor(VISIBLE("#groceryName"), 10_000, "the grocery list");
+    await page.waitFor(VISIBLE("#groceryAdd"), 10_000, "the grocery list and its +");
   });
 
   const item = `oxbot check ${new Date().toISOString().slice(11, 19)}`;
   const row = `[...document.querySelectorAll('li.grocery')].find((li) => li.querySelector('.grocery-name')?.textContent === ${JSON.stringify(item)})`;
   const added = await step("A grocery is added (the home wakes if asleep, and answers)", async () => {
     const t = Date.now();
-    await page.js(TYPE("#groceryName", item));
+    // The + opens a full page; "Just add as written" (Premium) or Add (the
+    // Family Planner) puts it on as typed, without asking the bot.
     await page.js(TAP("#groceryAdd"));
+    await page.waitFor(VISIBLE("#groceriesAddText"), 10_000, "the Add to Groceries page");
+    await page.js(TYPE("#groceriesAddText", item));
+    await page.js(`(document.querySelector('#groceriesAddPlain') || document.querySelector('#groceriesAddGo')).click()`);
     await page.waitFor(`!!${row}`, HOME_MS, `“${item}” on the list`);
     return `on the list after ${((Date.now() - t) / 1000).toFixed(1)} s`;
   });
@@ -231,7 +235,7 @@ async function testAndroid(phone) {
     return (await page.js(`!!document.querySelector('.cal-head .home-mode')`)) ? "switch shown" : "no switch";
   });
 
-  await step("Records opens, with “＋ Add a record”", async () => {
+  await step("Records opens, with its + to add a record", async () => {
     await page.js(TAP("#notesBtn"));
     await page.waitFor(VISIBLE("#addRecord"), 10_000, "Records and its Add button");
     return `${await page.js(`document.querySelectorAll('#notes li, #notes .note-row').length`)} shown`;

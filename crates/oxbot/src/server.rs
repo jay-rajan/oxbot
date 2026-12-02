@@ -157,6 +157,7 @@ impl AppState {
             usage_alerts: self.hub.usage_alerts_on(),
             home_area: self.hub.home_area_text(),
             week_start: self.hub.week_start(),
+            home_country: self.hub.home_country(),
             // The Mac's own microphone: the home computer's alone.
             dictation: viewer.home_computer && self.dictation.available(),
             owner: self.hub.is_owner_viewer(viewer),
@@ -1124,12 +1125,14 @@ impl Client {
                 files,
                 ai_files,
                 notes,
+                thumbs,
             } => ClientMsg::Send {
                 bot: self.inner(bot),
                 text,
                 files,
                 ai_files,
                 notes,
+                thumbs,
             },
             ClientMsg::DropUpload { bot, id } => ClientMsg::DropUpload {
                 bot: self.inner(bot),
@@ -1960,10 +1963,12 @@ async fn handle_messages(
             files,
             ai_files,
             notes,
+            thumbs,
         } => {
             if let Err(e) = state.hub.bot_for(&bot, viewer) {
                 return Ok(reply(Err(e)));
             }
+            state.hub.set_upload_thumbs(&bot, &thumbs, &ai_files, viewer);
             // Sending may wait for a free turn slot; don't block this connection.
             tokio::spawn(send_as(
                 Arc::clone(&state.hub),
@@ -2200,6 +2205,13 @@ async fn handle_home_computer(
             }
             Err(e) => error(&e),
         },
+        ClientMsg::SetHomeCountry { country } => match state.hub.set_home_country(&country) {
+            Ok(()) => {
+                state.hub.announce(ServerMsg::Settings(state.settings()));
+                Vec::new()
+            }
+            Err(e) => error(&e),
+        },
         ClientMsg::SetHomeArea { area } => match state.hub.set_home_area(&area) {
             Ok(()) => vec![ServerMsg::Settings(state.settings_for(viewer))],
             Err(e) => error(&e),
@@ -2378,6 +2390,7 @@ fn admin_only(msg: &ClientMsg) -> bool {
             | ClientMsg::SetUsageAlerts { .. }
             | ClientMsg::SetHomeArea { .. }
             | ClientMsg::SetWeekStart { .. }
+            | ClientMsg::SetHomeCountry { .. }
             // The Mac's own sleep.
             | ClientMsg::SetKeepAwake { .. }
             // The app's own updates.
@@ -3930,6 +3943,7 @@ mod tests {
             files: vec![],
             ai_files: vec![],
             notes: vec![],
+            thumbs: Vec::new(),
         }) else {
             panic!("a send")
         };

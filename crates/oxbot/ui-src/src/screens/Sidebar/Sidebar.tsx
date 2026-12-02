@@ -3,7 +3,7 @@
 // phone it's a drawer over the chat, with a scrim behind it.
 import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, IconButton, Input, Pill, PlusIcon, vars } from "../../components/ui";
+import { Button, ChevronIcon, IconButton, Input, Pill, PlusIcon, vars } from "../../components/ui";
 import { botList } from "../../state/bots";
 import { groupBots, HOME_LEADS, initialSidebar } from "../../state/sidebar";
 import { local } from "../../state/store";
@@ -310,14 +310,21 @@ export function Sidebar() {
             );
           })}
         </nav>
-        {/* Your bots, with Explore (ready-made bots to add) beside the heading. */}
+        {/* Your bots, with Explore (ready-made bots to add) as a full row
+            under the heading, so it's easy to find. */}
         <div className="bots-head">
           <span className="side-label">Your bots</span>
-          <button type="button" className="explore-btn" id="exploreBtn" onClick={() => { dispatch(local("ui/side", { open: false })); dispatch(local("ui/open", { dialog: "explore" })); }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" aria-hidden="true"><path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2L12 18.5l-2.2-5.3L4.5 11l5.3-2.2z" /></svg>
-            Explore
-          </button>
         </div>
+        <button type="button" className="explore-btn" id="exploreBtn" onClick={() => { dispatch(local("ui/side", { open: false })); dispatch(local("ui/open", { dialog: "explore" })); }}>
+          <span className="explore-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round"><path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2L12 18.5l-2.2-5.3L4.5 11l5.3-2.2z" /></svg>
+          </span>
+          <span className="explore-text">
+            <span className="explore-title">Explore bots</span>
+            <span className="explore-sub">Trips, study plans, meals and more</span>
+          </span>
+          <ChevronIcon />
+        </button>
         <BotList openMenu={openMenu} closeMenu={closeMenu} askName={askName} />
         <div className="side-foot">
           <IconButton className="gear" id="settingsBtn" label="Settings" onClick={() => toSettings()}>

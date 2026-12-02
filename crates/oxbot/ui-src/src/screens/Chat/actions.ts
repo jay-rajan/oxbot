@@ -1,5 +1,6 @@
 // What the chat does with the server: following a bot, paging back,
 // opening a report, uploading files. Browser-side (it uploads with XHR).
+import { makeThumb } from "./thumb";
 import type { App } from "../../app/context";
 import type { BotInfo } from "../../net/protocol";
 import { type BotChat, type ChatState, PAGE, reportKey, uploading } from "../../state/chat";
@@ -8,25 +9,6 @@ import { local } from "../../state/store";
 import { deviceBridge } from "../../web/address";
 
 /** Whether it's someone else's private bot (listed, but it won't open). */
-/** The chat's + menu was asked for from elsewhere (a bot page's photo
- *  button): the composer opens it as soon as it can. */
-let attachAsked = false;
-const ATTACH_EVENT = "oxbot-attach-menu";
-export function askAttachMenu() {
-  attachAsked = true;
-  globalThis.dispatchEvent(new Event(ATTACH_EVENT));
-}
-/** Calls `open` now if the + menu was asked for, and whenever it is. */
-export function onAttachMenu(open: () => void): () => void {
-  const take = () => {
-    if (!attachAsked) return;
-    attachAsked = false;
-    open();
-  };
-  take();
-  globalThis.addEventListener(ATTACH_EVENT, take);
-  return () => globalThis.removeEventListener(ATTACH_EVENT, take);
-}
 
 export const isLocked = (info: BotInfo | undefined) => !!info?.locked;
 
@@ -108,6 +90,8 @@ export function addFiles(app: App, list: FileList | File[] | null) {
     }));
     if (big) continue;
     const key = app.store.getState().chat.chipSeq;
+    // A photo shows as a small picture on its chip, and in the chat once sent.
+    if (bot !== NOTES_BOT) void makeThumb(file).then((thumb) => thumb && app.dispatch(local("chat/chip", { bot, key, patch: { thumb } })));
     // A phone's upload goes straight to the home: it waits until the home
     // is awake (woken above), as a message does.
     void whenOpen(app).then((ok) => {
@@ -115,9 +99,7 @@ export function addFiles(app: App, list: FileList | File[] | null) {
       else app.dispatch(local("chat/chip", { bot, key, patch: { state: "error", error: `Couldn't reach ${app.phone?.homeComputer || "the home computer"} to send ${name}. Try again in a minute.` } }));
     });
   }
-  // In a bot's chat a picked file goes at once, with anything typed (held
-  // until it's up): no Send to press. Records asks about it first.
-  if (bot !== NOTES_BOT) sendMessage(app, { quiet: true });
+  // It waits on the box for a caption: Send sends it (held until it's up).
 }
 
 /** Resolves once the home is connected (true), or once waking it failed or
@@ -265,6 +247,8 @@ export function sendMessage(app: App, opts: { quiet?: boolean } = {}) {
       ? ready.map((c) => ({ id: (c.att as { id: string }).id, note: c.note ?? { title: "", day: "", topic: "", tags: [], people: [] } }))
       : [];
   if (!text && !files.length) return;
+  // The pictures of the photos the AI may read go with them, for the chat.
+  const thumbs = ready.filter((c) => c.thumb && ai_files.includes((c.att as { id: string }).id)).map((c) => ({ id: (c.att as { id: string }).id, data: c.thumb as string }));
   if (text.length > MAX_TEXT) { app.toast("That message is too long to send (over 1 MB). Attach it as a file instead.", true); return; }
   stopDictation(app);
   // A phone whose home computer sleeps (or is away): sending wakes it, and
@@ -275,7 +259,7 @@ export function sendMessage(app: App, opts: { quiet?: boolean } = {}) {
     return;
   }
   // Offline: the message stays in the box, to send once oxbot is back.
-  if (s.connection.status !== "open" || !app.send({ type: "send", bot, text, files, ai_files, notes })) {
+  if (s.connection.status !== "open" || !app.send({ type: "send", bot, text, files, ai_files, notes, thumbs })) {
     app.toast("Not connected yet. Your message is still here: send it once you're back on.", true);
     return;
   }

@@ -8,7 +8,8 @@ import type { BotInfo } from "../../net/protocol";
 import type { Chip } from "../../state/chat";
 import { HOME_LEADS } from "../../state/sidebar";
 import { local } from "../../state/store";
-import { NOTES_BOT, PHONE_FILES, PREMIUM_CHAT, premiumNote, addFiles, canAttach, isLocked, onAttachMenu, removeChip, sendMessage, sizeText, startDictation, stopDictation } from "./actions";
+import { Attach } from "./Attach";
+import { NOTES_BOT, PHONE_FILES, PREMIUM_CHAT, premiumNote, addFiles, canAttach, isLocked, removeChip, sendMessage, sizeText, startDictation, stopDictation } from "./actions";
 
 const MIC_TITLE = "Dictate with the home computer's microphone (the audio stays on the home computer)";
 const NO_CHIPS: Chip[] = [];
@@ -26,7 +27,7 @@ function ChipView({ c }: { c: Chip }) {
       {...(c.state === "error" ? { tone: "bad" as const } : { sub: small })}
       {...(c.state !== "sending" ? { onRemove: () => removeChip(app, c.bot, c.key) } : {})}
       title={c.name}
-      lead={c.state === "uploading" || c.state === "sending" ? <span className="spin" aria-hidden="true" /> : null}
+      lead={c.thumb ? <img className="chip-thumb" src={c.thumb} alt="" /> : c.state === "uploading" || c.state === "sending" ? <span className="spin" aria-hidden="true" /> : null}
       removeLabel={`Remove ${c.name}`}
     >
       {name}
@@ -35,7 +36,7 @@ function ChipView({ c }: { c: Chip }) {
   );
 }
 
-export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefined; busy: boolean; uploadingNow: boolean }) {
+export function Composer({ info, busy }: { info: BotInfo | undefined; busy: boolean }) {
   const app = useApp();
   const current = useSel((s) => s.ui.current);
   const input = useSel((s) => s.chat.input);
@@ -47,7 +48,6 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
   // not twice while it's waking.
   const connected = useSel((s) => s.connection.status === "open" || (!!app.phone && !s.connection.sendWhenOpen));
   const box = useRef<HTMLTextAreaElement>(null);
-  const fileInput = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const locked = isLocked(info);
   // The Family Planner (no AI): chats are shown but can't be used; Records
@@ -86,25 +86,10 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
   }, [hints, input]);
   const idle = hints ? hints[roll % hints.length] : current === NOTES_BOT ? "Ask, or attach a file" : "Message";
 
-  // On a phone, + opens a small menu: Camera, Photos or Files.
-  const touch = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
-  const [attachMenu, setAttachMenu] = useState(false);
-  const photoInput = useRef<HTMLInputElement>(null);
-  const galleryInput = useRef<HTMLInputElement>(null);
-  const attachPop = useRef<HTMLDivElement>(null);
-  // A bot page's photo button lands here with the menu open.
-  useEffect(() => onAttachMenu(() => setAttachMenu(true)), []);
-  useEffect(() => {
-    if (!attachMenu) return;
-    const away = (ev: PointerEvent) => {
-      const t = ev.target as Node;
-      if (!attachPop.current?.contains(t) && !document.getElementById("attach")?.contains(t)) setAttachMenu(false);
-    };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [attachMenu]);
-
   const known = !!info;
+  // Send lights up once there's something to send: words, or a file (a
+  // photo waits here for its caption; it goes once it's up).
+  const hasSomething = !!input.trim() || chips.some((c) => c.state !== "error");
   return (
     <>
       <form
@@ -121,69 +106,16 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
           {current ? chips.map((c) => <ChipView key={c.key} c={c} />) : null}
         </div>
         <div className="composer-field">
-          <IconButton
-            className="icon-btn"
+          <Attach
             id="attach"
-            label="Attach files"
-            title="Attach files (you can also drop or paste them)"
             disabled={known && locked}
-            aria-haspopup={touch ? "menu" : undefined}
-            aria-expanded={touch ? attachMenu : undefined}
-            onClick={() => {
-              if (aiOff && !records) { premiumHint(); return; }
-              if (!canAttach(app)) { app.toast(PHONE_FILES, true); return; }
-              // A phone offers a file or a new photo; a computer picks files.
-              if (touch) setAttachMenu((o) => !o);
-              else fileInput.current?.click();
+            blocked={() => {
+              if (aiOff && !records) { premiumHint(); return true; }
+              if (!canAttach(app)) { app.toast(PHONE_FILES, true); return true; }
+              return false;
             }}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-          </IconButton>
-          <input
-            type="file"
-            id="fileInput"
-            className="file-input"
-            multiple
-            tabIndex={-1}
-            aria-hidden="true"
-            ref={fileInput}
-            onChange={(ev) => { addFiles(app, ev.currentTarget.files); ev.currentTarget.value = ""; }}
+            onFiles={(files) => addFiles(app, files)}
           />
-          <input
-            type="file"
-            id="galleryInput"
-            className="file-input"
-            accept="image/*,video/*"
-            multiple
-            tabIndex={-1}
-            aria-hidden="true"
-            ref={galleryInput}
-            onChange={(ev) => { addFiles(app, ev.currentTarget.files); ev.currentTarget.value = ""; }}
-          />
-          <input
-            type="file"
-            id="photoInput"
-            className="file-input"
-            accept="image/*"
-            capture="environment"
-            tabIndex={-1}
-            aria-hidden="true"
-            ref={photoInput}
-            onChange={(ev) => { addFiles(app, ev.currentTarget.files); ev.currentTarget.value = ""; }}
-          />
-          {attachMenu ? (
-            <div className="menu-pop attach-menu" role="menu" ref={attachPop}>
-              <button type="button" className="menu-item" role="menuitem" onClick={() => { setAttachMenu(false); photoInput.current?.click(); }}>
-                Camera
-              </button>
-              <button type="button" className="menu-item" role="menuitem" onClick={() => { setAttachMenu(false); galleryInput.current?.click(); }}>
-                Photos
-              </button>
-              <button type="button" className="menu-item" role="menuitem" onClick={() => { setAttachMenu(false); fileInput.current?.click(); }}>
-                Files
-              </button>
-            </div>
-          ) : null}
           <textarea
             id="input"
             className="composer-input"
@@ -225,7 +157,7 @@ export function Composer({ info, busy, uploadingNow }: { info: BotInfo | undefin
           <IconButton className="round-btn stop-btn" id="stop" label="Stop" hidden={!known || !busy || locked} onClick={() => current && app.send({ type: "cancel", bot: current })}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" /></svg>
           </IconButton>
-          <IconButton className="round-btn send-btn" id="send" label="Send" type="submit" disabled={known && (locked || !connected || uploadingNow)}>
+          <IconButton className="round-btn send-btn" id="send" label="Send" type="submit" disabled={!hasSomething || (known && (locked || !connected))}>
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M10 6.5 15.5 12 10 17.5" /></svg>
           </IconButton>
         </div>

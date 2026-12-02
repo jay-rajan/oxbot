@@ -50,7 +50,7 @@ export function FileDialog({ bot }: { bot: string }) {
   const topics = topicsOf(notes);
 
   return (
-    <Dialog id="noteFileDialog" open={open && !!chips.length} onClose={() => setOpen(false)} size="md" labelledBy="noteFileTitle">
+    <Dialog id="noteFileDialog" open={open && !!chips.length} onClose={() => setOpen(false)} size="lg" className="dlg-page" labelledBy="noteFileTitle">
       <DialogForm
         titleId="noteFileTitle"
         title={chips.length <= 1 ? "Keep in Records" : `Keep ${chips.length} files in Records`}

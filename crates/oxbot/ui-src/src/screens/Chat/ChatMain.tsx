@@ -6,7 +6,6 @@ import { type App, useApp, useSel } from "../../app/context";
 import { avatarSvg } from "../../components/brand";
 import { Banner, Button, CloseIcon, IconButton, MenuIcon } from "../../components/ui";
 import type { BotInfo, UsageAlert } from "../../net/protocol";
-import { uploading } from "../../state/chat";
 import { local } from "../../state/store";
 import { expose, exposeFn } from "../../web/testBridge";
 import { Cards, Waiting } from "../Cards/Cards";
@@ -252,7 +251,6 @@ export function ChatMain() {
   const chat = useSel((s) => (s.ui.current ? s.chat.bots[s.ui.current] : undefined));
   const dictating = useSel((s) => !!s.chat.dictating);
   const notice = useSel((s) => s.chat.notice);
-  const uploadingNow = useSel((s) => uploading(s.chat, s.ui.current));
   const [drag, setDrag] = useState(false);
   const dragDepth = useRef(0);
   useFollow(app);
@@ -330,7 +328,7 @@ export function ChatMain() {
       <EngineNote info={info} />
       <Waiting />
       <Cards />
-      <Composer info={info} busy={busy} uploadingNow={uploadingNow} />
+      <Composer info={info} busy={busy} />
       <div className="drop-zone" id="dropZone" hidden={!drag || !current}>Drop files to attach</div>
     </main>
   );

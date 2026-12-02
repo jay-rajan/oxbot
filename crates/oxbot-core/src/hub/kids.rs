@@ -61,6 +61,7 @@ impl Hub {
             .into_iter()
             .chain(person.and_then(|p| self.about_line(p)))
             .chain(self.family_line())
+            .chain(self.country_line())
             .collect();
         if self.is_kid(person) {
             lines.push(KID_RULES.to_owned());

@@ -6,7 +6,7 @@
 // spends still goes through oxbot's confirm card.
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { weekLetters } from "../../state/calendar";
-import { Button, IconButton, PlusIcon } from "../../components/ui";
+import { Button } from "../../components/ui";
 import { cx } from "../../components/ui/cx";
 import { pct, vars } from "../../components/ui/vars";
 import {
@@ -51,8 +51,6 @@ export interface Ctx {
   removePage: (index: number) => void;
   /** Where the page is open, as it changes (where the page's bar adds). */
   pickWhere?: (where: Where) => void;
-  /** Opens the chat's + menu (Camera, Photos, Files) for the bot. */
-  attach: () => void;
   /** Reader: opens an earlier story to read (every item here is one). */
   openStory?: ((item: Item) => void) | undefined;
   /** Reader: opens an item that keeps a story's text, wherever it is. */
@@ -89,7 +87,6 @@ export function PageView({ page, ctx }: { page: Page; ctx: Ctx }) {
     <div className={cx("vw", `vw-${page.layout}`)}>
       {body}
       {page.actions?.length ? <Acts acts={page.actions} ctx={ctx} /> : null}
-      {page.camera ? <Camera label={page.camera} ctx={ctx} /> : null}
     </div>
   );
 }
@@ -180,18 +177,6 @@ function Acts({ acts, ctx }: { acts: Act[]; ctx: Ctx }) {
           {a.label}
         </Button>
       ))}
-    </div>
-  );
-}
-
-// The red + ("Log a meal", like New bot's) goes to the chat with its + menu open:
-// Camera, Photos or Files, and the photo goes to the bot there.
-function Camera({ label, ctx }: { label: string; ctx: Ctx }) {
-  return (
-    <div className="vw-camera">
-      <IconButton className="vw-fab" label={label} title={label} onClick={ctx.attach}>
-        <PlusIcon />
-      </IconButton>
     </div>
   );
 }

@@ -157,8 +157,10 @@
 .home-item:active { background: var(--pressed); }
 .home-item[aria-current="true"] { background: var(--selected); }
 .home-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.home-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-md); color: var(--tint); background: var(--tint-soft); }
-.home-icon svg { width: var(--icon); height: var(--icon); }
+/* Just the icon in its color: no tile behind it. The box keeps the size a
+   bot's avatar has, so names line up. */
+.home-icon { width: 32px; height: 32px; display: grid; place-items: center; color: var(--tint); }
+.home-icon svg { width: 24px; height: 24px; }
 .home-icon[data-home="home-calendar"] { --tint: var(--home-cal); --tint-soft: var(--home-cal-soft); }
 .home-icon[data-home="home-meals"] { --tint: var(--home-meals); --tint-soft: var(--home-meals-soft); }
 .home-icon[data-home="home-groceries"] { --tint: var(--home-groceries); --tint-soft: var(--home-groceries-soft); }
@@ -169,10 +171,17 @@
 .bots-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-1) var(--s-4); flex: none; }
 .side-label { color: var(--faint); font-size: var(--text-xs); font-weight: var(--weight-mid); text-transform: uppercase; letter-spacing: .05em; }
 .explore-btn {
-  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 0; border-radius: 999px; cursor: pointer;
-  background: var(--accent-soft); color: var(--accent); font-family: inherit; font-size: var(--text-sm); font-weight: var(--weight-mid);
+  flex: none; display: flex; align-items: center; gap: var(--s-3); margin: var(--s-1) var(--s-3) var(--s-2); padding: var(--s-2) var(--s-3);
+  min-height: 56px; border: 0; border-radius: var(--r-lg); cursor: pointer; text-align: left;
+  background: var(--accent-soft); color: var(--accent); font-family: inherit;
+  transition: background var(--fast) var(--ease);
 }
-.explore-btn svg { width: 16px; height: 16px; }
+.explore-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
+.explore-icon svg { width: 20px; height: 20px; }
+.explore-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.explore-title { font-size: var(--text-md); font-weight: var(--weight-bold); }
+.explore-sub { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.explore-btn > svg { flex: none; width: 18px; height: 18px; transform: rotate(-90deg); }
 .explore-btn:hover { background: color-mix(in srgb, var(--accent) 18%, var(--accent-soft)); }
 .explore-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 

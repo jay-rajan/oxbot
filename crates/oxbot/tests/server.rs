@@ -185,6 +185,7 @@ async fn chat_over_websocket_and_catch_up_later() {
             files: vec![],
             ai_files: vec![],
             notes: vec![],
+            thumbs: Vec::new(),
         },
     )
     .await;
@@ -313,6 +314,7 @@ async fn opening_a_long_chat_sends_one_page_and_pages_back() {
             files: vec![],
             ai_files: vec![],
             notes: vec![],
+            thumbs: Vec::new(),
         },
     )
     .await;
@@ -607,6 +609,7 @@ async fn catching_up_after_a_long_time_away_gets_the_latest_page() {
             files: vec![],
             ai_files: vec![],
             notes: vec![],
+            thumbs: Vec::new(),
         },
     )
     .await;
@@ -695,6 +698,7 @@ async fn alerts_in_turn(ws: &mut Ws, text: &str) -> Vec<oxbot_protocol::UsageAle
             files: vec![],
             ai_files: vec![],
             notes: vec![],
+            thumbs: Vec::new(),
         },
     )
     .await;
