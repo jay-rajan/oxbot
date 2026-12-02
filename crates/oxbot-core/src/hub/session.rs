@@ -125,6 +125,8 @@ impl Hub {
         }
         // As the prompt says: the Assistant and lead bots get the team
         // tools, a bot given a browser can save reports.
+        // A reader page still in its file moves into rows first.
+        self.import_page(bot);
         let host_tools = HostTools {
             central: bot.is_lead(),
             browser: shared.is_some(),
@@ -133,6 +135,7 @@ impl Hub {
             notes: bot.id.as_str() == crate::bot::HOME_LEADS[2].0,
             meals: bot.id.as_str() == crate::bot::HOME_LEADS[1].0,
             groceries: bot.id.as_str() == crate::bot::HOME_LEADS[3].0,
+            documents: self.keeps_documents(&bot.id),
         };
         let gate_mode = overrides.gate_mode;
         let spec = SessionSpec {
@@ -342,6 +345,7 @@ impl Hub {
         self.run_queued(&bot);
     }
 
+    #[allow(clippy::too_many_lines, reason = "one arm per engine event")]
     async fn handle(
         self: &Arc<Self>,
         bot: &BotId,

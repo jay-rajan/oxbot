@@ -47,6 +47,12 @@ pub fn page_reminder(bot: &Bot, week_start: oxbot_protocol::WeekStart) -> Option
     ))
 }
 
+/// For a bot whose page is kept as documents (a story reader): the tools.
+pub const DOCUMENTS_PAGE: &str = "[oxbot] Your page is kept as documents: add or change one with \
+     doc_add (its id, title, series, number, a short note, and its whole text as pages), see what's \
+     there with doc_list and doc_read, and set the heading or badge with page_set. Never write \
+     view.json or any page file: it isn't read any more. The newest document shows first.";
+
 /// How a bot with a page writes it as data, for one of the app's layouts
 /// (screens/BotPage/page.ts in the app reads it).
 const PAGE_DATA: &str = "

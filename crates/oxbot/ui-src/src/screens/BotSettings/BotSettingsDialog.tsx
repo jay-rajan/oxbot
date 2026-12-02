@@ -193,6 +193,14 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
           {purposeHint}
         </Hint>
       </div>
+      {/* What its page keeps and how it shows it: the data is the bot's,
+          the look can change (a layout made for this bot reads the same data). */}
+      {live.view ? (
+        <div className="bd-group" id="bdPageKind">
+          <span className="field-name">Its page</span>
+          <p className="bd-page-kind">{pageKindText(live.view, live.page_kind)}</p>
+        </div>
+      ) : null}
       <div className="bd-stack" id="bdManage2" hidden={!manage}>
         <div className="bd-group" id="bdShareBox" hidden={central || !picks}>
           <span className="field-name">
@@ -336,4 +344,26 @@ function PeoplePick({
       ))}
     </div>
   );
+}
+
+/** Plain words for what a bot's page keeps and how it shows it. */
+const KIND_WORDS: Record<string, string> = {
+  documents: "documents (stories, briefs)",
+  list: "a list",
+  log: "a dated log",
+  plan: "a day-by-day plan",
+};
+const LAYOUT_WORDS: Record<string, string> = {
+  reader: "a story reader",
+  calendar: "a calendar",
+  plan: "a week plan",
+  trail: "a trip, day by day",
+  checklist: "a checklist",
+  cards: "cards",
+};
+
+export function pageKindText(view: string, pageKind: string | null | undefined): string {
+  if (!pageKind) return `${view}: a page the bot writes itself.`;
+  const [kind = "", layout = ""] = pageKind.split(" · ");
+  return `${view}: keeps ${KIND_WORDS[kind] ?? kind}, shown as ${LAYOUT_WORDS[layout] ?? layout}.`;
 }

@@ -22,6 +22,7 @@
 //! broadcasts every change to connected clients as [`ServerMsg`]s.
 
 mod access;
+mod bot_data;
 mod alerts;
 mod approvals;
 mod browsers;

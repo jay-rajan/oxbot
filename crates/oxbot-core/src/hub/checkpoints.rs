@@ -47,7 +47,7 @@ fn page_notes() -> &'static std::sync::Mutex<std::collections::HashMap<String, S
 
 /// When `bot`'s page file last changed (`None`: it has none yet).
 pub(super) fn page_changed_at(bot: &Bot) -> Option<std::time::SystemTime> {
-    [bot.view_data_file(), bot.view_file()]
+    [bot.view_data_file(), bot.view_file(), bot.work_dir().join(super::bot_data::TOUCHED)]
         .iter()
         .filter_map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok())
         .max()

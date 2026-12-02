@@ -97,6 +97,12 @@ impl Hub {
                 info.lead = b.lead;
                 info.helper_of = b.helper_of.as_ref().map(ToString::to_string);
                 info.view.clone_from(&b.view);
+                info.page_kind = self
+                    .store
+                    .bot_page(b.id.as_str())
+                    .ok()
+                    .flatten()
+                    .map(|p| format!("{} · {}", p.kind, p.layout));
                 Ok(BotInfo {
                     busy: busy.contains(&b.id),
                     last_seq: seq.last,
@@ -218,6 +224,12 @@ impl Hub {
         if bot.view.is_none() {
             return Ok(None);
         }
+        // Kept as rows: built from them (a page file left from before is
+        // no longer read). A reader page still in its file moves now.
+        self.import_page(&bot);
+        if let Ok(Some(page)) = crate::bot_pages::page_json(&self.store, bot.id.as_str()) {
+            return Ok(Some(serde_json::to_string_pretty(&page).unwrap_or_default()));
+        }
         for path in [bot.view_data_file(), bot.view_file()] {
             let Ok(file) = std::fs::File::open(&path) else {
                 continue;
@@ -255,6 +267,13 @@ impl Hub {
         viewer: &Viewer,
     ) -> Result<Option<String>, HubError> {
         let bot = self.bot_for(id, viewer)?;
+        // Kept as rows: the edit goes to them.
+        if self.keeps_documents(&bot.id) {
+            self.edit_documents(&bot.id, edit)?;
+            let _ = self.updates.send(ServerMsg::BotViewChanged { bot: id.to_owned() });
+            drop(bot);
+            return self.bot_view(id, viewer);
+        }
         let path = bot.view_data_file();
         let mut page: serde_json::Value = match std::fs::read_to_string(&path) {
             Ok(text) => serde_json::from_str(&text)

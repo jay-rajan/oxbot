@@ -2892,6 +2892,10 @@ pub struct BotInfo {
     /// Its own page beside its chat, by name (e.g. `Plan`); none: chat only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<String>,
+    /// What its page keeps and how it shows it, e.g. `documents · reader`
+    /// (its data as rows); none: a page file, or no page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_kind: Option<String>,
     /// Who it's shared with ([`BotInfo::private`] is anything but
     /// everyone).
     #[serde(default)]

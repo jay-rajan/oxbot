@@ -100,6 +100,11 @@ helper_of: string | null,
  */
 view: string | null, 
 /**
+ * What its page keeps and how it shows it, e.g. `documents · reader`
+ * (its data as rows); none: a page file, or no page.
+ */
+page_kind: string | null, 
+/**
  * Who it's shared with ([`BotInfo::private`] is anything but
  * everyone).
  */

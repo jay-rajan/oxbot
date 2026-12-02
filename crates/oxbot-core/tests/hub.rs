@@ -3282,7 +3282,8 @@ async fn a_page_that_doesnt_read_shows_mended_or_as_it_last_read_well() {
     all[0].view = Some("Stories".into());
     let work = all[0].work_dir();
     std::fs::create_dir_all(&work).unwrap();
-    let good = r#"{"layout": "reader", "story": {"title": "Ep 4", "pages": ["The end."]}}"#;
+    // A layout still kept in its file (a reader page moves into rows).
+    let good = r#"{"layout": "checklist", "sections": [{"items": [{"id": "a", "title": "The end."}]}]}"#;
     std::fs::write(work.join("view.json"), good).unwrap();
     let fake = Arc::new(FakeBots::new(&bots, Tool::None));
     let config = testing::config(&bots, &tmp.path().join("home"), &fake, None);
@@ -3293,15 +3294,44 @@ async fn a_page_that_doesnt_read_shows_mended_or_as_it_last_read_well() {
     // A quote left unescaped (Episode 5): shown mended.
     std::fs::write(
         work.join("view.json"),
-        r#"{"layout": "reader", "story": {"title": "Ep 5", "pages": ["Pip whispered. "Goodnight, Moth.""]}}"#,
+        r#"{"layout": "checklist", "sections": [{"items": [{"id": "b", "title": "Pip whispered. "Goodnight, Moth.""}]}]}"#,
     )
     .unwrap();
     let shown = hub.bot_view("stories", &jay).unwrap().unwrap();
     let page: serde_json::Value = serde_json::from_str(&shown).unwrap();
-    assert_eq!(page["story"]["pages"][0], "Pip whispered. \"Goodnight, Moth.\"");
+    assert_eq!(page["sections"][0]["items"][0]["title"], "Pip whispered. \"Goodnight, Moth.\"");
 
     // Cut off mid-write: the last good one, never stuck on "updating".
-    std::fs::write(work.join("view.json"), r#"{"layout": "reader", "story": {"title": "Ep 6", "pa"#).unwrap();
+    std::fs::write(work.join("view.json"), r#"{"layout": "checklist", "sections": [{"ite"#).unwrap();
     assert_eq!(hub.bot_view("stories", &jay).unwrap().as_deref(), Some(good));
+    hub.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_reader_page_moves_into_documents_and_the_bot_adds_the_next_episode() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bots = tmp.path().join("bots");
+    let mut all = testing::bots(&bots, &["stories"]);
+    all[0].view = Some("Stories".into());
+    let work = all[0].work_dir();
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        work.join("view.json"),
+        r#"{"layout": "reader", "title": "Bedtime Stories", "story": {"title": "Episode 2", "series": "Pip · episode 2", "pages": ["Two."]},
+            "tabs": [{"label": "Series", "sections": [{"title": "Pip", "items": [{"id": "ep1", "title": "Episode 1", "pages": ["One."]}]}]}]}"#,
+    )
+    .unwrap();
+    let fake = Arc::new(FakeBots::new(&bots, Tool::None));
+    let config = testing::config(&bots, &tmp.path().join("home"), &fake, None);
+    let hub = Hub::new(all, Store::open_in_memory().unwrap(), config);
+    let jay = Viewer::device("Jay");
+    // Read once: moved into rows, shown the same.
+    let page: serde_json::Value = serde_json::from_str(&hub.bot_view("stories", &jay).unwrap().unwrap()).unwrap();
+    assert_eq!(page["story"]["title"], "Episode 2");
+    assert_eq!(page["tabs"][0]["sections"][0]["items"][0]["id"], "ep1");
+    // The file isn't read any more: the rows are the page.
+    std::fs::write(work.join("view.json"), "{broken").unwrap();
+    let page: serde_json::Value = serde_json::from_str(&hub.bot_view("stories", &jay).unwrap().unwrap()).unwrap();
+    assert_eq!(page["title"], "Bedtime Stories");
     hub.shutdown().await;
 }

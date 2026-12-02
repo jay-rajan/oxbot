@@ -18,6 +18,7 @@
 
 pub mod attach;
 pub mod bot;
+pub mod bot_pages;
 pub mod catalog;
 pub mod view;
 pub mod compare;

@@ -148,6 +148,8 @@ pub struct HostTools {
     pub meals: bool,
     /// It's the Home's Groceries bot: the grocery tools.
     pub groceries: bool,
+    /// Its page is kept as documents: the document tools.
+    pub documents: bool,
 }
 
 /// One tool as a model sees it.

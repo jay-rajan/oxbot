@@ -543,7 +543,8 @@ impl Hub {
         // Its page doesn't read (see `checkpoints`): said with every
         // message until it does, so "fix the page" works, and so does
         // anything else that touches it.
-        if let Some(note) = Self::take_page_note(&bot.id).or_else(|| crate::prompt::page_broken_line(bot)) {
+        let rows = self.keeps_documents(&bot.id);
+        if let Some(note) = Self::take_page_note(&bot.id).or_else(|| (!rows).then(|| crate::prompt::page_broken_line(bot)).flatten()) {
             notes.push_str("\n\n");
             notes.push_str(&note);
         }
@@ -552,6 +553,11 @@ impl Hub {
         if let Some(line) = crate::prompt::page_reminder(bot, self.week_start()) {
             notes.push_str("\n\n");
             notes.push_str(&line);
+        }
+        // Its page is kept as documents: the tools, not a file.
+        if rows {
+            notes.push_str("\n\n");
+            notes.push_str(crate::prompt::DOCUMENTS_PAGE);
         }
         notes
     }

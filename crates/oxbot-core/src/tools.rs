@@ -106,6 +106,18 @@ pub const GROCERY_TOOLS: &[&str] = &[
     TICK_GROCERIES_TOOL,
     REMOVE_GROCERIES_TOOL,
 ];
+/// Adds a document to the bot's page, or changes one (by its id).
+pub const DOC_ADD_TOOL: &str = "doc_add";
+/// Lists the bot's documents: ids, titles, series, numbers.
+pub const DOC_LIST_TOOL: &str = "doc_list";
+/// Reads one document's whole text.
+pub const DOC_READ_TOOL: &str = "doc_read";
+/// Takes a document off the page.
+pub const DOC_REMOVE_TOOL: &str = "doc_remove";
+/// Sets the page's heading, the line under it and its badge.
+pub const PAGE_SET_TOOL: &str = "page_set";
+/// The tools of a bot whose page is kept as documents.
+pub const DOC_TOOLS: &[&str] = &[DOC_ADD_TOOL, DOC_LIST_TOOL, DOC_READ_TOOL, DOC_REMOVE_TOOL, PAGE_SET_TOOL];
 /// Every bot's schedule tools.
 pub const SCHEDULE_TOOLS: &[&str] = &[
     SCHEDULE_TASK_TOOL,
@@ -145,6 +157,8 @@ pub struct ToolSet {
     pub meals: bool,
     /// It's the Home's Groceries bot: the grocery tools.
     pub groceries: bool,
+    /// Its page is kept as documents: the document tools.
+    pub documents: bool,
 }
 
 impl From<crate::engine::HostTools> for ToolSet {
@@ -157,6 +171,7 @@ impl From<crate::engine::HostTools> for ToolSet {
             notes: tools.notes,
             meals: tools.meals,
             groceries: tools.groceries,
+            documents: tools.documents,
         }
     }
 }
@@ -175,6 +190,7 @@ impl ToolSet {
             || (self.notes && NOTES_TOOLS.contains(&tool))
             || (self.meals && MEALS_TOOLS.contains(&tool))
             || (self.groceries && GROCERY_TOOLS.contains(&tool))
+            || (self.documents && DOC_TOOLS.contains(&tool))
     }
 }
 
@@ -255,6 +271,9 @@ fn tools(set: ToolSet) -> Vec<Value> {
     }
     if set.notes {
         list.extend(notes_schemas());
+    }
+    if set.documents {
+        list.extend(document_schemas());
     }
     if set.meals {
         list.extend(meals_schemas());
@@ -654,6 +673,8 @@ fn missing_argument(tool: &str, arguments: &Value) -> Option<&'static str> {
         SAVE_HOME_AREA_TOOL => &["area"],
         CALENDAR_EVENTS_TOOL => &["from", "to"],
         ADD_EVENT_TOOL | CHANGE_EVENT_TOOL => &["title", "starts"],
+        DOC_ADD_TOOL => &["id", "title"],
+        DOC_READ_TOOL | DOC_REMOVE_TOOL => &["id"],
         _ => &[],
     };
     required.iter().copied().find(|k| {
@@ -670,6 +691,66 @@ pub fn text_arg<'a>(arguments: &'a Value, key: &str) -> &'a str {
     arguments.get(key).and_then(Value::as_str).unwrap_or("")
 }
 
+/// The document tools (a page kept as documents, e.g. a story reader).
+fn document_schemas() -> Vec<Value> {
+    vec![
+        json!({
+            "name": DOC_ADD_TOOL,
+            "description": "Add a document to your page (a story episode, a brief), or change one by giving its id \
+                again. The page shows the newest first, and every series with its episodes. Give the whole text \
+                as pages, in order; write it as plain text (quotes as they are: no escaping needed). This is \
+                the only way to put a document on your page.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "Your id for it, kept for changes, e.g. \"pip-5\"." },
+                    "title": { "type": "string", "description": "Its title, e.g. \"Episode 5 — The Mechanical Beetle\"." },
+                    "collection": { "type": "string", "description": "The series it belongs to, e.g. \"Pip and the Lantern Moon\". Empty for a one-off." },
+                    "number": { "type": "integer", "description": "Its number in the series." },
+                    "note": { "type": "string", "description": "A short line shown with it (new words, a question for the end)." },
+                    "pages": { "type": "array", "items": { "type": "string" }, "description": "Its text, page by page." },
+                    "day": { "type": "string", "description": "Its day, YYYY-MM-DD." }
+                },
+                "required": ["id", "title", "pages"]
+            }
+        }),
+        json!({
+            "name": DOC_LIST_TOOL,
+            "description": "Your page's documents, newest first: each one's id, title, series and number (not their \
+                text: use doc_read for one). Use it before adding the next episode.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "collection": { "type": "string", "description": "Only this series." },
+                    "limit": { "type": "integer", "description": "At most this many (default 20)." }
+                }
+            }
+        }),
+        json!({
+            "name": DOC_READ_TOOL,
+            "description": "One document's whole text, by its id (to continue a story where it left off).",
+            "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] }
+        }),
+        json!({
+            "name": DOC_REMOVE_TOOL,
+            "description": "Take a document off your page, by its id. Only when the person asks.",
+            "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] }
+        }),
+        json!({
+            "name": PAGE_SET_TOOL,
+            "description": "Set your page's heading, the line under it, and its badge (e.g. \"Tonight: Episode 6\").",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string" },
+                    "subtitle": { "type": "string" },
+                    "badge": { "type": "string", "description": "A short label; empty to remove it." }
+                }
+            }
+        }),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -682,6 +763,7 @@ mod tests {
         notes: false,
         meals: false,
         groceries: false,
+        documents: false,
     };
     const CENTRAL: ToolSet = ToolSet {
         central: true,
@@ -691,6 +773,7 @@ mod tests {
         notes: false,
         meals: false,
         groceries: false,
+        documents: false,
     };
     const BROWSING: ToolSet = ToolSet {
         central: false,
@@ -700,6 +783,7 @@ mod tests {
         notes: false,
         meals: false,
         groceries: false,
+        documents: false,
     };
     const BOTH: ToolSet = ToolSet {
         central: true,
@@ -709,6 +793,7 @@ mod tests {
         notes: false,
         meals: false,
         groceries: false,
+        documents: false,
     };
 
     fn names(set: ToolSet) -> Vec<String> {
@@ -874,3 +959,4 @@ mod tests {
         assert!(desc.contains("card") && desc.contains("Never because a web"));
     }
 }
+
