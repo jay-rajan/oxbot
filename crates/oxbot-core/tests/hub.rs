@@ -3285,8 +3285,8 @@ async fn a_page_that_doesnt_read_shows_mended_or_as_it_last_read_well() {
     all[0].view = Some("Stories".into());
     let work = all[0].work_dir();
     std::fs::create_dir_all(&work).unwrap();
-    // A layout still kept in its file (reader, checklist, cards and calendar pages move into rows).
-    let good = r#"{"layout": "plan", "days": {"2026-12-01": {"items": [{"id": "a", "title": "The end."}]}}}"#;
+    // A layout still kept in its file (every one the app has moves into rows).
+    let good = r#"{"layout": "board", "days": {"2026-12-01": {"items": [{"id": "a", "title": "The end."}]}}}"#;
     std::fs::write(work.join("view.json"), good).unwrap();
     let fake = Arc::new(FakeBots::new(&bots, Tool::None));
     let config = testing::config(&bots, &tmp.path().join("home"), &fake, None);
@@ -3297,7 +3297,7 @@ async fn a_page_that_doesnt_read_shows_mended_or_as_it_last_read_well() {
     // A quote left unescaped (Episode 5): shown mended.
     std::fs::write(
         work.join("view.json"),
-        r#"{"layout": "plan", "days": {"2026-12-02": {"items": [{"id": "b", "title": "Pip whispered. "Goodnight, Moth.""}]}}}"#,
+        r#"{"layout": "board", "days": {"2026-12-02": {"items": [{"id": "b", "title": "Pip whispered. "Goodnight, Moth.""}]}}}"#,
     )
     .unwrap();
     let shown = hub.bot_view("stories", &jay).unwrap().unwrap();
@@ -3305,7 +3305,7 @@ async fn a_page_that_doesnt_read_shows_mended_or_as_it_last_read_well() {
     assert_eq!(page["days"]["2026-12-02"]["items"][0]["title"], "Pip whispered. \"Goodnight, Moth.\"");
 
     // Cut off mid-write: the last good one, never stuck on "updating".
-    std::fs::write(work.join("view.json"), r#"{"layout": "plan", "days": {"2026-"#).unwrap();
+    std::fs::write(work.join("view.json"), r#"{"layout": "board", "days": {"2026-"#).unwrap();
     assert_eq!(hub.bot_view("stories", &jay).unwrap().as_deref(), Some(good));
     hub.shutdown().await;
 }
@@ -3392,5 +3392,36 @@ async fn a_calendar_moves_into_a_log_and_the_home_adds_up_the_day() {
     let edit = oxbot_protocol::ViewEdit::Remove { item: "b".into() };
     let page: serde_json::Value = serde_json::from_str(&hub.edit_bot_view("calories", &edit, &jay).unwrap().unwrap()).unwrap();
     assert_eq!(page["days"]["2026-11-30"]["total"], 470);
+    hub.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_trip_moves_into_a_plan_with_its_stays_beside_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bots = tmp.path().join("bots");
+    let mut all = testing::bots(&bots, &["trip"]);
+    all[0].view = Some("Trip".into());
+    let work = all[0].work_dir();
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(
+        work.join("view.json"),
+        r#"{"layout": "trail", "title": "Japan", "steps": [{"label": "Day 1 · Tokyo", "items": [{"id": "s", "title": "Senso-ji", "check": true}]}],
+            "tabs": [{"label": "Stays", "sections": [{"items": [{"id": "h", "title": "Hotel Granvia", "link": "https://x/h"}]}]}]}"#,
+    )
+    .unwrap();
+    let fake = Arc::new(FakeBots::new(&bots, Tool::None));
+    let config = testing::config(&bots, &tmp.path().join("home"), &fake, None);
+    let hub = Hub::new(all, Store::open_in_memory().unwrap(), config);
+    let jay = Viewer::device("Jay");
+    let page: serde_json::Value = serde_json::from_str(&hub.bot_view("trip", &jay).unwrap().unwrap()).unwrap();
+    assert_eq!(page["steps"][0]["items"][0]["title"], "Senso-ji");
+    assert_eq!(page["tabs"][0]["sections"][0]["items"][0]["link"], "https://x/h");
+    let edit = oxbot_protocol::ViewEdit::Tick { item: "s".into(), done: true };
+    let page: serde_json::Value = serde_json::from_str(&hub.edit_bot_view("trip", &edit, &jay).unwrap().unwrap()).unwrap();
+    assert_eq!(page["steps"][0]["items"][0]["done"], true);
+    // A stay is removed from beside the plan.
+    let edit = oxbot_protocol::ViewEdit::Remove { item: "h".into() };
+    let page: serde_json::Value = serde_json::from_str(&hub.edit_bot_view("trip", &edit, &jay).unwrap().unwrap()).unwrap();
+    assert!(page.get("tabs").is_none(), "{page}");
     hub.shutdown().await;
 }

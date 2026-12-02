@@ -111,8 +111,8 @@ shares four types in the home's database, each row tagged with its bot
 |---|---|---|---|
 | Documents | `documents` | reader | Bedtime Stories |
 | Lists | `list_items` | checklist, cards | Movie Finder, the checklists and cards bots |
-| Logs | `log_entries` | calendar (next: tracker, feed) | Calorie Tracker (to move) |
-| Plans | `plan_steps` | plan, trail | Trip and Study planners (to move) |
+| Logs | `log_entries` | calendar (next: tracker, feed) | Calorie Tracker |
+| Plans | `plan_steps` | plan, trail | Trip and Study planners |
 
 `bot_pages` says which type a bot's page holds and how it shows (its
 layout). Storing is one part, showing another: the home builds the page the
@@ -120,11 +120,13 @@ app draws from the rows (`bot_pages.rs`), so a custom layout for one bot
 reads the same rows. A type that doesn't fit becomes a new table beside
 these; `extra` (JSON) holds a field until it earns a column. Bots change
 rows through tools (`doc_add`, `list_add`, `page_set`, …), one item at a
-time, each checked as it's kept, so a page can't break. An old `view.json`
-moves into rows by itself the first time it's read; the file stays, unread.
-Layouts still on files (calendar, plan, trail) are mended when a model
-writes bad JSON, shown as they last read well, and the bot is asked once to
-fix them (`view::read`, `checkpoints.rs`).
+time, each checked as it's kept, so a page can't break. A bot may keep more than
+one type (a trip's plan, with stays to compare on a list beside it). A log's
+totals, ring and bars are added up by the home, never the bot. An old
+`view.json` moves into rows by itself the first time it's read (mended if a
+model wrote bad JSON); the file stays, unread. A page still in a file (a
+layout the home doesn't build yet) is mended, shown as it last read well,
+and the bot asked once to fix it (`view::read`, `checkpoints.rs`).
 
 **Links are tested.** Only links the bot opened and saw load; a post's own
 page, never a search. After each turn the home opens every new link
@@ -155,9 +157,12 @@ gives them the bot's folder only and no network. A Mac still asks.
   isn't used.
 - **Commit only your own changes.** Others may have work in progress in the
   same tree: stage your files by name, never `git add -A`, and check a
-  shared file's diff for lines that aren't yours. Test what you staged with
-  the rest set aside (`git stash push --keep-index --include-untracked`,
-  test, `git stash pop`).
+  shared file's diff for lines that aren't yours. Test what you staged in a
+  clean copy, never by stashing the rest: someone may be editing those files
+  right then (a stash once left another session's work half-restored).
+  `git worktree add --detach /tmp/oxbot-check HEAD`, then
+  `git diff --cached | git -C /tmp/oxbot-check apply`, test there, and remove
+  the worktree.
 - **Build a home image from a clean copy** of the commit, so nobody's
   unfinished work ships: `git worktree add --detach /tmp/oxbot-clean HEAD`,
   then `OXBOT_SRC=/tmp/oxbot-clean home/build.sh x64 push` in oxbot-cloud;

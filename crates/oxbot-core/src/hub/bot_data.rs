@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use super::Hub;
 use crate::id::BotId;
-use crate::store::{Document, ListItem, LogEntry};
+use crate::store::{Document, ListItem, LogEntry, PlanStep};
 use crate::tools;
 
 /// Beside a bot's page files: touched when its rows change, so the turn's
@@ -214,6 +214,55 @@ fn pages_of(v: &Value) -> Vec<String> {
     v.as_array()
         .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
         .unwrap_or_default()
+}
+
+/// One item of a trail or plan page as a step on `day`, at `position`.
+fn step_of(day: &str, position: i64, item: &Value) -> Option<PlanStep> {
+    let title = item["title"].as_str()?.trim();
+    if title.is_empty() {
+        return None;
+    }
+    let mut extra = serde_json::json!({});
+    for key in ["meal", "tag", "tone", "value"] {
+        if let Some(v) = item.get(key) {
+            extra[key] = v.clone();
+        }
+    }
+    Some(PlanStep {
+        id: item["id"].as_str().map_or_else(|| format!("{}-{position}", day.chars().filter(char::is_ascii_alphanumeric).collect::<String>()), str::to_owned),
+        plan: String::new(),
+        day: day.to_owned(),
+        time: item["time"].as_str().unwrap_or_default().to_owned(),
+        title: title.to_owned(),
+        place: String::new(),
+        details: item["sub"].as_str().unwrap_or_default().to_owned(),
+        link: item["link"].as_str().unwrap_or_default().to_owned(),
+        travel: item["travel"].as_str().unwrap_or_default().to_owned(),
+        done: if item["check"].as_bool() == Some(true) { Some(item["done"].as_bool() == Some(true)) } else { None },
+        position,
+        extra,
+    })
+}
+
+/// A trail page's steps (each a trip's day), or a plan page's dated days,
+/// as plan steps, in order.
+#[must_use]
+pub fn plan_steps_of(page: &Value) -> Vec<PlanStep> {
+    let mut out = Vec::new();
+    for step in page["steps"].as_array().into_iter().flatten() {
+        let label = step["label"].as_str().unwrap_or_default();
+        for (n, item) in step["items"].as_array().into_iter().flatten().enumerate() {
+            out.extend(step_of(label, i64::try_from(n).unwrap_or(0) + 1, item));
+        }
+    }
+    let mut days: Vec<(&String, &Value)> = page["days"].as_object().into_iter().flatten().collect();
+    days.sort_by_key(|(d, _)| *d);
+    for (day, d) in days {
+        for (n, item) in d["items"].as_array().into_iter().flatten().enumerate() {
+            out.extend(step_of(day, i64::try_from(n).unwrap_or(0) + 1, item));
+        }
+    }
+    out
 }
 
 /// Macros written as "23P / 47C / 23F" in a line: protein, carbs, fat.
@@ -544,6 +593,132 @@ impl Hub {
         }
     }
 
+    /// Runs one of the plan tools (`tools::PLAN_TOOLS`) as `bot`.
+    pub(super) fn plans_tool(&self, bot: &BotId, tool: &str, args: &Value) -> (bool, String) {
+        let text = |k: &str| tools::text_arg(args, k).trim().to_owned();
+        let id = bot.as_str();
+        match tool {
+            tools::PLAN_ADD_TOOL => {
+                let given = text("id");
+                let old = if given.is_empty() { None } else { self.store.plan_step(id, &given).ok().flatten() };
+                let mut st = old.clone().unwrap_or_default();
+                st.id = given;
+                st.day = text("day");
+                st.title = text("title");
+                for (k, field) in [("time", &mut st.time), ("place", &mut st.place), ("details", &mut st.details), ("link", &mut st.link), ("travel", &mut st.travel)] {
+                    if args.get(k).is_some() {
+                        *field = text(k);
+                    }
+                }
+                if args.get("tick").and_then(Value::as_bool) == Some(true) || args.get("done").is_some() {
+                    st.done = Some(args.get("done").and_then(Value::as_bool).unwrap_or(false));
+                }
+                if let Some(meal) = args.get("meal").and_then(Value::as_bool) {
+                    let mut extra = if st.extra.is_object() { st.extra.clone() } else { serde_json::json!({}) };
+                    extra["meal"] = serde_json::json!(meal);
+                    st.extra = extra;
+                }
+                match self.store.put_plan_step(id, &st) {
+                    Ok(new_id) => {
+                        self.page_rows_changed(bot);
+                        let did = if old.is_some() { "Changed" } else { "Added" };
+                        (true, format!("{did} \"{}\" on {} (id {new_id}); the family sees it now.", st.title, st.day))
+                    }
+                    Err(err) => (false, format!("{err} Nothing was changed.")),
+                }
+            }
+            tools::PLAN_GET_TOOL => match self.store.plan_steps(id) {
+                Ok(steps) if steps.is_empty() => (true, "Your plan is empty.".to_owned()),
+                Ok(steps) => {
+                    let mut out = Vec::new();
+                    let mut day = String::new();
+                    for st in &steps {
+                        if st.day != day {
+                            st.day.clone_into(&mut day);
+                            out.push(day.clone());
+                        }
+                        let tick = match st.done {
+                            Some(true) => " [done]",
+                            Some(false) => " [ ]",
+                            None => "",
+                        };
+                        let time = if st.time.is_empty() { String::new() } else { format!("{} ", st.time) };
+                        out.push(format!("- {} · {time}{}{tick}", st.id, st.title));
+                    }
+                    (true, out.join("\n"))
+                }
+                Err(err) => (false, format!("Couldn't read your plan: {err}")),
+            },
+            tools::PLAN_REMOVE_TOOL => {
+                let ids: Vec<String> = match args.get("ids") {
+                    Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(str::to_owned).collect(),
+                    _ => Vec::new(),
+                };
+                match self.store.remove_plan_steps(id, &ids) {
+                    Ok(n) => {
+                        self.page_rows_changed(bot);
+                        (true, format!("Took {n} off your plan."))
+                    }
+                    Err(err) => (false, format!("Couldn't change your plan: {err}")),
+                }
+            }
+            _ => (false, "unknown tool".to_owned()),
+        }
+    }
+
+    /// A hand edit on a page kept as a plan: tick a step, clear the done
+    /// ones, add one on a day (or a trip's step), remove one (a step, or an
+    /// item on a list beside it).
+    pub(super) fn edit_plan(&self, bot: &BotId, edit: &oxbot_protocol::ViewEdit) -> Result<(), super::HubError> {
+        use oxbot_protocol::ViewEdit;
+        let id = bot.as_str();
+        match edit {
+            ViewEdit::Tick { item, done } => {
+                if let Some(mut st) = self.store.plan_step(id, item)? {
+                    st.done = Some(*done);
+                    self.store.put_plan_step(id, &st)?;
+                } else {
+                    return self.edit_lists(bot, edit);
+                }
+            }
+            ViewEdit::Clear { all } => {
+                let gone: Vec<String> = self
+                    .store
+                    .plan_steps(id)?
+                    .into_iter()
+                    .filter(|s| s.done == Some(true) || (*all && s.done.is_some()))
+                    .map(|s| s.id)
+                    .collect();
+                self.store.remove_plan_steps(id, &gone)?;
+            }
+            ViewEdit::Add { title, day, step, tab: None, .. } => {
+                let days: Vec<String> = {
+                    let mut seen: Vec<String> = Vec::new();
+                    for s in self.store.plan_steps(id)? {
+                        if !seen.contains(&s.day) {
+                            seen.push(s.day);
+                        }
+                    }
+                    seen
+                };
+                let day = day
+                    .clone()
+                    .or_else(|| step.and_then(|n| days.get(usize::try_from(n).ok()?).cloned()))
+                    .or_else(|| days.first().cloned())
+                    .ok_or_else(|| super::HubError::NotAllowed("Ask the bot to start the plan.".into()))?;
+                self.store.put_plan_step(id, &PlanStep { day, title: title.clone(), done: Some(false), ..PlanStep::default() })?;
+            }
+            ViewEdit::Add { .. } => return self.edit_lists(bot, edit),
+            ViewEdit::Remove { item } => {
+                if self.store.remove_plan_steps(id, std::slice::from_ref(item))? == 0 {
+                    return self.edit_lists(bot, edit);
+                }
+            }
+            _ => return Err(super::HubError::NotAllowed("Ask the bot to change this page.".into())),
+        }
+        Ok(())
+    }
+
     /// A hand edit on a page kept as a log: an entry added on a day, or
     /// one removed.
     pub(super) fn edit_log(&self, bot: &BotId, edit: &oxbot_protocol::ViewEdit) -> Result<(), super::HubError> {
@@ -599,6 +774,41 @@ impl Hub {
             _ => return Err(super::HubError::NotAllowed("Ask the bot to change this page.".into())),
         }
         Ok(())
+    }
+
+    /// Moves a trail or plan page into a plan (see [`plan_steps_of`]); its
+    /// tabs or sections (stays to compare) into lists beside it.
+    fn import_plan(&self, bot: &crate::bot::Bot, page: &Value) {
+        let steps = plan_steps_of(page);
+        for st in &steps {
+            if let Err(err) = self.store.put_plan_step(bot.id.as_str(), st) {
+                tracing::warn!(bot = %bot.id, %err, "couldn't move a plan step into rows");
+                return;
+            }
+        }
+        let beside = serde_json::json!({ "tabs": page.get("tabs").cloned().unwrap_or(Value::Null), "sections": page.get("sections").cloned().unwrap_or(Value::Null) });
+        for item in list_items_of(&beside) {
+            let _ = self.store.put_list_item(bot.id.as_str(), &item);
+        }
+        let mut extra = serde_json::json!({});
+        for key in ["badge", "note", "stats"] {
+            if let Some(v) = page.get(key) {
+                extra[key] = v.clone();
+            }
+        }
+        let set = crate::store::BotPage {
+            kind: "plan".into(),
+            layout: page["layout"].as_str().unwrap_or("plan").to_owned(),
+            title: page["title"].as_str().unwrap_or(bot.view.as_deref().unwrap_or("Plan")).to_owned(),
+            subtitle: page["subtitle"].as_str().unwrap_or_default().to_owned(),
+            target: None,
+            unit: String::new(),
+            extra,
+        };
+        match self.store.set_bot_page(bot.id.as_str(), &set) {
+            Ok(()) => tracing::info!(bot = %bot.id, steps = steps.len(), "moved its page into rows"),
+            Err(err) => tracing::warn!(bot = %bot.id, %err, "couldn't move its page into rows"),
+        }
     }
 
     /// Moves a calendar page into a log (see [`log_entries_of`]).
@@ -681,7 +891,7 @@ impl Hub {
         let Ok(text) = std::fs::read_to_string(bot.view_data_file()) else {
             // No page yet, and its instructions name the reader: it starts
             // on documents, never writing a file.
-            let named = [("reader", "documents"), ("checklist", "list"), ("cards", "list"), ("calendar", "log")]
+            let named = [("reader", "documents"), ("checklist", "list"), ("cards", "list"), ("calendar", "log"), ("trail", "plan"), ("plan", "plan")]
                 .into_iter()
                 .find(|(l, _)| bot.instructions.contains(&format!("the {l} layout")));
             if let Some((layout, kind)) = named {
@@ -714,6 +924,10 @@ impl Hub {
         }
         if page["layout"] == "calendar" {
             self.import_log(bot, &page);
+            return;
+        }
+        if matches!(page["layout"].as_str(), Some("trail" | "plan")) {
+            self.import_plan(bot, &page);
             return;
         }
         if page["layout"] != "reader" {
@@ -779,6 +993,22 @@ mod tests {
         assert_eq!((entries[0].at.as_str(), entries[0].amount, entries[0].source.as_str()), ("2026-12-02T13:57", Some(470.0), "label"));
         assert_eq!(entries[0].extra, json!({ "protein": 23.0, "carbs": 47.0, "fat": 23.0 }));
         assert_eq!((entries[1].at.as_str(), entries[1].amount), ("2026-12-02", Some(90.0)));
+    }
+
+    #[test]
+    fn a_trail_or_plan_page_becomes_plan_steps() {
+        let trail = json!({ "layout": "trail", "steps": [
+            { "label": "Day 1 · Tokyo", "items": [ { "id": "a", "time": "09:00", "title": "Senso-ji", "travel": "8 min walk" }, { "title": "Ramen", "meal": true } ] },
+            { "label": "Day 2 · Kyoto", "items": [ { "title": "Fushimi Inari", "link": "https://x/f" } ] } ] });
+        let steps = plan_steps_of(&trail);
+        assert_eq!(steps.len(), 3);
+        assert_eq!((steps[0].day.as_str(), steps[0].travel.as_str(), steps[0].done), ("Day 1 · Tokyo", "8 min walk", None));
+        assert_eq!((steps[1].position, steps[1].extra["meal"].as_bool()), (2, Some(true)));
+        let week = json!({ "layout": "plan", "days": { "2026-12-04": { "items": [ { "title": "Reading", "check": true } ] },
+            "2026-12-03": { "items": [ { "id": "m", "title": "Maths", "check": true, "done": true } ] } } });
+        let steps = plan_steps_of(&week);
+        assert_eq!((steps[0].day.as_str(), steps[0].done), ("2026-12-03", Some(true)));
+        assert_eq!(steps[1].done, Some(false));
     }
 
     #[test]

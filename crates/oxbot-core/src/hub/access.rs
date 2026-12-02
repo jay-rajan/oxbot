@@ -274,6 +274,8 @@ impl Hub {
                 self.edit_lists(&bot.id, edit)?;
             } else if kind == "log" {
                 self.edit_log(&bot.id, edit)?;
+            } else if kind == "plan" {
+                self.edit_plan(&bot.id, edit)?;
             } else {
                 self.edit_documents(&bot.id, edit)?;
             }

@@ -144,6 +144,56 @@ fn entry_from(row: &Row<'_>) -> rusqlite::Result<LogEntry> {
 
 const ENTRY_COLUMNS: &str = "id, at, title, amount, unit, details, link, source, extra";
 
+/// One step of a plan: a stop on a trip's day, a task on a study day.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PlanStep {
+    /// Its id, the bot's own (or made when added).
+    pub id: String,
+    /// Which plan (a trip, a study week); empty for the bot's one plan.
+    pub plan: String,
+    /// Its day: `YYYY-MM-DD`, or a label (`Day 3 · Kyoto`).
+    pub day: String,
+    /// When in the day (`09:30`), or empty.
+    pub time: String,
+    /// What.
+    pub title: String,
+    /// Where.
+    pub place: String,
+    /// A line more.
+    pub details: String,
+    /// A link to open (a booking site, a recipe).
+    pub link: String,
+    /// Getting to the next step (`8 min walk`).
+    pub travel: String,
+    /// `None`: no tick box; else whether it's done.
+    pub done: Option<bool>,
+    /// Its place in its day.
+    pub position: i64,
+    /// Anything else (a meal stop, a tag): JSON.
+    pub extra: Value,
+}
+
+fn step_from(row: &Row<'_>) -> rusqlite::Result<PlanStep> {
+    let extra: String = row.get(11)?;
+    let done: Option<i64> = row.get(9)?;
+    Ok(PlanStep {
+        id: row.get(0)?,
+        plan: row.get(1)?,
+        day: row.get(2)?,
+        time: row.get(3)?,
+        title: row.get(4)?,
+        place: row.get(5)?,
+        details: row.get(6)?,
+        link: row.get(7)?,
+        travel: row.get(8)?,
+        done: done.map(|d| d != 0),
+        position: row.get(10)?,
+        extra: serde_json::from_str(&extra).unwrap_or(Value::Null),
+    })
+}
+
+const STEP_COLUMNS: &str = "id, plan, day, time, title, place, details, link, travel, done, position, extra";
+
 /// Whether `at` is a day (`YYYY-MM-DD`) or a day and time (`…THH:MM`).
 fn is_at(at: &str) -> bool {
     let day = at.get(..10).unwrap_or_default();
@@ -487,6 +537,102 @@ impl Store {
         Ok(n)
     }
 
+    /// Keeps `step` for `bot` (an id is made when it has none; a new one
+    /// goes last in its day); its id.
+    ///
+    /// # Errors
+    /// No title or day, or SQLite fails.
+    pub fn put_plan_step(&self, bot: &str, step: &PlanStep) -> Result<String, StoreError> {
+        if step.title.trim().is_empty() || step.day.trim().is_empty() {
+            return Err(StoreError::Invalid("A plan step needs a day and a title.".to_owned()));
+        }
+        let conn = self.conn();
+        let id = if step.id.trim().is_empty() { new_id("s") } else { step.id.trim().to_owned() };
+        let position = if step.position > 0 {
+            step.position
+        } else {
+            let kept: Option<i64> = conn
+                .query_row("SELECT position FROM plan_steps WHERE bot = ?1 AND id = ?2", params![bot, id], |r| r.get(0))
+                .optional()?;
+            match kept {
+                Some(p) => p,
+                None => conn.query_row(
+                    "SELECT COALESCE(MAX(position), 0) + 1 FROM plan_steps WHERE bot = ?1 AND plan = ?2 AND day = ?3",
+                    params![bot, step.plan.trim(), step.day.trim()],
+                    |r| r.get(0),
+                )?,
+            }
+        };
+        let now = now_ms();
+        conn.execute(
+            "INSERT INTO plan_steps (bot, id, plan, day, time, title, place, details, link, travel, done, position, extra, created_ms, updated_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?14)
+             ON CONFLICT (bot, id) DO UPDATE SET plan = ?3, day = ?4, time = ?5, title = ?6, place = ?7, details = ?8,
+               link = ?9, travel = ?10, done = ?11, position = ?12, extra = ?13, updated_ms = ?14",
+            params![
+                bot,
+                id,
+                step.plan.trim(),
+                step.day.trim(),
+                step.time.trim(),
+                step.title.trim(),
+                step.place.trim(),
+                step.details.trim(),
+                step.link.trim(),
+                step.travel.trim(),
+                step.done.map(i64::from),
+                position,
+                if step.extra.is_null() { "{}".to_owned() } else { step.extra.to_string() },
+                now
+            ],
+        )?;
+        Ok(id)
+    }
+
+    /// `bot`'s plan step `id`.
+    ///
+    /// # Errors
+    /// SQLite fails.
+    pub fn plan_step(&self, bot: &str, id: &str) -> Result<Option<PlanStep>, StoreError> {
+        Ok(self
+            .conn()
+            .query_row(
+                &format!("SELECT {STEP_COLUMNS} FROM plan_steps WHERE bot = ?1 AND id = ?2"),
+                params![bot, id],
+                step_from,
+            )
+            .optional()?)
+    }
+
+    /// `bot`'s plan steps: days in the order they began (dated days by
+    /// date), steps in their places, then by time.
+    ///
+    /// # Errors
+    /// SQLite fails.
+    pub fn plan_steps(&self, bot: &str) -> Result<Vec<PlanStep>, StoreError> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {STEP_COLUMNS} FROM plan_steps s WHERE bot = ?1
+             ORDER BY plan, (SELECT MIN(created_ms) FROM plan_steps f WHERE f.bot = s.bot AND f.plan = s.plan AND f.day = s.day),
+               day, position, time"
+        ))?;
+        let rows = stmt.query_map(params![bot], step_from)?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// Takes `bot`'s plan steps `ids` away; how many there were.
+    ///
+    /// # Errors
+    /// SQLite fails.
+    pub fn remove_plan_steps(&self, bot: &str, ids: &[String]) -> Result<usize, StoreError> {
+        let conn = self.conn();
+        let mut n = 0;
+        for id in ids {
+            n += conn.execute("DELETE FROM plan_steps WHERE bot = ?1 AND id = ?2", params![bot, id])?;
+        }
+        Ok(n)
+    }
+
     /// Everything `bot` keeps as rows goes (the bot was deleted).
     ///
     /// # Errors
@@ -576,6 +722,27 @@ mod tests {
         }
         let id = day[0].id.clone();
         assert_eq!(store.remove_log_entries("cal", &[id]).unwrap(), 1);
+    }
+
+    #[test]
+    fn plan_steps_keep_their_days_and_places() {
+        let store = Store::open_in_memory().unwrap();
+        let step = |day: &str, title: &str| PlanStep { day: day.into(), title: title.into(), ..PlanStep::default() };
+        let a = store.put_plan_step("trip", &step("Day 1 · Tokyo", "Senso-ji")).unwrap();
+        store.put_plan_step("trip", &step("Day 1 · Tokyo", "Ueno Park")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        store.put_plan_step("trip", &step("Day 2 · Kyoto", "Fushimi Inari")).unwrap();
+        let steps = store.plan_steps("trip").unwrap();
+        let titles: Vec<&str> = steps.iter().map(|s| s.title.as_str()).collect();
+        assert_eq!(titles, ["Senso-ji", "Ueno Park", "Fushimi Inari"]);
+        // Changed: keeps its place; a tick box.
+        let mut first = store.plan_step("trip", &a).unwrap().unwrap();
+        first.done = Some(true);
+        first.position = 0;
+        store.put_plan_step("trip", &first).unwrap();
+        let again = store.plan_step("trip", &a).unwrap().unwrap();
+        assert_eq!((again.done, again.position), (Some(true), 1));
+        assert!(store.put_plan_step("trip", &step("", "x")).is_err(), "no day");
     }
 
     #[test]

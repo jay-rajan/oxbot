@@ -48,8 +48,9 @@ impl Hub {
             meals: bot.as_str() == crate::bot::HOME_LEADS[1].0,
             groceries: bot.as_str() == crate::bot::HOME_LEADS[3].0,
             documents: self.keeps_documents(&bot),
-            lists: self.page_kind(&bot).as_deref() == Some("list"),
+            lists: matches!(self.page_kind(&bot).as_deref(), Some("list" | "plan")),
             logs: self.page_kind(&bot).as_deref() == Some("log"),
+            plans: self.page_kind(&bot).as_deref() == Some("plan"),
         };
         let HostToolCall { name, args, reply } = call;
         let name = name
@@ -187,6 +188,7 @@ impl Hub {
             t if tools::DOC_TOOLS.contains(&t) => self.documents_tool(bot, t, args),
             t if tools::LIST_TOOLS.contains(&t) => self.lists_tool(bot, t, args),
             t if tools::LOG_TOOLS.contains(&t) => self.logs_tool(bot, t, args),
+            t if tools::PLAN_TOOLS.contains(&t) => self.plans_tool(bot, t, args),
             _ => (false, "unknown tool".to_owned()),
         }
     }

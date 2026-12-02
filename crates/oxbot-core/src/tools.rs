@@ -134,6 +134,15 @@ pub const LOG_GET_TOOL: &str = "log_get";
 pub const LOG_REMOVE_TOOL: &str = "log_remove";
 /// The tools of a bot whose page is kept as a log (`page_set` too).
 pub const LOG_TOOLS: &[&str] = &[LOG_ADD_TOOL, LOG_GET_TOOL, LOG_REMOVE_TOOL, PAGE_SET_TOOL];
+/// Adds a step to the bot's plan (a stop, a task), or changes one (by its id).
+pub const PLAN_ADD_TOOL: &str = "plan_add";
+/// The bot's plan, day by day.
+pub const PLAN_GET_TOOL: &str = "plan_get";
+/// Takes steps off the bot's plan.
+pub const PLAN_REMOVE_TOOL: &str = "plan_remove";
+/// The tools of a bot whose page is kept as a plan (its lists' and
+/// `page_set` too).
+pub const PLAN_TOOLS: &[&str] = &[PLAN_ADD_TOOL, PLAN_GET_TOOL, PLAN_REMOVE_TOOL, PAGE_SET_TOOL];
 /// Every bot's schedule tools.
 pub const SCHEDULE_TOOLS: &[&str] = &[
     SCHEDULE_TASK_TOOL,
@@ -179,6 +188,8 @@ pub struct ToolSet {
     pub lists: bool,
     /// Its page is kept as a log: the log tools.
     pub logs: bool,
+    /// Its page is kept as a plan: the plan tools.
+    pub plans: bool,
 }
 
 impl From<crate::engine::HostTools> for ToolSet {
@@ -194,6 +205,7 @@ impl From<crate::engine::HostTools> for ToolSet {
             documents: tools.documents,
             lists: tools.lists,
             logs: tools.logs,
+            plans: tools.plans,
         }
     }
 }
@@ -215,6 +227,7 @@ impl ToolSet {
             || (self.documents && DOC_TOOLS.contains(&tool))
             || (self.lists && LIST_TOOLS.contains(&tool))
             || (self.logs && LOG_TOOLS.contains(&tool))
+            || (self.plans && PLAN_TOOLS.contains(&tool))
     }
 }
 
@@ -305,7 +318,10 @@ fn tools(set: ToolSet) -> Vec<Value> {
     if set.logs {
         list.extend(log_schemas());
     }
-    if !set.documents && (set.lists || set.logs) {
+    if set.plans {
+        list.extend(plan_schemas());
+    }
+    if !set.documents && (set.lists || set.logs || set.plans) {
         list.extend(document_schemas().into_iter().filter(|s| s["name"] == PAGE_SET_TOOL));
     }
     if set.meals {
@@ -710,6 +726,7 @@ fn missing_argument(tool: &str, arguments: &Value) -> Option<&'static str> {
         DOC_READ_TOOL | DOC_REMOVE_TOOL => &["id"],
         LIST_ADD_TOOL => &["title"],
         LOG_ADD_TOOL => &["at", "title"],
+        PLAN_ADD_TOOL => &["day", "title"],
         _ => &[],
     };
     required.iter().copied().find(|k| {
@@ -878,6 +895,51 @@ fn log_schemas() -> Vec<Value> {
     ]
 }
 
+/// The plan tools (a page kept as a plan: a trip's days, a week).
+fn plan_schemas() -> Vec<Value> {
+    vec![
+        json!({
+            "name": PLAN_ADD_TOOL,
+            "description": "Add a step to your page's plan (a stop on a trip's day, a task on a study day), or change \
+                one by giving its id. Days are dates (YYYY-MM-DD) for a week plan, or labels for a trip (\"Day 3 · \
+                Kyoto\"); steps show in the order added, so add a day's steps in order. tick: true gives it a tick \
+                box. Things to compare beside the plan (stays, restaurants) go on a list with list_add.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": { "type": "string", "description": "A step's id, to change it (from plan_get). Leave out to add one." },
+                    "day": { "type": "string" },
+                    "time": { "type": "string", "description": "e.g. 09:30." },
+                    "title": { "type": "string" },
+                    "place": { "type": "string" },
+                    "details": { "type": "string" },
+                    "link": { "type": "string", "description": "A page you opened and saw load (a booking, a recipe)." },
+                    "travel": { "type": "string", "description": "Getting to the next step, e.g. \"8 min walk\"." },
+                    "meal": { "type": "boolean", "description": "A meal stop." },
+                    "tick": { "type": "boolean", "description": "Give it a tick box." },
+                    "done": { "type": "boolean" }
+                },
+                "required": ["day", "title"]
+            }
+        }),
+        json!({
+            "name": PLAN_GET_TOOL,
+            "description": "Your plan, day by day: every step's id, time, title and whether it's done. Read it before \
+                changing anything: the family ticks and removes steps too.",
+            "inputSchema": { "type": "object", "properties": {} }
+        }),
+        json!({
+            "name": PLAN_REMOVE_TOOL,
+            "description": "Take steps off your plan, by their ids.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "ids": { "type": "array", "items": { "type": "string" } } },
+                "required": ["ids"]
+            }
+        }),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -893,6 +955,7 @@ mod tests {
         documents: false,
         lists: false,
         logs: false,
+        plans: false,
     };
     const CENTRAL: ToolSet = ToolSet {
         central: true,
@@ -905,6 +968,7 @@ mod tests {
         documents: false,
         lists: false,
         logs: false,
+        plans: false,
     };
     const BROWSING: ToolSet = ToolSet {
         central: false,
@@ -917,6 +981,7 @@ mod tests {
         documents: false,
         lists: false,
         logs: false,
+        plans: false,
     };
     const BOTH: ToolSet = ToolSet {
         central: true,
@@ -929,6 +994,7 @@ mod tests {
         documents: false,
         lists: false,
         logs: false,
+        plans: false,
     };
 
     fn names(set: ToolSet) -> Vec<String> {

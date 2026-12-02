@@ -67,6 +67,14 @@ pub const LOG_PAGE: &str = "[oxbot] Your page is kept as a log: add or change an
      log_remove, and set the day's target, unit and bars with page_set. The page adds up totals \
      itself: never write them. Never write view.json or any page file: it isn't read any more.";
 
+/// For a bot whose page is kept as a plan (a trip, a week): the tools.
+pub const PLAN_PAGE: &str = "[oxbot] Your page is kept as a plan: add or change a step with plan_add \
+     (its day, time, title, place, details, link, travel to the next step, a tick box), see it day \
+     by day with plan_get (the family ticks and removes steps too: read before you change), take \
+     steps off with plan_remove, keep things to compare (stays, restaurants) on lists with \
+     list_add, and set the heading with page_set. Never write view.json or any page file: it isn't \
+     read any more.";
+
 /// How a bot with a page writes it as data, for one of the app's layouts
 /// (screens/BotPage/page.ts in the app reads it).
 const PAGE_DATA: &str = "
@@ -91,7 +99,7 @@ the chat call it by its name, never by its file or folder (no \"view.json\").
  \"tabs\": [{\"label\": \"Maya\", \"sections\": [SECTION]}],
  \"sections\": [SECTION],
  \"story\": {\"title\": \"...\", \"series\": \"...\", \"note\": \"for the parent\", \"pages\": [\"text; **word** to sound out\"]},
- \"actions\": [ACTION], \"camera\": \"Log a meal\"}
+ \"actions\": [ACTION]}
 SECTION = {\"title\": \"...\", \"text\": \"...\", \"note\": \"...\", \"items\": [ITEM], \"actions\": [ACTION]}
 ITEM = {\"id\": \"short-unique-id\", \"title\": \"...\", \"sub\": \"second line\", \"time\": \"9:30\", \"value\": 420,
  \"tag\": \"Today\", \"tone\": \"warn\", \"check\": true, \"done\": false, \"link\": \"https://...\",
@@ -101,7 +109,7 @@ ACTION = {\"label\": \"Submit\", \"say\": \"what the person says to you when the
 
 Dates are YYYY-MM-DD. Give every item with a tick box (check) an id. A button only says its \
 words to you in the chat: you still ask before anything that sends, submits, books or spends. \
-\"camera\" shows a photo button whose photo comes to your chat.
+The bar under the page takes photos and files: they come to your chat.
 ";
 
 /// What oxbot gives a bot right now.

@@ -136,8 +136,9 @@ impl Hub {
             meals: bot.id.as_str() == crate::bot::HOME_LEADS[1].0,
             groceries: bot.id.as_str() == crate::bot::HOME_LEADS[3].0,
             documents: self.keeps_documents(&bot.id),
-            lists: self.page_kind(&bot.id).as_deref() == Some("list"),
+            lists: matches!(self.page_kind(&bot.id).as_deref(), Some("list" | "plan")),
             logs: self.page_kind(&bot.id).as_deref() == Some("log"),
+            plans: self.page_kind(&bot.id).as_deref() == Some("plan"),
         };
         let gate_mode = overrides.gate_mode;
         let spec = SessionSpec {

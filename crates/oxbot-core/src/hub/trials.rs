@@ -409,6 +409,7 @@ impl Hub {
             documents: false,
             lists: false,
             logs: false,
+            plans: false,
         };
         let (ok, text) = match tools::check_call(&name, &args, set) {
             Ok(()) => self.trial_tool(&key, &name, &args).await,

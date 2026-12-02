@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 
-use crate::store::{BotPage, Document, ListItem, LogEntry, Store, StoreError};
+use crate::store::{BotPage, Document, ListItem, LogEntry, PlanStep, Store, StoreError};
 
 /// The most documents a page shows.
 const MOST_DOCUMENTS: u32 = 200;
@@ -23,6 +23,7 @@ pub fn page_json(store: &Store, bot: &str, today: &str) -> Result<Option<Value>,
     Ok(Some(match page.kind.as_str() {
         "documents" => reader(&page, &store.documents(bot, None, MOST_DOCUMENTS)?),
         "list" => lists(&page, &store.list_items(bot, None)?),
+        "plan" => plan(&page, &store.plan_steps(bot)?, &store.list_items(bot, None)?),
         "log" => {
             // A year back and a few months ahead of today.
             let year: i32 = today.get(..4).and_then(|y| y.parse().ok()).unwrap_or(2026);
@@ -213,6 +214,71 @@ pub fn calendar(page: &BotPage, entries: &[LogEntry], today: &str) -> Value {
     out
 }
 
+/// One plan step as the app draws it.
+fn step_item(step: &PlanStep) -> Value {
+    let mut out = json!({ "id": step.id, "title": step.title });
+    let sub: Vec<&str> = [step.place.as_str(), step.details.as_str()].into_iter().filter(|t| !t.is_empty()).collect();
+    if !sub.is_empty() {
+        out["sub"] = json!(sub.join(" · "));
+    }
+    for (key, v) in [("time", &step.time), ("link", &step.link), ("travel", &step.travel)] {
+        if !v.is_empty() {
+            out[key] = json!(v);
+        }
+    }
+    if let Some(done) = step.done {
+        out["check"] = json!(true);
+        out["done"] = json!(done);
+    }
+    for key in ["meal", "tag", "tone", "value"] {
+        if let Some(v) = step.extra.get(key) {
+            out[key] = v.clone();
+        }
+    }
+    out
+}
+
+/// Plan steps as a trip, day by day (trail: each day a step), or as a week
+/// plan (plan: dated days); the bot's lists, if it keeps some too (stays to
+/// compare), as tabs beside it.
+#[must_use]
+pub fn plan(page: &BotPage, steps: &[PlanStep], items: &[ListItem]) -> Value {
+    let trail = page.layout == "trail";
+    let mut out = heading(page, if trail { "trail" } else { "plan" });
+    if trail {
+        let mut days: Vec<(&str, Vec<Value>)> = Vec::new();
+        for s in steps {
+            match days.iter_mut().find(|(d, _)| *d == s.day) {
+                Some((_, v)) => v.push(step_item(s)),
+                None => days.push((&s.day, vec![step_item(s)])),
+            }
+        }
+        out["steps"] = json!(days.into_iter().map(|(label, items)| json!({ "label": label, "items": items })).collect::<Vec<_>>());
+    } else {
+        let mut days = serde_json::Map::new();
+        for s in steps {
+            let day = days.entry(s.day.clone()).or_insert_with(|| json!({ "items": [] }));
+            if let Some(list) = day["items"].as_array_mut() {
+                list.push(step_item(s));
+            }
+        }
+        out["days"] = Value::Object(days);
+        let ticks: Vec<&PlanStep> = steps.iter().filter(|s| s.done.is_some()).collect();
+        if !ticks.is_empty() {
+            let done = ticks.iter().filter(|s| s.done == Some(true)).count();
+            out["progress"] = json!({ "label": "Done", "done": done, "total": ticks.len() });
+        }
+    }
+    let lists = by_list(items);
+    if !lists.is_empty() {
+        out["tabs"] = json!(lists
+            .iter()
+            .map(|(name, items)| json!({ "label": if name.is_empty() { "More" } else { name }, "sections": sections(items) }))
+            .collect::<Vec<_>>());
+    }
+    out
+}
+
 /// One document as an item a reader opens.
 fn item(doc: &Document) -> Value {
     let mut sub = Vec::new();
@@ -352,6 +418,38 @@ mod tests {
         assert_eq!(v["ring"], json!({ "value": 560.5, "max": 1900 }));
         assert_eq!(v["bars"][0]["value"], 24);
         assert_eq!((v["target"].clone(), v["unit"].clone()), (json!(1900), json!("kcal")));
+    }
+
+    #[test]
+    fn a_plan_is_a_trip_day_by_day_or_a_week_with_its_lists_as_tabs() {
+        let mut page = BotPage {
+            kind: "plan".into(),
+            layout: "trail".into(),
+            title: "Japan Trip".into(),
+            subtitle: String::new(),
+            target: None,
+            unit: String::new(),
+            extra: Value::Null,
+        };
+        let step = |id: &str, day: &str, title: &str| PlanStep { id: id.into(), day: day.into(), title: title.into(), ..PlanStep::default() };
+        let mut first = step("a", "Day 1 · Tokyo", "Senso-ji");
+        first.time = "09:00".into();
+        first.travel = "8 min walk".into();
+        first.place = "Asakusa".into();
+        let steps = [first, step("b", "Day 1 · Tokyo", "Ueno Park"), step("c", "Day 2 · Kyoto", "Fushimi Inari")];
+        let stays = [ListItem { id: "h".into(), list: "Stays".into(), title: "Hotel Granvia".into(), link: "https://x/h".into(), ..ListItem::default() }];
+        let v = plan(&page, &steps, &stays);
+        assert_eq!(v["layout"], "trail");
+        assert_eq!(v["steps"][0]["label"], "Day 1 · Tokyo");
+        assert_eq!(v["steps"][0]["items"][0], json!({ "id": "a", "title": "Senso-ji", "sub": "Asakusa", "time": "09:00", "travel": "8 min walk" }));
+        assert_eq!(v["steps"][1]["items"][0]["id"], "c");
+        assert_eq!(v["tabs"][0]["label"], "Stays");
+        page.layout = "plan".into();
+        let mut maths = step("m", "2026-12-03", "Maths");
+        maths.done = Some(true);
+        let v = plan(&page, &[maths, step("r", "2026-12-03", "Reading")], &[]);
+        assert_eq!(v["days"]["2026-12-03"]["items"][0]["done"], true);
+        assert_eq!(v["progress"], json!({ "label": "Done", "done": 1, "total": 1 }));
     }
 
     #[test]
