@@ -675,6 +675,11 @@ async fn opening_a_bot_is_checked_like_subscribing() {
 
 #[tokio::test]
 async fn a_phone_sends_files_over_its_link() {
+    // A file is taken only for a bot whose AI helper is ready: without
+    // Codex 0.148 there's none, so this skips (as every Codex test does).
+    if codex().await.is_none() {
+        return;
+    }
     let mut home_computer = home_computer().await;
     let ann = paired(&mut home_computer, "Ann").await;
     home_computer
