@@ -89,6 +89,10 @@ about a day, with no store involved.
   resume (~15 s), not a fresh start (~65 s). Stopping a VM by hand and
   starting it with `gcloud` skips the image switch: wake it through accounts
   (open the app) instead.
+- A home asleep when a release ships would wake as a fresh start too: right
+  after setting `home_image`, run accounts' `refresh_homes` (the migrate job
+  with `--args="^|^refresh_homes"`), which starts every sleeping home that's
+  behind now, while nobody waits.
 - Test a new home image on our own home first (switch it by hand), then set
   `home_image` for everyone.
 - The home must keep working with apps already in families' hands (above).
