@@ -15,7 +15,22 @@ use oxbot_protocol::{EventKind, ServerMsg};
 use serde_json::Value;
 
 use super::Hub;
+use super::engines::ChainOrigin;
 use crate::id::BotId;
+
+/// What a bot is told when links came off its page: put real ones back,
+/// now (the list follows, from [`Hub::take_link_note`]).
+const FIX_LINKS: &str = "(oxbot: links on your page that didn't open were taken off; they're listed \
+     below. For each, find the real page in the browser: open it, see it load, and copy its address from \
+     the page. Put those links back on your page, on the same items. Where you can't find the real page, \
+     leave that item without a link. Then say in one line what you fixed.)";
+
+/// Bots in a turn putting links back: their links are checked as ever,
+/// but they aren't asked again (no loop).
+fn fixing() -> &'static Mutex<HashSet<String>> {
+    static FIXING: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    FIXING.get_or_init(Mutex::default)
+}
 
 /// A link's result is reused this long.
 const KEEP: Duration = Duration::from_hours(12);
@@ -135,18 +150,50 @@ async fn broken(links: Vec<String>) -> Vec<(String, &'static str)> {
 impl Hub {
     /// After `bot`'s turn: checks the links in its replies this turn and on
     /// its page, in the background. Practice runs aren't checked.
-    pub(super) fn check_links(self: &Arc<Self>, bot: &BotId) {
+    pub(super) fn check_links(self: &Arc<Self>, bot: &BotId, origin: ChainOrigin) {
         if super::trials::is_trial(bot) {
             return;
         }
         let hub = Arc::clone(self);
         let bot = bot.clone();
-        tokio::spawn(async move { hub.check_links_now(&bot).await });
+        tokio::spawn(async move {
+            // This turn was the one putting links back: never ask twice.
+            let was_fixing = fixing().lock().unwrap_or_else(PoisonError::into_inner).remove(bot.as_str());
+            if let Some(note_seq) = hub.check_links_now(&bot).await
+                && !was_fixing
+            {
+                hub.fix_links(&bot, origin, note_seq).await;
+            }
+        });
     }
 
-    async fn check_links_now(&self, bot: &BotId) {
+    /// Asks `bot` to put real links back on its page, once it's free.
+    async fn fix_links(self: &Arc<Self>, bot: &BotId, origin: ChainOrigin, note_seq: u64) {
+        fixing().lock().unwrap_or_else(PoisonError::into_inner).insert(bot.to_string());
+        // The turn is still ending (and may get a page check): wait a little.
+        for _ in 0..60 {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            match self.continue_task(bot, origin.clone(), note_seq, FIX_LINKS).await {
+                Ok(_) => {
+                    tracing::info!(%bot, "asked it to put real links back on its page");
+                    return;
+                }
+                Err(super::HubError::Busy(_)) => {}
+                Err(err) => {
+                    tracing::info!(%bot, %err, "couldn't ask it to put links back");
+                    break;
+                }
+            }
+        }
+        // Not asked: it hears with its next message instead.
+        fixing().lock().unwrap_or_else(PoisonError::into_inner).remove(bot.as_str());
+    }
+
+    /// Checks the links; when some came off its page, the seq of the note
+    /// saying so.
+    async fn check_links_now(&self, bot: &BotId) -> Option<u64> {
         let Ok(page) = self.store.history_page(bot, None, 200) else {
-            return;
+            return None;
         };
         let mut in_reply: Vec<String> = Vec::new();
         for e in page
@@ -175,11 +222,11 @@ impl Hub {
         let mut all = in_reply.clone();
         all.extend(on_page.iter().filter(|l| !in_reply.contains(l)).cloned());
         if all.is_empty() {
-            return;
+            return None;
         }
         let found = broken(all).await;
         if found.is_empty() {
-            return;
+            return None;
         }
         // Off the page (read again: the family may have ticked meanwhile).
         let gone: HashSet<&str> = found.iter().map(|(l, _)| l.as_str()).collect();
@@ -200,15 +247,24 @@ impl Hub {
         let list: Vec<String> = found.iter().map(|(l, why)| format!("{l} ({why})")).collect();
         let text = if taken > 0 {
             format!(
-                "Links that don't open, taken off the page: {}. Ask the bot again for them if you need them.",
+                "Links that don't open, taken off the page: {}.",
                 list.join("; ")
             )
         } else {
             format!("Links in this reply that don't open: {}.", list.join("; "))
         };
-        if let Err(err) = self.record(bot, EventKind::Note { text }) {
-            tracing::warn!(%bot, %err, "couldn't note the broken links");
-        }
+        let text = if taken > 0 {
+            format!("{text} Asking the bot to find the real pages.")
+        } else {
+            text
+        };
+        let note = match self.record(bot, EventKind::Note { text }) {
+            Ok(note) => Some(note.seq),
+            Err(err) => {
+                tracing::warn!(%bot, %err, "couldn't note the broken links");
+                None
+            }
+        };
         tracing::info!(%bot, broken = found.len(), "links that don't open");
         notes().lock().unwrap_or_else(PoisonError::into_inner).insert(
             bot.to_string(),
@@ -220,6 +276,7 @@ impl Hub {
                 list.join("; ")
             ),
         );
+        note.filter(|_| taken > 0)
     }
 
     /// What `bot` hears with its next message about its broken links, once.

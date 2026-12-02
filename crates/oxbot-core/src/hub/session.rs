@@ -412,7 +412,8 @@ impl Hub {
                 }
                 if ok {
                     self.page_shot(bot).await;
-                    self.check_links(bot);
+                    let origin = self.runtimes.lock().await.get(bot).map(|r| r.origin.clone()).unwrap_or_default();
+                    self.check_links(bot, origin);
                 }
                 let done = self.record(bot, EventKind::TurnDone { ok, duration_ms })?;
                 let mut check_in = None;
