@@ -673,6 +673,11 @@ mod tests {
         assert!(line.contains("no food needs listed means none"), "{line}");
         // Sent with everyone's messages.
         assert!(hub.asker_lines(Some(&sam.id)).iter().any(|l| l.starts_with("[oxbot] The family")));
+        // Who is writing comes first: a bot made for Sam still talks to Jay as Jay.
+        let jay = hub.person_named("Jay").unwrap();
+        let lines = hub.asker_lines(Some(&jay.id));
+        assert!(lines[0].starts_with("[oxbot] Jay is writing: a grown-up"), "{lines:?}");
+        assert!(hub.asker_lines(Some(&sam.id))[0].starts_with("[oxbot] Sam is writing: a child"));
     }
 
     #[test]

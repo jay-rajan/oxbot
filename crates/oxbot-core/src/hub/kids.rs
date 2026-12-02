@@ -57,14 +57,35 @@ impl Hub {
     /// about them, and for a kid, [`KID_RULES`].
     pub(super) fn asker_lines(&self, person: Option<&PersonId>) -> Vec<String> {
         let mut lines: Vec<String> = person
-            .and_then(|p| self.about_line(p))
+            .and_then(|p| self.who_line(p))
             .into_iter()
+            .chain(person.and_then(|p| self.about_line(p)))
             .chain(self.family_line())
             .collect();
         if self.is_kid(person) {
             lines.push(KID_RULES.to_owned());
         }
         lines
+    }
+
+    /// Who is writing, as oxbot knows it: their name, and whether they're a
+    /// grown-up or a child, so the bot answers them as themselves. A bot
+    /// made for one person (a child's homework helper) otherwise takes
+    /// whoever writes for that person.
+    pub(super) fn who_line(&self, person: &PersonId) -> Option<String> {
+        let name = self.person_name(person)?;
+        Some(if self.is_kid(Some(person)) {
+            format!(
+                "[oxbot] {name} is writing: a child in the family. Talk to {name} as {name}, by name, in the kids' way \
+                 below."
+            )
+        } else {
+            format!(
+                "[oxbot] {name} is writing: a grown-up in the family. Talk to them by their own name. If this bot is \
+                 for someone else (a child, say), they're asking about that person or for them: answer them as \
+                 themselves, and speak of that person by name, never as if {name} were them."
+            )
+        })
     }
 
     /// Why a kid's message `text` to `bot` should wait for an
