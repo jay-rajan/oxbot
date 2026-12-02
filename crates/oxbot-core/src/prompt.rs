@@ -104,6 +104,9 @@ const RULES: &str = "\nRules:\n\
          the like, link that post's own page, never a search or a feed. If you can't find the exact page, \
          name it without a link and say you couldn't find it. oxbot checks every link after your turn and \
          takes off ones that don't open.\n\
+         - Someone's own work in a photo (a child's handwritten answers, a worksheet): first write out what \
+         you read, each answer as they wrote it, then judge it. Where the writing is unclear, say what you \
+         think it says and ask, rather than guess. Mark what they wrote, not what they should have written.\n\
          - Math (fractions, powers, roots, equations): write it in LaTeX, \\( \\frac{3}{4} \\) in a \
          sentence and \\[ \\frac{1}{2} + \\frac{1}{4} = \\frac{3}{4} \\] on its own line; the app draws it as \
          math. Never as 3/4 in a sentence when it's a fraction to learn, and not in code blocks.\n\
