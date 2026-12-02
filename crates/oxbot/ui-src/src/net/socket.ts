@@ -56,6 +56,9 @@ export interface ConnectOptions {
   /** After a drop, whether to wait for `reconnectNow` instead of retrying
    *  on a timer (a phone app in the background can't reach the network). */
   holdRetries?: () => boolean;
+  /** The first connection wakes a home computer that sleeps (the phone
+   *  app on opening: it's ready by the time you've read and typed). */
+  wakeFirst?: boolean;
 }
 
 /** A live connection that reconnects by itself. */
@@ -139,7 +142,7 @@ export function connect(opts: ConnectOptions): Socket {
     };
   };
 
-  open();
+  open(opts.wakeFirst ?? false);
   return {
     send,
     onMessage(fn) {

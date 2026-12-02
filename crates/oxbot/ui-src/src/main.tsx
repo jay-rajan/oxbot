@@ -34,10 +34,12 @@ const PARK_AFTER_MS = 30_000;
 const store = createStore((device && loadCache(globalThis.localStorage)) || undefined);
 if (device) keepCached(store, globalThis.localStorage);
 const socket = connect({
-  // The phone app leaves a sleeping home computer asleep until something
-  // is sent (socket.wake).
+  // The phone app wakes a sleeping home computer as it opens, and as it
+  // comes back on screen (below), so the home is up by the time you've
+  // read and typed. A few cents a family a month, for a quick app.
   open: (wake) => (device ? device.socket({ wake }) : new WebSocket(url)),
   phone: Boolean(device),
+  wakeFirst: Boolean(device),
   // A phone in the background can't reach the network anyway: wait until
   // it's opened again (visibilitychange below) instead of draining battery.
   holdRetries: () => Boolean(device) && document.hidden,
@@ -50,7 +52,8 @@ let parkTimer: ReturnType<typeof setTimeout> | undefined;
 document.addEventListener("visibilitychange", () => {
   clearTimeout(parkTimer);
   if (!document.hidden) {
-    socket.reconnectNow();
+    if (device) socket.wake();
+    else socket.reconnectNow();
     return;
   }
   parkTimer = setTimeout(() => {

@@ -164,7 +164,7 @@ function CloudPrivacyText() {
     <div className="legal-text" id="privacyText">
       <h3>Privacy policy</h3>
       <ul>
-        <li>Your family's plans, chats and files live on your family's own cloud computer, encrypted with your family's own key. Today that's in Toronto, Canada; we'll tell you before your data moves to another region.</li>
+        <li>Your family's plans, chats and files live in your family's home in the cloud, which we run for you, stored encrypted and separately from other families' data. Today that's in Toronto, Canada; we'll tell you before your data moves to another region.</li>
         <li>You type passwords for other sites into your home's browser yourself: we never receive them.</li>
         <li>We keep your account and usage counts, never what you said. We don't sell your data or show ads.</li>
         <li>On Premium, what you ask a bot goes to Google's Vertex AI to get the answer.</li>

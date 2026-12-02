@@ -69,6 +69,30 @@ describe("a home computer that sleeps", () => {
   });
 });
 
+describe("the phone app opening", () => {
+  it("wakes a sleeping home at once, and again when it comes back on screen", () => {
+    const made: FakePhoneSocket[] = [];
+    const socket = connect({
+      open: (wake) => {
+        const s = new FakePhoneSocket(wake);
+        made.push(s);
+        return s as unknown as WebSocket;
+      },
+      phone: true,
+      wakeFirst: true,
+    });
+    expect(made[0]?.wake).toBe(true);
+    made[0]!.readyState = 1;
+    made[0]!.onopen?.();
+    // In the background a while: parked.
+    socket.park();
+    made[0]!.onclose?.();
+    // Back on screen: woken again (main.tsx calls wake on a phone).
+    socket.wake();
+    expect(made.map((s) => s.wake)).toEqual([true, true]);
+  });
+});
+
 describe("in the background", () => {
   it("hangs up, isn't retried, and connects again when asked", () => {
     vi.useFakeTimers();
