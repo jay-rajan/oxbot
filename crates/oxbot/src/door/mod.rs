@@ -40,7 +40,7 @@ use tokio::sync::{broadcast, watch};
 pub use http::DeviceAuth;
 pub use identity::Identity;
 pub use network::{CloudAccess, Probe};
-pub use registry::{DeviceRegistry, PassHolder};
+pub use registry::{DeviceRegistry, PassHolder, Pending};
 
 use pairing::{Check, PairingCodes};
 

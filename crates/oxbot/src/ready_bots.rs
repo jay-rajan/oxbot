@@ -8,6 +8,11 @@
 //!
 //! `OXBOT_READY_BOTS_URL` replaces the listing's address (tests and
 //! development); files then come from that address's own host.
+//!
+//! A program embedding oxbot can bring its own catalog
+//! ([`CatalogSource`]: a cloud home reads its service's, signed in), in the
+//! same listing shape; files then come from that listing's host, and a
+//! `download_url` may be a path on it.
 
 use std::path::Path;
 use std::time::Duration;
@@ -15,8 +20,17 @@ use std::time::Duration;
 use oxbot_core::catalog;
 use serde::Deserialize;
 
-/// How often the list is read again.
-pub const EVERY: Duration = Duration::from_hours(6);
+/// How often the list is read again (only changed files are fetched).
+pub const EVERY: Duration = Duration::from_hours(1);
+
+/// Another catalog than the public repo: its listing (GitHub's
+/// contents-listing shape) and the token its listing and files want.
+pub trait CatalogSource: Send + Sync + std::fmt::Debug {
+    /// The listing's address.
+    fn list_url(&self) -> String;
+    /// A bearer token for the listing and its files (`None`: none sent).
+    fn token(&self) -> crate::door::Pending<'_, Option<String>>;
+}
 
 /// One entry of GitHub's folder listing.
 #[derive(Debug, Deserialize)]
@@ -41,9 +55,8 @@ fn list_url() -> String {
 /// Where files may come from: the repo's own raw files, or with
 /// `OXBOT_READY_BOTS_URL`, that address's host.
 fn allowed(download: &str, list: &str) -> bool {
-    let origin = |u: &str| u.splitn(4, '/').take(3).collect::<Vec<_>>().join("/");
     if std::env::var("OXBOT_READY_BOTS_URL").is_ok_and(|u| !u.trim().is_empty()) {
-        return origin(download) == origin(list);
+        return same_host(download, list);
     }
     download.starts_with(&format!("https://raw.githubusercontent.com/{}/", catalog::REPO))
 }
@@ -53,10 +66,20 @@ fn allowed(download: &str, list: &str) -> bool {
 /// # Errors
 /// The listing couldn't be read, or the copy couldn't be written. Files
 /// that couldn't be fetched keep their last copy.
-pub async fn refresh(http: &reqwest::Client, data_dir: &Path) -> anyhow::Result<usize> {
-    let list = list_url();
-    let entries: Vec<Entry> = http
-        .get(&list)
+pub async fn refresh(
+    http: &reqwest::Client,
+    data_dir: &Path,
+    source: Option<&dyn CatalogSource>,
+) -> anyhow::Result<usize> {
+    let (list, token) = match source {
+        Some(source) => (source.list_url(), source.token().await),
+        None => (list_url(), None),
+    };
+    let signed = |req: reqwest::RequestBuilder| match &token {
+        Some(token) => req.bearer_auth(token),
+        None => req,
+    };
+    let entries: Vec<Entry> = signed(http.get(&list))
         .header("Accept", "application/vnd.github+json")
         .send()
         .await?
@@ -79,11 +102,12 @@ pub async fn refresh(http: &reqwest::Client, data_dir: &Path) -> anyhow::Result<
         let text = match std::fs::read_to_string(cached.join(&e.name)) {
             Ok(text) if had.get(key) == Some(&e.sha) => text,
             _ => {
-                let Some(url) = e.download_url.as_deref().filter(|u| allowed(u, &list)) else {
+                let url = e.download_url.as_deref().map(|u| absolute(u, &list));
+                let Some(url) = url.filter(|u| if source.is_some() { same_host(u, &list) } else { allowed(u, &list) }) else {
                     tracing::warn!(file = %e.name, "a ready-made bot from somewhere else; skipped");
                     continue;
                 };
-                match fetch(http, url).await {
+                match fetch(signed(http.get(&url))).await {
                     Ok(text) => text,
                     Err(err) => {
                         tracing::warn!(file = %e.name, %err, "couldn't fetch a ready-made bot");
@@ -106,8 +130,26 @@ pub async fn refresh(http: &reqwest::Client, data_dir: &Path) -> anyhow::Result<
     Ok(count)
 }
 
-async fn fetch(http: &reqwest::Client, url: &str) -> anyhow::Result<String> {
-    let bytes = http.get(url).send().await?.error_for_status()?.bytes().await?;
+/// A `download_url` that's a path, on the listing's host.
+fn absolute(download: &str, list: &str) -> String {
+    if download.starts_with('/') {
+        format!("{}{download}", origin(list))
+    } else {
+        download.to_owned()
+    }
+}
+
+fn origin(u: &str) -> String {
+    u.splitn(4, '/').take(3).collect::<Vec<_>>().join("/")
+}
+
+/// A file from the listing's own host (a token goes nowhere else).
+fn same_host(download: &str, list: &str) -> bool {
+    origin(download) == origin(list)
+}
+
+async fn fetch(req: reqwest::RequestBuilder) -> anyhow::Result<String> {
+    let bytes = req.send().await?.error_for_status()?.bytes().await?;
     anyhow::ensure!(bytes.len() <= catalog::MAX_FILE, "too large");
     Ok(String::from_utf8(bytes.to_vec())?)
 }
@@ -146,11 +188,19 @@ mod tests {
     #[ignore = "reaches GitHub"]
     async fn downloads_the_repos_bots() {
         let dir = tempfile::tempdir().unwrap();
-        let count = refresh(&client(), dir.path()).await.unwrap();
+        let count = refresh(&client(), dir.path(), None).await.unwrap();
         assert!(count > 10, "{count}");
         assert_eq!(catalog::all(Some(dir.path())).len(), count);
         // A second time takes the copy for unchanged files.
-        assert_eq!(refresh(&client(), dir.path()).await.unwrap(), count);
+        assert_eq!(refresh(&client(), dir.path(), None).await.unwrap(), count);
+    }
+
+    #[test]
+    fn a_services_files_come_from_its_own_host() {
+        let list = "https://accounts.example/api/v1/home/catalog";
+        assert_eq!(absolute("/api/v1/home/catalog/a.md", list), "https://accounts.example/api/v1/home/catalog/a.md");
+        assert!(same_host(&absolute("/x/a.md", list), list));
+        assert!(!same_host("https://elsewhere.example/a.md", list), "its token goes nowhere else");
     }
 
     #[test]

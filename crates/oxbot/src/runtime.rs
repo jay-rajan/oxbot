@@ -57,6 +57,8 @@ pub struct ServerOptions {
     /// Where model requests go instead of `OpenRouter`, with a key its
     /// owner keeps current; `None`: `OpenRouter` with the kept key.
     pub model_service: Option<ModelService>,
+    /// Where Explore's ready-made bots come from; `None`: the public repo.
+    pub catalog: Option<Arc<dyn crate::ready_bots::CatalogSource>>,
 }
 
 /// A model service speaking `OpenRouter`'s API somewhere else, and the key
@@ -101,6 +103,7 @@ impl ServerOptions {
             sandbox: None,
             secrets: None,
             model_service: None,
+            catalog: None,
         }
     }
 }
@@ -139,6 +142,9 @@ pub struct RunningServer {
     pub home: Home,
     /// The device door, if this server has one.
     pub door: Option<Arc<crate::door::Door>>,
+    /// Notify it to read the ready-made bots again now (e.g. on waking:
+    /// a timer doesn't count time asleep).
+    pub ready_bots_now: Arc<tokio::sync::Notify>,
     home_computer_key: String,
     stop: oneshot::Sender<()>,
     task: JoinHandle<std::io::Result<()>>,
@@ -367,7 +373,8 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
     state.refresh_setup().await;
     load_key(&state);
     refresh_models_now_and_then(&state);
-    refresh_ready_bots_now_and_then(&state);
+    let ready_bots_now = Arc::new(tokio::sync::Notify::new());
+    refresh_ready_bots_now_and_then(&state, options.catalog.clone(), Arc::clone(&ready_bots_now));
     crate::notify::start(&state);
     // The door opens when the Mac is on an allowed network and a device is
     // paired, and keeps checking.
@@ -384,6 +391,7 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
         hub,
         home,
         door,
+        ready_bots_now,
         home_computer_key,
         stop,
         task,
@@ -450,7 +458,11 @@ fn refresh_models_now_and_then(state: &AppState) {
 /// Downloads Explore's ready-made bots at start, then every
 /// [`crate::ready_bots::EVERY`], and tells open Explores. Not in this
 /// crate's tests, which never reach the network.
-fn refresh_ready_bots_now_and_then(state: &AppState) {
+fn refresh_ready_bots_now_and_then(
+    state: &AppState,
+    source: Option<Arc<dyn crate::ready_bots::CatalogSource>>,
+    now: Arc<tokio::sync::Notify>,
+) {
     if cfg!(test) {
         return;
     }
@@ -458,7 +470,7 @@ fn refresh_ready_bots_now_and_then(state: &AppState) {
     tokio::spawn(async move {
         let http = crate::ready_bots::client();
         loop {
-            match crate::ready_bots::refresh(&http, &state.data_dir).await {
+            match crate::ready_bots::refresh(&http, &state.data_dir, source.as_deref()).await {
                 Ok(count) => {
                     tracing::info!(count, "ready-made bots up to date");
                     // Made for each viewer on the way out.
@@ -466,7 +478,10 @@ fn refresh_ready_bots_now_and_then(state: &AppState) {
                 }
                 Err(err) => tracing::warn!(%err, "ready-made bots not refreshed"),
             }
-            tokio::time::sleep(crate::ready_bots::EVERY).await;
+            tokio::select! {
+                () = tokio::time::sleep(crate::ready_bots::EVERY) => {}
+                () = now.notified() => {}
+            }
         }
     });
 }
