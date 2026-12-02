@@ -3273,3 +3273,35 @@ async fn held_card(hub: &Arc<Hub>) -> Approval {
     }
     panic!("no kid's message waited")
 }
+
+#[tokio::test]
+async fn a_page_that_doesnt_read_shows_mended_or_as_it_last_read_well() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bots = tmp.path().join("bots");
+    let mut all = testing::bots(&bots, &["stories"]);
+    all[0].view = Some("Stories".into());
+    let work = all[0].work_dir();
+    std::fs::create_dir_all(&work).unwrap();
+    let good = r#"{"layout": "reader", "story": {"title": "Ep 4", "pages": ["The end."]}}"#;
+    std::fs::write(work.join("view.json"), good).unwrap();
+    let fake = Arc::new(FakeBots::new(&bots, Tool::None));
+    let config = testing::config(&bots, &tmp.path().join("home"), &fake, None);
+    let hub = Hub::new(all, Store::open_in_memory().unwrap(), config);
+    let jay = Viewer::device("Jay");
+    assert_eq!(hub.bot_view("stories", &jay).unwrap().as_deref(), Some(good));
+
+    // A quote left unescaped (Episode 5): shown mended.
+    std::fs::write(
+        work.join("view.json"),
+        r#"{"layout": "reader", "story": {"title": "Ep 5", "pages": ["Pip whispered. "Goodnight, Moth.""]}}"#,
+    )
+    .unwrap();
+    let shown = hub.bot_view("stories", &jay).unwrap().unwrap();
+    let page: serde_json::Value = serde_json::from_str(&shown).unwrap();
+    assert_eq!(page["story"]["pages"][0], "Pip whispered. \"Goodnight, Moth.\"");
+
+    // Cut off mid-write: the last good one, never stuck on "updating".
+    std::fs::write(work.join("view.json"), r#"{"layout": "reader", "story": {"title": "Ep 6", "pa"#).unwrap();
+    assert_eq!(hub.bot_view("stories", &jay).unwrap().as_deref(), Some(good));
+    hub.shutdown().await;
+}

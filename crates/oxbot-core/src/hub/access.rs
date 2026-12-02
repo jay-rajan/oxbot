@@ -219,14 +219,24 @@ impl Hub {
             return Ok(None);
         }
         for path in [bot.view_data_file(), bot.view_file()] {
-            let Ok(file) = std::fs::File::open(path) else {
+            let Ok(file) = std::fs::File::open(&path) else {
                 continue;
             };
             let mut text = String::new();
             let _ = file.take(256 * 1024).read_to_string(&mut text);
-            if !text.trim().is_empty() {
-                return Ok(Some(text));
+            if text.trim().is_empty() {
+                continue;
             }
+            // A data page that doesn't read (a slip, or half written mid-turn)
+            // shows mended, else as it last read well: never stuck.
+            return Ok(Some(match crate::view::read(&text) {
+                crate::view::Read::Good(text) => {
+                    keep_good(&path, &text);
+                    text
+                }
+                crate::view::Read::Mended(text) => text,
+                crate::view::Read::Broken(_) => std::fs::read_to_string(good_copy(&path)).unwrap_or(text),
+            }));
         }
         Ok(None)
     }
@@ -819,6 +829,20 @@ impl Hub {
     }
 }
 
+/// Where a page's last good version is kept: beside it, hidden.
+pub(super) fn good_copy(page: &std::path::Path) -> std::path::PathBuf {
+    let name = page.file_name().and_then(|n| n.to_str()).unwrap_or("view.json");
+    page.with_file_name(format!(".{name}.good"))
+}
+
+/// Keeps `text` as the page's last good version (when it changed).
+pub(super) fn keep_good(page: &std::path::Path, text: &str) {
+    let copy = good_copy(page);
+    if std::fs::read_to_string(&copy).ok().as_deref() != Some(text) {
+        let _ = std::fs::write(copy, text);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -1085,3 +1109,4 @@ mod tests {
         assert!(hub.locked_message("garden", &sam).is_none());
     }
 }
+

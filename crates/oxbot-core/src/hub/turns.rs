@@ -488,6 +488,74 @@ impl Hub {
         Ok(())
     }
 
+    /// The pushback line for `text`, a person's message to `bot` at
+    /// `user_seq`, when it pushes back on an answer the bot gave; noted in
+    /// the chat (see `pushback`).
+    fn pushback_line(&self, bot: &Bot, text: &str, user_seq: u64) -> Option<String> {
+        let earlier = self
+            .store
+            .history_page(&bot.id, Some(user_seq), 40)
+            .map(|page| page.events)
+            .unwrap_or_default();
+        let before = earlier.iter().rev().find_map(|e| match &e.kind {
+            EventKind::UserMessage { text, .. } => Some(text.as_str()),
+            _ => None,
+        });
+        let answered = earlier
+            .iter()
+            .any(|e| matches!(e.kind, EventKind::AssistantMessage { .. }));
+        if !answered || !super::pushback::is_pushback(text, before) {
+            return None;
+        }
+        tracing::info!(bot = %bot.id, "pushed back: looking again on a stronger model");
+        let _ = self.record(
+            &bot.id,
+            EventKind::Note {
+                text: "Looking again from scratch, with a stronger AI model.".to_owned(),
+            },
+        );
+        Some(super::pushback::line())
+    }
+
+    /// oxbot's lines at the end of every message to `bot`, from `asker`:
+    /// who's writing, the date and time, links and a page that didn't work
+    /// last time, and its page.
+    fn turn_notes(&self, bot: &Bot, asker: Option<&crate::id::PersonId>) -> String {
+        let mut notes = String::new();
+        // Who is writing and what they let bots know about them (never
+        // their name), and for a kid, how to answer them.
+        for line in self.asker_lines(asker) {
+            notes.push_str("\n\n");
+            notes.push_str(&line);
+        }
+        // The home's date and time, and "the last N days" worked out:
+        // models otherwise count from their training year, or forward.
+        notes.push_str("\n\n");
+        notes.push_str(&crate::prompt::date_line(
+            self.local_now(),
+            &self.config.zone.name(),
+        ));
+        // Links it gave last time that don't open (see `links`).
+        if let Some(note) = Self::take_link_note(&bot.id) {
+            notes.push_str("\n\n");
+            notes.push_str(&note);
+        }
+        // Its page doesn't read (see `checkpoints`): said with every
+        // message until it does, so "fix the page" works, and so does
+        // anything else that touches it.
+        if let Some(note) = Self::take_page_note(&bot.id).or_else(|| crate::prompt::page_broken_line(bot)) {
+            notes.push_str("\n\n");
+            notes.push_str(&note);
+        }
+        // A bot with a page keeps it in step with the chat: said once in
+        // its instructions isn't enough for every model.
+        if let Some(line) = crate::prompt::page_reminder(bot, self.week_start()) {
+            notes.push_str("\n\n");
+            notes.push_str(&line);
+        }
+        notes
+    }
+
     async fn deliver(
         self: &Arc<Self>,
         bot: &Bot,
@@ -503,10 +571,7 @@ impl Hub {
             relayed,
         } = *sent;
         let scheduled = self.note_scheduled(bot, origin, relayed)?;
-        let user_seq = match recorded {
-            Some(seq) => seq,
-            None => self.record_message(&bot.id, sent)?,
-        };
+        let user_seq = if let Some(seq) = recorded { seq } else { self.record_message(&bot.id, sent)? };
         let mut origin = origin.clone();
         if origin.root.is_none() {
             origin.root = Some((bot.id.clone(), user_seq));
@@ -555,57 +620,15 @@ impl Hub {
             }
             message.push_str(&crate::attach::note(from, files, &bot.work_dir()));
         }
-        // What the person lets bots know about them (never their name),
-        // and for a kid, how to answer them.
-        for line in self.asker_lines(origin.asker()) {
-            message.push_str("\n\n");
-            message.push_str(&line);
-        }
         // Pushed back on ("that's wrong", asked again): look again afresh,
         // on a stronger model (the Router sees the mark).
-        if from.is_some() && !relayed && scheduled.is_none() {
-            let earlier = self
-                .store
-                .history_page(&bot.id, Some(user_seq), 40)
-                .map(|page| page.events)
-                .unwrap_or_default();
-            let before = earlier.iter().rev().find_map(|e| match &e.kind {
-                EventKind::UserMessage { text, .. } => Some(text.as_str()),
-                _ => None,
-            });
-            let answered = earlier
-                .iter()
-                .any(|e| matches!(e.kind, EventKind::AssistantMessage { .. }));
-            if answered && super::pushback::is_pushback(text, before) {
-                tracing::info!(bot = %bot.id, "pushed back: looking again on a stronger model");
-                let _ = self.record(
-                    &bot.id,
-                    EventKind::Note {
-                        text: "Looking again from scratch, with a stronger AI model.".to_owned(),
-                    },
-                );
-                message.push_str("\n\n");
-                message.push_str(&super::pushback::line());
-            }
-        }
-        // The home's date and time, and "the last N days" worked out:
-        // models otherwise count from their training year, or forward.
-        message.push_str("\n\n");
-        message.push_str(&crate::prompt::date_line(
-            self.local_now(),
-            &self.config.zone.name(),
-        ));
-        // Links it gave last time that don't open (see `links`).
-        if let Some(note) = Self::take_link_note(&bot.id) {
-            message.push_str("\n\n");
-            message.push_str(&note);
-        }
-        // A bot with a page keeps it in step with the chat: said once in
-        // its instructions isn't enough for every model.
-        if let Some(line) = crate::prompt::page_reminder(bot, self.week_start()) {
+        if from.is_some() && !relayed && scheduled.is_none()
+            && let Some(line) = self.pushback_line(bot, text, user_seq)
+        {
             message.push_str("\n\n");
             message.push_str(&line);
         }
+        message.push_str(&self.turn_notes(bot, origin.asker()));
         let turn = TurnInput {
             text: message,
             user_seq,

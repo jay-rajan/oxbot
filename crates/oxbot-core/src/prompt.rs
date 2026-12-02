@@ -404,6 +404,21 @@ pub fn system_prompt(bot: &Bot, caps: Capabilities) -> String {
     p
 }
 
+/// For a bot whose page file doesn't read (and can't be mended): what's
+/// wrong, so it fixes it. `None` when it reads, or there's no data page.
+#[must_use]
+pub fn page_broken_line(bot: &Bot) -> Option<String> {
+    let text = std::fs::read_to_string(bot.view_data_file()).ok()?;
+    let crate::view::Read::Broken(why) = crate::view::read(&text) else {
+        return None;
+    };
+    Some(format!(
+        "[oxbot] Your page file (view.json) isn't valid JSON, so the app shows its last good version: {why}. \
+         Fix it first: write the whole file again as valid JSON (escape every \" inside text as \\\"), keeping \
+         everything on it."
+    ))
+}
+
 #[cfg(test)]
 mod tests {
 
@@ -578,3 +593,4 @@ mod tests {
         assert!(p.ends_with("The user's instructions for you:\nPlan the week.\n"));
     }
 }
+

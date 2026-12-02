@@ -145,10 +145,19 @@ export function BotPage() {
           </div>
         ) : shown ? (
           <PageView key={id} page={shown} ctx={ctx} />
-        ) : brokenPage(text) ? (
+        ) : brokenPage(text) && busy ? (
           <p className="botpage-empty">
             {info.name} is updating the {info.view.toLowerCase()}…
           </p>
+        ) : brokenPage(text) ? (
+          // Not working on it, and it doesn't read (the home shows the last
+          // good one when it has one): say so, and ask in one tap.
+          <div className="botpage-empty" id="botPageBroken" role="alert">
+            <p>The {info.view.toLowerCase()} page didn't save properly.</p>
+            <Button kind="primary" onClick={() => ctx.say(`Please fix the ${(info.view ?? "").toLowerCase()} page.`)}>
+              Ask {info.name} to fix it
+            </Button>
+          </div>
         ) : (
           <article className="botpage-doc md">
             <MdView text={text} />

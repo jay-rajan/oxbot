@@ -311,3 +311,112 @@ mod tests {
         assert_eq!(items.len(), 1, "only the note stays");
     }
 }
+
+/// What reading a page file found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Read {
+    /// It reads as it is.
+    Good(String),
+    /// It didn't, but a slip was mended (an unescaped quote, a trailing
+    /// comma, a raw line break in a string): the mended text.
+    Mended(String),
+    /// It doesn't read, and couldn't be mended: why, with where.
+    Broken(String),
+}
+
+/// Reads a page file's text: as it is, mended, or broken. Only data pages
+/// (text starting `{`) are checked; Markdown is always good.
+#[must_use]
+pub fn read(text: &str) -> Read {
+    if !text.trim_start().starts_with('{') {
+        return Read::Good(text.to_owned());
+    }
+    let Err(err) = serde_json::from_str::<Value>(text) else {
+        return Read::Good(text.to_owned());
+    };
+    let mended = mend(text);
+    if let Ok(v) = serde_json::from_str::<Value>(&mended) {
+        return Read::Mended(serde_json::to_string_pretty(&v).unwrap_or(mended));
+    }
+    let line = text.lines().nth(err.line().saturating_sub(1)).unwrap_or_default();
+    let col = err.column().saturating_sub(1);
+    let near: String = line.chars().skip(col.saturating_sub(40)).take(80).collect();
+    Read::Broken(format!("{err}, near: {near}"))
+}
+
+/// Mends what models get wrong writing JSON by hand: a `"` inside a string
+/// left unescaped (a quote is the string's end only when what follows it
+/// could follow a string), raw line breaks and tabs inside strings, and a
+/// comma before `}` or `]`.
+fn mend(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len() + 16);
+    let mut in_str = false;
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        if in_str {
+            match c {
+                '\\' => {
+                    out.push(c);
+                    if let Some(&next) = chars.get(i + 1) {
+                        out.push(next);
+                        i += 1;
+                    }
+                }
+                '"' => {
+                    let next = chars[i + 1..].iter().find(|c| !c.is_whitespace()).copied();
+                    if matches!(next, None | Some(',' | '}' | ']' | ':')) {
+                        in_str = false;
+                        out.push('"');
+                    } else {
+                        out.push_str("\\\"");
+                    }
+                }
+                '\n' => out.push_str("\\n"),
+                '\r' => {}
+                '\t' => out.push_str("\\t"),
+                _ => out.push(c),
+            }
+        } else {
+            match c {
+                '"' => {
+                    in_str = true;
+                    out.push(c);
+                }
+                ',' => {
+                    let next = chars[i + 1..].iter().find(|c| !c.is_whitespace()).copied();
+                    if !matches!(next, Some('}' | ']')) {
+                        out.push(c);
+                    }
+                }
+                _ => out.push(c),
+            }
+        }
+        i += 1;
+    }
+    out
+}
+
+#[cfg(test)]
+mod read_tests {
+    use super::*;
+
+    #[test]
+    fn a_quote_left_unescaped_in_a_story_is_mended() {
+        let broken = r#"{"layout": "reader", "story": {"title": "Ep 5", "pages": ["\"Goodnight,\" Pip whispered. "Goodnight, Moth.\""]}}"#;
+        let Read::Mended(text) = read(broken) else { panic!("{:?}", read(broken)) };
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(v["story"]["pages"][0], "\"Goodnight,\" Pip whispered. \"Goodnight, Moth.\"");
+    }
+
+    #[test]
+    fn line_breaks_and_trailing_commas_are_mended_and_good_pages_left_alone() {
+        let Read::Mended(text) = read("{\"layout\": \"checklist\", \"title\": \"Two\nlines\", \"sections\": [],}") else { panic!() };
+        assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["title"], "Two\nlines");
+        let good = "{\"layout\": \"plan\"}";
+        assert_eq!(read(good), Read::Good(good.to_owned()));
+        assert_eq!(read("# Notes\n- a"), Read::Good("# Notes\n- a".to_owned()));
+        assert!(matches!(read("{\"layout\": \"plan\", \"days\": {"), Read::Broken(_)), "cut off: not guessed");
+    }
+}
