@@ -13,7 +13,7 @@ lag for weeks. Everything else ships without the stores.
 
 | Change | Lives in | Needs a store release? | How it ships |
 |---|---|---|---|
-| Ready-made bots: catalog, instructions, pages | `oxbot-bots`, read by each home | No | The home reads the catalog |
+| Ready-made bots: catalog, instructions, pages | oxbot-cloud accounts (`catalog_bots`, edited in its admin); `oxbot-bots` keeps the format and two starters for a Mac | No | Homes read the catalog hourly and on waking |
 | Home behavior: schedules, idle, sync, tools, pacing | The home (this repo's server crates, oxbot-cloud's home image) | No | New home image; homes move to it when they restart |
 | Plans, prices, trials, AI allowance | oxbot-cloud accounts | No | Deploy accounts or change a setting |
 | AI provider (OpenRouter → Vertex AI) | oxbot-cloud Router (and little in the home) | No | Deploy the Router |
@@ -83,9 +83,86 @@ home starts fresh on it (`families/compute.py`, `update_image`). A home that's
 awake moves on a later wake. So a home release reaches every family within
 about a day, with no store involved.
 
+- A home that goes idle while behind (a new image, boot script or machine)
+  isn't suspended: it powers off and accounts starts it on the current one
+  two minutes later, while nobody waits, so a family's next wake is a quick
+  resume (~15 s), not a fresh start (~65 s). Stopping a VM by hand and
+  starting it with `gcloud` skips the image switch: wake it through accounts
+  (open the app) instead.
 - Test a new home image on our own home first (switch it by hand), then set
   `home_image` for everyone.
 - The home must keep working with apps already in families' hands (above).
+
+## Rules for bots
+
+What every bot is told, and what the home holds it to. The home enforces
+what it can in code; the prompt says the rest. Prefer code: models forget.
+
+**Who it's talking to.** Every message says who is writing (by stand-in
+name: real names never reach the model) and whether they're a grown-up or a
+child. A bot made for one person (a child's homework helper) answers
+whoever writes as themselves (`hub/kids.rs`, `who_line`).
+
+**Its page is data, kept as rows.** Bots don't write page files. Every bot
+shares four types in the home's database, each row tagged with its bot
+(`store/bot_data.rs`, migration 36):
+
+| Type | Table | Shown as | Bots |
+|---|---|---|---|
+| Documents | `documents` | reader | Bedtime Stories |
+| Lists | `list_items` | checklist, cards | Movie Finder, the checklists and cards bots |
+| Logs | `log_entries` | calendar (next: tracker, feed) | Calorie Tracker (to move) |
+| Plans | `plan_steps` | plan, trail | Trip and Study planners (to move) |
+
+`bot_pages` says which type a bot's page holds and how it shows (its
+layout). Storing is one part, showing another: the home builds the page the
+app draws from the rows (`bot_pages.rs`), so a custom layout for one bot
+reads the same rows. A type that doesn't fit becomes a new table beside
+these; `extra` (JSON) holds a field until it earns a column. Bots change
+rows through tools (`doc_add`, `list_add`, `page_set`, …), one item at a
+time, each checked as it's kept, so a page can't break. An old `view.json`
+moves into rows by itself the first time it's read; the file stays, unread.
+Layouts still on files (calendar, plan, trail) are mended when a model
+writes bad JSON, shown as they last read well, and the bot is asked once to
+fix them (`view::read`, `checkpoints.rs`).
+
+**Links are tested.** Only links the bot opened and saw load; a post's own
+page, never a search. After each turn the home opens every new link
+(`linkcheck.rs`); a dead one comes off the page, the chat says so, and the
+bot is asked at once to find the real page. Sites that refuse checks
+(403, 429) are left alone.
+
+**Math is LaTeX** (`\( \frac{3}{4} \)`, `\[ … \]`); the app draws it.
+
+**A photo of someone's work** is written out as read, answer by answer,
+before it's marked; unclear writing is asked about, not guessed.
+
+**Pushback gets a fresh look.** "That's wrong", "you didn't help", or the
+same question again (spotted in code, no model): the bot is told to set
+aside what it found and look again, and that one turn runs on Flash; the
+next goes back to Lite (`hub/pushback.rs`, the Router's `pushed_back`).
+Photos the family sends are read by Flash too.
+
+**Programs in a cloud home run without asking**: its sandbox (bubblewrap)
+gives them the bot's folder only and no network. A Mac still asks.
+
+## Working in this repo
+
+- **Tests need Codex 0.148.** Without it, every test that runs a bot skips
+  and says so, and a skip hides failures. Run them with the pinned one:
+  `OXBOT_CODEX=$PWD/target/tools-bundle/codex/bin/codex cargo test`
+  (`scripts/fetch-tools.sh` fetches it). Homebrew's `codex` is newer and
+  isn't used.
+- **Commit only your own changes.** Others may have work in progress in the
+  same tree: stage your files by name, never `git add -A`, and check a
+  shared file's diff for lines that aren't yours. Test what you staged with
+  the rest set aside (`git stash push --keep-index --include-untracked`,
+  test, `git stash pop`).
+- **Build a home image from a clean copy** of the commit, so nobody's
+  unfinished work ships: `git worktree add --detach /tmp/oxbot-clean HEAD`,
+  then `OXBOT_SRC=/tmp/oxbot-clean home/build.sh x64 push` in oxbot-cloud;
+  its log must name the commit without `-dirty`. Remove the worktree after.
+- Don't run `cargo fmt` over whole crates: the tree isn't fmt-clean.
 
 ## Terms and privacy must stay true
 
