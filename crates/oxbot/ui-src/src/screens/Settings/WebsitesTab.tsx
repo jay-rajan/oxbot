@@ -1,9 +1,10 @@
 // Settings → Websites: one list. The home's sites (shared bots) first, then
 // the owner's private ones (their private bots ask for those themselves;
 // nobody else has any). A home
-// row's actions are on the row: Fine-grained control, Open, Sign out (Open
-// and Sign out only on the home computer); a private row's only action is
-// Share with the home.
+// row's actions are on the row: Fine-grained control, Open (only on the
+// home computer) and Sign out (there, or by an administrator anywhere: a
+// cloud home has no home computer); a private row's only action is Share
+// with the home. Each sign-in is remembered until someone signs out of it.
 import { useApp, useSel } from "../../app/context";
 import { Button, Checkbox, cx, Hint, List, ListRow, Note, Section } from "../../components/ui";
 import type { SiteInfo } from "../../net/protocol";
@@ -29,6 +30,8 @@ const NO_SITES: SiteInfo[] = [];
 export function WebsitesTab({ hidden }: { hidden: boolean }) {
   const { send } = useApp();
   const homeComputer = useSel((s) => !!s.connection.settings?.home_computer);
+  const admin = useSel((s) => !!s.connection.settings?.admin);
+  const canSignOut = homeComputer || admin;
   const homeSites = useSel((s) => s.home.homeSites);
   // Only the owner of the home computer has private sign-ins.
   const ownsHome = useSel((s) => !!s.connection.settings?.owner);
@@ -40,14 +43,14 @@ export function WebsitesTab({ hidden }: { hidden: boolean }) {
   const mineAll = useArm();
   const rows = siteRows(homeSites, mySites, fineSites);
 
-  const homeAll = homeSites.length > 0 && homeComputer;
+  const homeAll = homeSites.length > 0 && canSignOut;
   return (
     <div id="setSignins" className="settings-pane" role="tabpanel" hidden={hidden}>
       <Section>
         <Hint id="siteHint">
           {ownsHome
-            ? "Bots ask you to sign in when a website needs it; shared bots then use it. Private bots ask for their own."
-            : "Bots use the home browser and the websites the home is signed in to."}
+            ? "Bots ask you to sign in when a website needs it; shared bots then use it. Private bots ask for their own. Sign-ins are remembered until you sign out of them here."
+            : "Bots use the home browser and the websites the home is signed in to. Sign-ins are remembered until someone signs out of them here."}
         </Hint>
       </Section>
       <Section>
@@ -68,7 +71,7 @@ export function WebsitesTab({ hidden }: { hidden: boolean }) {
                 className={cx("site-row", mine && "private")}
                 lead={<SiteMark s={s} />}
                 title={s.site}
-                sub={mine ? `Private: your bots${since}` : stepOnly ? "Not signed in" : `Shared bots${since}`}
+                sub={mine ? `Private: your bots · remembered${since}` : stepOnly ? "Not signed in" : `Shared bots · remembered${since}`}
                 trail={
                   mine ? (
                     // The home computer says when it's shared (or why it couldn't be).
@@ -91,12 +94,14 @@ export function WebsitesTab({ hidden }: { hidden: boolean }) {
                       >
                         Fine-grained control
                       </Checkbox>
-                      {/* Only the home computer may open or sign the home browser out. */}
-                      {!stepOnly && homeComputer ? (
+                      {/* Only the home computer opens the home browser; it or an administrator signs it out. */}
+                      {!stepOnly && canSignOut ? (
                         <>
-                          <Button kind="quiet" size="sm" onClick={() => send({ type: "open_site", site: s.site, mine: false })}>
-                            Open
-                          </Button>
+                          {homeComputer ? (
+                            <Button kind="quiet" size="sm" onClick={() => send({ type: "open_site", site: s.site, mine: false })}>
+                              Open
+                            </Button>
+                          ) : null}
                           <Button
                             kind="quiet"
                             size="sm"

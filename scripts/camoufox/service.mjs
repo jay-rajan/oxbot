@@ -2,6 +2,10 @@
 import { createInterface } from "node:readline";
 import { resolve } from "node:path";
 import { Adapter } from "./adapter.mjs";
+import {
+  restoreSessionCookies,
+  saveSessionCookies,
+} from "./session-cookies.mjs";
 const options = {};
 for (let i = 2; i < process.argv.length; i += 2) {
   const name = {
@@ -24,12 +28,20 @@ if (!options.bundle || !options.profile)
   throw new Error("Missing browser bundle/profile");
 const emit = (value) => process.stdout.write(JSON.stringify(value) + "\n");
 const adapter = await Adapter.start(options, emit);
+// Sign-ins kept in session cookies outlast the browser (session-cookies.mjs).
+await restoreSessionCookies(adapter.context, options.profile).catch(() => 0);
+const keepSessions = () =>
+  saveSessionCookies(adapter.context, options.profile).catch(() => 0);
+const keeper = setInterval(keepSessions, 3 * 60 * 1000);
+keeper.unref();
 let stopping = false,
   queue = Promise.resolve();
 const stop = async () => {
   if (stopping) return;
   stopping = true;
   adapter.closing = true;
+  clearInterval(keeper);
+  await keepSessions();
   await adapter.runtime.close().catch(() => {});
   emit({ event: "closed" });
   process.stdin.destroy();
@@ -78,6 +90,9 @@ try {
             );
           }),
         ]).finally(() => clearTimeout(timer));
+        // A sign-out or new cookies: the kept sessions follow at once.
+        if (message.method === "sign_out_site" || message.method === "add_cookies")
+          await keepSessions();
         if (message.id !== undefined) emit({ id: message.id, result });
       } catch (error) {
         if (message.id !== undefined)
