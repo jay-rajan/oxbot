@@ -4,7 +4,8 @@
 //! tab on Google's site), which websites refuse `page_steps` (set to fine-grained
 //! control by the owner in Settings → Websites; every other website allows
 //! it), and the approval request before a bot runs a
-//! small script in its folder (Yes · Always for this bot · No).
+//! small script in its folder (Yes · Always for this bot · No), which a
+//! home with its own sandbox for programs (a cloud home) never asks.
 
 use std::sync::Arc;
 
@@ -146,6 +147,12 @@ impl Hub {
         }
     }
 
+    /// Whether bots' programs run in a sandbox the home brings (a cloud
+    /// home's: the bot's folder only, no network), not the Mac's.
+    pub(super) fn programs_contained(&self) -> bool {
+        self.config.openrouter.as_ref().is_some_and(|p| p.sandbox.is_some())
+    }
+
     /// The gate's answer before a program runs in `bot`'s folder: the
     /// card (a kid's goes to a parent), or yes at once if the bot has an
     /// Always rule for small scripts and its session hasn't read untrusted
@@ -163,6 +170,12 @@ impl Hub {
                 r.and_then(|r| r.origin.asker().cloned()),
             )
         };
+        // A home that runs programs in a sandbox of its own (a cloud home:
+        // only the bot's folder, no network, nothing else on the machine)
+        // never asks: a program can't reach anything a question protects.
+        if self.programs_contained() {
+            return Ok(Decision::Allow);
+        }
         if taint.is_none() && self.store.allow_rule_matches(&bot.id, &script_rule())? {
             tracing::info!(bot = %bot.id, "a small script, allowed by a rule");
             self.record(
@@ -176,7 +189,8 @@ impl Hub {
             return Ok(Decision::Allow);
         }
         let mut ask = policy::script_ask(&bot.name, program);
-        ask.answerer = asker.as_ref().and_then(|p| self.answerer_for(p));
+        // A kid's goes to the administrators (see `open_card`).
+        ask.answerer.clone_from(&asker);
         if let Some(read) = taint {
             // The card says why an Always rule didn't apply.
             ask.detail = Some(format!(
@@ -413,6 +427,27 @@ mod tests {
             hub.steps_not_allowed(Some("https://shop.example.com/p/1")),
             None
         );
+    }
+
+    #[tokio::test]
+    async fn a_home_with_its_own_sandbox_runs_programs_without_asking() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bots = tmp.path().join("bots");
+        let all = crate::testing::bots(&bots, &["stories"]);
+        let fake = Arc::new(crate::testing::FakeBots::new(&bots, crate::testing::Tool::None));
+        let mut config = crate::testing::config(&bots, &tmp.path().join("home"), &fake, None);
+        // A Mac: programs ask.
+        let mac = Hub::new(all.clone(), crate::store::Store::open_in_memory().unwrap(), config.clone());
+        assert!(!mac.programs_contained());
+        // A cloud home brings its own sandbox: they don't.
+        if let Some(parts) = config.openrouter.as_mut() {
+            parts.sandbox = Some(Arc::new(oxbot_loop::tools::program::MacSandbox));
+        }
+        let cloud = Hub::new(all.clone(), crate::store::Store::open_in_memory().unwrap(), config);
+        assert!(cloud.programs_contained());
+        let decision = cloud.script_permission(&all[0], "python3 fix_page.py").await.unwrap();
+        assert!(matches!(decision, Decision::Allow), "{decision:?}");
+        assert!(cloud.pending_approvals().is_empty(), "no card");
     }
 
     #[test]

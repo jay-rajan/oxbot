@@ -401,9 +401,15 @@ impl Hub {
             central: self.run_bot(key.as_str()).is_ok_and(|b| b.is_central()),
             browser: self.trial_browser(&key).is_some(),
             calendar: false,
+            // A trial never writes to the family's real calendar.
+            add_event: false,
             notes: false,
             meals: false,
             groceries: false,
+            documents: false,
+            lists: false,
+            logs: false,
+            plans: false,
         };
         let (ok, text) = match tools::check_call(&name, &args, set) {
             Ok(()) => self.trial_tool(&key, &name, &args).await,

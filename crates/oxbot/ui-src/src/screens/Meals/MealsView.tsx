@@ -3,9 +3,9 @@
 // the meals need goes on Groceries. Under 900px the week is a list of days.
 import { useEffect, useMemo, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, IconButton, MenuIcon } from "../../components/ui";
-import { addDays, weekday, weekStart } from "../../state/calendar";
-import { byDaySlot, SLOTS } from "../../state/meals";
+import { Button, Fab, IconButton, MenuIcon } from "../../components/ui";
+import { addDays, shortDay, weekStart } from "../../state/calendar";
+import { byDaySlot, recipeLink, SLOTS } from "../../state/meals";
 import { local } from "../../state/store";
 import { longDay, today } from "../Calendar/CalendarView";
 import { HomeMode } from "../Calendar/HomeMode";
@@ -14,7 +14,6 @@ import { type MealDraft, MealDialog, SLOT_NAME } from "./MealDialog";
 import "../Calendar/calendar.css";
 import "./meals.css";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export function MealsView() {
   const { send, dispatch } = useApp();
@@ -40,12 +39,23 @@ export function MealsView() {
     const dishes = plan.get(day)?.[slot as (typeof SLOTS)[number]] ?? [];
     return (
     <div className="meal-cell">
-      {dishes.map((m) => (
-        <button key={m.id} type="button" className="meal" title={m.meal.notes || m.meal.title} onClick={() => setDraft({ day, slot, meal: m })}>
-          <span className="meal-title">{m.meal.title}</span>
-          {m.meal.people.length ? <span className="meal-who">{m.meal.people.join(", ")}</span> : null}
-        </button>
-      ))}
+      {dishes.map((m) => {
+        const recipe = recipeLink(m.meal.notes);
+        return (
+          <div key={m.id} className="meal-dish">
+            <button type="button" className="meal" title={m.meal.notes || m.meal.title} onClick={() => setDraft({ day, slot, meal: m })}>
+              <span className="meal-title">{m.meal.title}</span>
+              {m.meal.people.length ? <span className="meal-who">{m.meal.people.join(", ")}</span> : null}
+            </button>
+            {/* The recipe opens in the phone's browser. */}
+            {recipe ? (
+              <a className="meal-recipe" href={recipe} target="_blank" rel="noreferrer" aria-label={`The recipe for ${m.meal.title}`}>
+                Recipe ↗
+              </a>
+            ) : null}
+          </div>
+        );
+      })}
       {/* Another dish for a meal that has one: a small line, not a box. */}
       <button type="button" className={`meal-add${dishes.length ? " more" : ""}`} aria-label={`Add ${SLOT_NAME[slot]?.toLowerCase()} on ${longDay(day)}`} onClick={() => setDraft({ day, slot })}>
         {dishes.length ? "+ Add" : "+"}
@@ -60,8 +70,10 @@ export function MealsView() {
         <IconButton className="menu cal-menu" label="Bots" onClick={() => dispatch(local("ui/side", { open: true }))}>
           <MenuIcon />
         </IconButton>
-        <HomeIcon id="home-meals" />
-        <h1>Meal Plan</h1>
+        <div className="page-who">
+          <HomeIcon id="home-meals" />
+          <h1>Meal Plan</h1>
+        </div>
         <HomeMode where="view" view="Plan" />
         <span className="cal-break" aria-hidden="true" />
         <div className="cal-range">
@@ -85,7 +97,7 @@ export function MealsView() {
                 <span className="meal-slot" />
                 {days.map((d) => (
                   <span key={d} className={`meal-day${d === now ? " today" : ""}`} role="columnheader">
-                    <span className="cal-wd">{WEEKDAYS[weekday(d)]}</span> <span className="cal-dn">{Number(d.slice(8))}</span>
+                    <span className="cal-wd">{shortDay(d)}</span> <span className="cal-dn">{Number(d.slice(8))}</span>
                   </span>
                 ))}
               </div>
@@ -117,7 +129,10 @@ export function MealsView() {
               ))}
             </div>
         </div>
+        <div className="fab-room" />
       </div>
+      {/* New dish: today's dinner, or the first day of the week shown. */}
+      <Fab id="newMeal" label="Add a meal" onClick={() => setDraft({ day: now >= from && now <= to ? now : from, slot: "dinner" })} />
       <MealDialog draft={draft} onClose={() => setDraft(null)} />
     </main>
   );

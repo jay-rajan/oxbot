@@ -1,11 +1,15 @@
 // Settings → General: what's missing on the home computer, notifications,
 // the home's AI account, startup, and about.
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { TOUR_EVENT } from "../../components/Tour";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Banner, Button, cx, Field, Hint, Input, pct, Section, Select, Switch, vars } from "../../components/ui";
+import { Banner, Button, cx, Field, Hint, Input, Section, Segmented, Select, Switch, vars } from "../../components/ui";
+import { countryOptions, deviceCountry } from "./countries";
+import type { WeekStart } from "../../net/protocol";
 import { local } from "../../state/store";
+import { deviceBridge } from "../../web/address";
 import { isOwner } from "../Compare/devTools";
-import { fixParts, missingChecks, money, setupReady } from "./format";
+import { fixParts, missingChecks, setupReady } from "./format";
 
 export const KEYCHAIN_WAITING = "Waiting for the Mac's Keychain: allow oxbot in the dialog.";
 
@@ -66,6 +70,11 @@ function SetupSection() {
   );
 }
 
+const WEEK_STARTS = [
+  ["sunday", "Sunday"],
+  ["monday", "Monday"],
+] as const;
+
 // The home's area: one for the whole home, which bots use for local results
 // (weather, shops, events). Administrators change it; everyone sees it.
 function HomeSection() {
@@ -93,6 +102,18 @@ function HomeSection() {
       ) : (
         <Hint id="homeAreaView">{area ? `Home area: ${area}. Set by the home's administrators.` : "No home area yet. The home's administrators set it."}</Hint>
       )}
+      <CountryField />
+      <Field label="Weeks start on" hint={settings.admin ? "For every calendar in the home, and the bots' plans." : "Set by the home's administrators."}>
+        <Segmented<WeekStart>
+          id="weekStart"
+          name="weekStart"
+          label="Weeks start on"
+          options={WEEK_STARTS}
+          value={settings.week_start ?? "sunday"}
+          disabled={!settings.admin}
+          onChange={(day) => send({ type: "set_week_start", day })}
+        />
+      </Field>
     </Section>
   );
 }
@@ -136,6 +157,38 @@ function BotsSection() {
   );
 }
 
+// The home's country: bots use its money, units, holidays and shops. Not
+// chosen yet, the device's own country is offered with a Save button.
+function CountryField() {
+  const { send } = useApp();
+  const settings = useSel((s) => s.connection.settings);
+  const saved = settings?.home_country ?? "";
+  const [draft, setDraft] = useState(saved || deviceCountry());
+  useEffect(() => setDraft(saved || deviceCountry()), [saved]);
+  const [options] = useState(countryOptions);
+  if (!settings) return null;
+  const name = options.find(([c]) => c === saved)?.[1];
+  if (!settings.admin)
+    return <Hint id="homeCountryView">{name ? `Country: ${name}. Set by the home's administrators.` : "No country yet. The home's administrators set it."}</Hint>;
+  return (
+    <form className="home-area" onSubmit={(e) => (e.preventDefault(), send({ type: "set_home_country", country: draft }))}>
+      <Field label="Country" hint="Bots use it for money, units, holidays, school terms and shops.">
+        <Select id="homeCountry" value={draft} onChange={(e) => setDraft(e.target.value)}>
+          <option value="">Not set</option>
+          {options.map(([code, label]) => (
+            <option key={code} value={code}>
+              {label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Button size="sm" type="submit" id="homeCountrySave" hidden={draft === saved}>
+        Save
+      </Button>
+    </form>
+  );
+}
+
 // Notifications: everyone sees them; only the home computer changes them.
 function NotifySection() {
   const { send } = useApp();
@@ -158,100 +211,74 @@ function NotifySection() {
   );
 }
 
-// The home's AI account, this month's use, and (with credit bought) the
-// monthly limit for paid AI. Models are picked automatically.
+// The home's AI: connected or not (this month's use and the limit are in
+// Settings → Usage). A cloud home's AI comes with its plan: nothing to
+// connect or sign out of. Models are picked automatically.
 function AiSection() {
-  const { send, toast } = useApp();
+  const { send } = useApp();
   const settings = useSel((s) => s.connection.settings);
   const engines = useSel((s) => s.home.engines);
   const orAuthUrl = useSel((s) => s.home.orAuthUrl);
-  const capRef = useRef<HTMLInputElement>(null);
-  const capFormRef = useRef<HTMLFormElement>(null);
 
   const homeComputer = !!settings?.home_computer;
   // An administrator manages the account from any device; connecting it
   // happens in the home computer's browser.
   const admin = !!settings?.admin;
   const or = engines?.openrouter ?? null;
+  // A cloud home's AI is the service's (its plan), known from the profile
+  // even before the engines come: never "OpenRouter" there.
+  const profile = useSel((s) => s.home.profile);
+  const managed = !!or?.managed || !!profile?.ai_from_service;
+  const aiOff = !!profile?.ai_off;
   const waiting = !!settings?.keychain_waiting;
   const signed = !!or?.signed_in;
   const ready = !!settings?.openrouter_ready;
   const owner = settings?.owner_name || engines?.owner || "the owner";
-  const status = waiting
-    ? KEYCHAIN_WAITING
-    : !or
-      ? ready
-        ? "Connected to OpenRouter."
-        : "Checking…"
-      : !signed
-        ? homeComputer
-          ? "Not connected. Bots need an AI account to think."
-          : admin
-            ? "Not connected. Connect it on the home computer."
-            : `Not connected yet; ask ${owner}.`
-        : "Connected to OpenRouter · free models first";
-
-  // This month's paid AI against its limit, and today's free questions.
-  const prefs = or?.prefs;
-  const key = or?.key ?? null;
-  const cap = (prefs?.paid_monthly_cents ?? 0) / 100;
-  const spent = or?.spent_this_month_usd ?? 0;
-  const used = cap > 0 ? Math.min(100, (spent / cap) * 100) : 0;
-  const parts = [key?.is_free_tier ? "No credit bought: free models only" : `${money(spent)} of ${money(cap)} paid AI this month`];
-  if (key?.free_limit) parts.push(`${key.free_used ?? 0} of ${key.free_limit} free questions today`);
-  const capShown = signed && admin && !key?.is_free_tier;
-
-  // The limit field follows the server, except while it's being typed in.
-  useEffect(() => {
-    const input = capRef.current;
-    if (input && signed && !capFormRef.current?.contains(document.activeElement)) input.value = String(Math.round(cap));
-  }, [signed, cap]);
+  const status = managed
+    ? aiOff
+      ? "AI comes with Premium."
+      : "AI comes with your plan."
+    : waiting
+      ? KEYCHAIN_WAITING
+      : !or
+        ? ready
+          ? "Connected to OpenRouter."
+          : "Checking…"
+        : !signed
+          ? homeComputer
+            ? "Not connected. Bots need an AI account to think."
+            : admin
+              ? "Not connected. Connect it on the home computer."
+              : `Not connected yet; ask ${owner}.`
+          : "Connected to OpenRouter · free models first";
 
   // The AI helper on the home computer: only when something's wrong.
   const helper = engines?.codex ?? null;
   const cxBad = !!(helper && settings && !settings.codex_ready && signed);
 
-  const saveCap = (ev: FormEvent) => {
-    ev.preventDefault();
-    if (!or) return;
-    const dollars = Math.max(0, Math.min(500, Math.round(Number(capRef.current?.value || 0))));
-    send({ type: "set_engine_prefs", prefs: { ...or.prefs, paid_fallback: true, paid_monthly_cents: dollars * 100 } });
-    capRef.current?.blur();
-    toast("Saved.");
-  };
-
   return (
     <Section id="aiSection" title="AI">
       <div className="ai-line">
-        <i className={cx("dot", signed && ready && "on")} id="orDot" aria-hidden="true" />
+        <i className={cx("dot", ((managed && !aiOff) || (signed && ready)) && "on")} id="orDot" aria-hidden="true" />
         <span id="orStatus">{status}</span>
         <span className="spacer" />
-        <Button kind="primary" id="orSignIn" hidden={!homeComputer || signed || waiting || !or} onClick={() => send({ type: "open_router_sign_in" })}>
+        <Button kind="primary" id="orSignIn" hidden={managed || !homeComputer || signed || waiting || !or} onClick={() => send({ type: "open_router_sign_in" })}>
           Connect OpenRouter
         </Button>
-        <Button size="sm" id="orSignOut" hidden={!admin || !signed} onClick={() => send({ type: "open_router_sign_out" })}>
+        <Button size="sm" id="orSignOut" hidden={managed || !admin || !signed} onClick={() => send({ type: "open_router_sign_out" })}>
           Sign out
         </Button>
       </div>
-      <Hint id="orLink" hidden={signed || !orAuthUrl}>
+      <Hint id="orLink" hidden={managed || signed || !orAuthUrl}>
         If no window opened,{" "}
         <a id="orLinkA" href={orAuthUrl ?? "#"} target="_blank" rel="noopener noreferrer">
           open this link
         </a>
         .
       </Hint>
-      <div className="ai-month" id="orMonth" hidden={!signed}>
-        <div className="meter-bar">
-          <i id="orMonthBar" className={used >= 80 ? "high" : undefined} style={vars({ fill: pct(used, 100) })} />
-        </div>
-        <small id="orMonthText">{signed ? parts.join(" · ") : ""}</small>
-      </div>
-      <form className="cap-form" id="orCapForm" hidden={!capShown} ref={capFormRef} onSubmit={saveCap}>
-        <Field label="Monthly limit for paid AI ($)">
-          <Input type="number" id="orPaidCap" min="0" max="500" step="1" inputMode="decimal" ref={capRef} />
-        </Field>
-        <Button type="submit">Save</Button>
-      </form>
+      <Hint id="orUsageHint" hidden={!signed}>
+        This month's use and the limit are in Usage.
+      </Hint>
       <Banner tone="warn" id="cxStatus" hidden={!cxBad}>
         {cxBad ? helper?.problem || "The AI helper isn't ready on the home computer." : ""}
       </Banner>
@@ -296,6 +323,23 @@ export function KeepAwakeSwitch({ id = "keepAwake", children }: { id?: string; c
   );
 }
 
+/** On a phone: the phone app's own version (the one the store shows, e.g.
+ *  "1.0.2"), shown before the home computer's; null elsewhere. */
+export function useAppVersion(): string | null {
+  const [appVersion, setAppVersion] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    deviceBridge(window)
+      ?.appVersion?.()
+      .then((v) => live && setAppVersion(v))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
+  return appVersion;
+}
+
 function AboutSection() {
   const { dispatch } = useApp();
   const mac = useSel((s) => s.connection.serverName);
@@ -303,10 +347,19 @@ function AboutSection() {
   const people = useSel((s) => s.home.people);
   const you = settings?.you;
   const color = people.find((p) => p.name === you)?.color;
+  const appVersion = useAppVersion();
   return (
     <Section title="About">
       <p className="about-line">
-        <span id="aboutMac">{mac || "…"}</span> · version <span id="aboutVersion">{settings ? settings.version : "…"}</span> ·{" "}
+        {appVersion ? (
+          <>
+            Oxbot Family <span id="aboutApp">{appVersion}</span> · home <span id="aboutVersion">{settings ? settings.version : "…"}</span> ·{" "}
+          </>
+        ) : (
+          <>
+            <span id="aboutMac">{mac || "…"}</span> · version <span id="aboutVersion">{settings ? settings.version : "…"}</span> ·{" "}
+          </>
+        )}
         <span id="aboutYou">
           {you ? (
             <>
@@ -317,6 +370,19 @@ function AboutSection() {
         </span>
       </p>
       <UpdateRow />
+      <div className="btn-row">
+        <Button
+          size="sm"
+          kind="quiet"
+          id="showTour"
+          onClick={() => {
+            dispatch(local("ui/close", { dialog: "settings" }));
+            globalThis.dispatchEvent(new Event(TOUR_EVENT));
+          }}
+        >
+          Show the tour
+        </Button>
+      </div>
       <p className="field-hint mono" id="aboutData" hidden={!settings?.home_computer}>
         {settings ? settings.data_dir : "…"}
       </p>

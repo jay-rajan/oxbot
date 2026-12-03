@@ -27,6 +27,8 @@ function bot(id: string, name = id): BotInfo {
     long_context: false,
     lead: false,
     helper_of: null,
+    view: null,
+    page_kind: null,
     sharing: "everyone",
     members: [],
   };

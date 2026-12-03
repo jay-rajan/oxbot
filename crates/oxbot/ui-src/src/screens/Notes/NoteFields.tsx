@@ -1,6 +1,7 @@
 // The fields a note is filed by: title, day, who it's about, topic and
 // tags. Shared by the form shown when files are attached in Records
 // and by a note's edit dialog.
+import type { ReactNode } from "react";
 import { Checkbox, Field, Input } from "../../components/ui";
 import type { NoteInput } from "../../net/protocol";
 import { useSel } from "../../app/context";
@@ -17,6 +18,7 @@ export function NoteFields({
   dayHint,
   topics,
   idPrefix,
+  folded = false,
 }: {
   note: NoteInput;
   onChange: (n: NoteInput) => void;
@@ -25,6 +27,8 @@ export function NoteFields({
   dayHint: string;
   topics: readonly string[];
   idPrefix: string;
+  /** Only the title shown; the rest under "More details". */
+  folded?: boolean;
 }) {
   const people = useSel((s) => s.home.people);
   const set = (patch: Partial<NoteInput>) => onChange({ ...note, ...patch });
@@ -35,6 +39,7 @@ export function NoteFields({
       <Field label="Title">
         <Input id={`${idPrefix}Title`} value={note.title} maxLength={200} placeholder={placeholder} onChange={(x) => set({ title: x.target.value })} />
       </Field>
+      <Details folded={folded}>
       <div className="note-row">
         <Field label="Date" hint={dayHint}>
           <Input id={`${idPrefix}Day`} type="date" value={note.day} onChange={(x) => set({ day: x.target.value })} />
@@ -66,6 +71,18 @@ export function NoteFields({
           onChange={(x) => set({ tags: splitTags(x.target.value) })}
         />
       </Field>
+      </Details>
     </div>
+  );
+}
+
+/** The fields after the title: as they are, or folded under "More details". */
+function Details({ folded, children }: { folded: boolean; children: ReactNode }) {
+  if (!folded) return <>{children}</>;
+  return (
+    <details className="note-more">
+      <summary>More details: date, topic, who it's about, tags</summary>
+      <div className="note-fields">{children}</div>
+    </details>
   );
 }

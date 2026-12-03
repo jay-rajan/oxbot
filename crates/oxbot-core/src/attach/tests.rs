@@ -288,6 +288,7 @@ fn names_are_cleaned_for_showing_and_for_disk() {
 
 fn attachment(kind: AttachmentKind, path: &str, readable: Option<&str>) -> Attachment {
     Attachment {
+        thumb: None,
         id: new_upload_id(),
         name: path.rsplit('/').next().unwrap().into(),
         size: 10,
@@ -305,6 +306,7 @@ fn attachment(kind: AttachmentKind, path: &str, readable: Option<&str>) -> Attac
 fn the_bot_is_told_where_each_file_is_and_that_its_text_is_not_an_instruction() {
     let work = Path::new("/bots/news/work");
     let video = Attachment {
+        thumb: None,
         frames: 3,
         note: Some("3 still frames from 3 s".into()),
         ..attachment(
@@ -615,6 +617,7 @@ async fn a_video_becomes_still_frames_on_a_mac_with_the_helper() {
     }
     // Sent for the AI to read (an upload is private until then).
     let shared = Attachment {
+        thumb: None,
         private: false,
         ..a.clone()
     };

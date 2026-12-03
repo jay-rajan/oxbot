@@ -1,12 +1,13 @@
 // Groceries: the family's shared shopping list (food and household things),
 // by aisle, beside the Groceries bot's chat. The Meal Plan bot adds what its
 // meals need to the same list.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { IconButton, MenuIcon } from "../../components/ui";
+import { Fab, IconButton, MenuIcon } from "../../components/ui";
 import { local } from "../../state/store";
 import { HomeMode } from "../Calendar/HomeMode";
 import { HomeIcon } from "../Sidebar/HomeIcon";
+import { AddGroceries } from "./AddGroceries";
 import { Groceries } from "./Groceries";
 import "../Calendar/calendar.css";
 import "./meals.css";
@@ -15,6 +16,7 @@ export function GroceriesView() {
   const { send, dispatch } = useApp();
   const changed = useSel((s) => s.meals.changed);
   const status = useSel((s) => s.connection.status);
+  const [adding, setAdding] = useState(false);
   const left = useSel((s) => s.meals.groceries.filter((g) => !g.done).length);
   useEffect(() => {
     if (status === "open") send({ type: "groceries" });
@@ -25,15 +27,19 @@ export function GroceriesView() {
         <IconButton className="menu cal-menu" label="Bots" onClick={() => dispatch(local("ui/side", { open: true }))}>
           <MenuIcon />
         </IconButton>
-        <HomeIcon id="home-groceries" />
-        <h1>
-          Groceries {left ? <span className="groceries-left">{left} to get</span> : null}
-        </h1>
+        <div className="page-who">
+          <HomeIcon id="home-groceries" />
+          <h1>
+            Groceries {left ? <span className="groceries-left">{left} to get</span> : null}
+          </h1>
+        </div>
         <HomeMode where="view" view="List" />
       </header>
       <div className="cal-body">
         <Groceries />
       </div>
+      <Fab id="groceryAdd" label="Add to Groceries" onClick={() => setAdding(true)} />
+      <AddGroceries open={adding} onClose={() => setAdding(false)} />
     </main>
   );
 }

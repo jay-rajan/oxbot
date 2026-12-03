@@ -1,11 +1,15 @@
 // What the chat does with the server: following a bot, paging back,
 // opening a report, uploading files. Browser-side (it uploads with XHR).
+import { makeThumb } from "./thumb";
 import type { App } from "../../app/context";
 import type { BotInfo } from "../../net/protocol";
 import { type BotChat, type ChatState, PAGE, reportKey, uploading } from "../../state/chat";
+import type { ConnectionState } from "../../state/connection";
 import { local } from "../../state/store";
+import { deviceBridge } from "../../web/address";
 
 /** Whether it's someone else's private bot (listed, but it won't open). */
+
 export const isLocked = (info: BotInfo | undefined) => !!info?.locked;
 
 /** Starts following a bot: its latest page if we have nothing yet, else
@@ -50,7 +54,7 @@ const VIDEO = /\.(mov|mp4|m4v)$/i;
 /** The Records bot: files sent to it are kept in Records. */
 export const NOTES_BOT = "home-notes";
 
-export const PHONE_FILES = "Sending files from a phone isn't possible yet. Send them from the home computer.";
+export const PHONE_FILES = "Update the Oxbot app on this phone to send files from it.";
 
 export function sizeText(n: number): string {
   return n >= MB ? `${(n / MB).toFixed(n >= 10 * MB ? 0 : 1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -64,9 +68,12 @@ export function addFiles(app: App, list: FileList | File[] | null) {
   const s = app.store.getState();
   const bot = s.ui.current;
   if (!bot || !files.length) return;
-  // A phone or laptop reaches the home computer only through its app.
-  if (app.phone) { app.toast(PHONE_FILES, true); return; }
+  // A phone reaches the home computer only through its app, which sends
+  // files too (an older app can't).
+  if (!canAttach(app)) { app.toast(PHONE_FILES, true); return; }
   if (!s.bots.byId[bot] || isLocked(s.bots.byId[bot])) return;
+  // A sleeping home wakes now, while the file is described: it takes it.
+  app.wake();
   for (const file of files) {
     const chips = app.store.getState().chat.drafts[bot] ?? [];
     if (chips.filter((c) => c.state !== "error").length >= MAX_FILES) { app.toast(`oxbot takes up to ${MAX_FILES} files per message.`, true); break; }
@@ -81,11 +88,106 @@ export function addFiles(app: App, list: FileList | File[] | null) {
         error: big ? `${name} is ${sizeText(file.size)}; oxbot takes ${video ? "videos" : "files"} up to ${cap / MB} MB.` : "",
       },
     }));
-    if (!big) upload(app, bot, app.store.getState().chat.chipSeq, name, file);
+    if (big) continue;
+    const key = app.store.getState().chat.chipSeq;
+    // A photo shows as a small picture on its chip, and in the chat once sent.
+    if (bot !== NOTES_BOT) void makeThumb(file).then((thumb) => thumb && app.dispatch(local("chat/chip", { bot, key, patch: { thumb } })));
+    // A phone's upload goes straight to the home: it waits until the home
+    // is awake (woken above), as a message does.
+    void whenOpen(app).then((ok) => {
+      if (ok) upload(app, bot, key, name, file);
+      else app.dispatch(local("chat/chip", { bot, key, patch: { state: "error", error: `Couldn't reach ${app.phone?.homeComputer || "the home computer"} to send ${name}. Try again in a minute.` } }));
+    });
+  }
+  // It waits on the box for a caption: Send sends it (held until it's up).
+}
+
+/** Resolves once the home is connected (true), or once waking it failed or
+ *  two minutes passed (false). */
+export function whenOpen(app: App, limitMs = 120_000): Promise<boolean> {
+  return new Promise((done) => {
+    let woke = false;
+    let off = () => {};
+    const timer = setTimeout(() => {
+      off();
+      done(false);
+    }, limitMs);
+    const check = () => {
+      const status = app.store.getState().connection.status;
+      if (status === "waking" || status === "connecting") woke = true;
+      const fin = status === "open" ? true : woke && (status === "closed" || status === "asleep") ? false : null;
+      if (fin === null) return false;
+      clearTimeout(timer);
+      off();
+      done(fin);
+      return true;
+    };
+    if (check()) return;
+    off = app.store.subscribe(() => {
+      check();
+    });
+  });
+}
+
+/** Whether files can be attached here: always on the home computer or a
+ *  browser, on a phone only through an app that sends them. */
+export function canAttach(app: App): boolean {
+  return !app.phone || !!deviceBridge(window)?.upload;
+}
+
+/** Chips removed while their file was still going over a phone's link. */
+const dropped = new Set<number>();
+
+/** A message sent while the home computer slept: it goes once connected
+ *  (and its files are up). If waking fails it stays in the box. Called on
+ *  every change of the store. */
+export function sendWhenAwake(app: App, was: ConnectionState["status"]) {
+  const s = app.store.getState();
+  if (!s.connection.sendWhenOpen) return;
+  const status = s.connection.status;
+  if (status === "open") {
+    if (uploading(s.chat, s.ui.current)) return;
+    app.dispatch(local("connection/sendWhenOpen", { on: false }));
+    // A file that didn't go up: not sent without it (the bot would get the
+    // words and no picture). The chip says why; the message stays.
+    const bot = s.ui.current;
+    if (bot && (s.chat.drafts[bot] ?? []).some((c) => c.state === "error")) {
+      app.toast("A file didn't upload, so nothing was sent. Remove it or try again; your message is still here.", true);
+      return;
+    }
+    sendMessage(app);
+  } else if ((status === "closed" || status === "asleep") && (was === "waking" || was === "connecting")) {
+    app.dispatch(local("connection/sendWhenOpen", { on: false }));
+    app.toast(`Couldn't reach ${app.phone?.homeComputer || "the home computer"}. Your message is still here: try again in a minute.`, true);
   }
 }
 
+/** Sends a file over the phone's link (no progress to show: it's one go). */
+function uploadFromPhone(app: App, bot: string, key: number, name: string, file: File) {
+  const device = deviceBridge(window);
+  // The upload wakes a sleeping home computer; the link comes up with it.
+  app.wake();
+  const patch = (p: Record<string, unknown>) => app.dispatch(local("chat/chip", { bot, key, patch: p }));
+  if (!device?.upload) { patch({ state: "error", error: PHONE_FILES }); return; }
+  patch({ progress: 0.5 });
+  device.upload(bot, name, file).then(
+    (text) => {
+      let body: { id?: string; error?: string } | null = null;
+      try { body = JSON.parse(text); } catch { body = null; }
+      if (dropped.delete(key)) {
+        // Removed while it went: the home computer deletes it.
+        if (body?.id) app.send({ type: "drop_upload", bot, id: body.id });
+        return;
+      }
+      if (body?.id) patch({ state: "ready", att: body });
+      else patch({ state: "error", error: body?.error || "The file didn't upload." });
+    },
+    (why) => { if (!dropped.delete(key)) patch({ state: "error", error: String(why) || "The file didn't upload." }); },
+  );
+}
+
 function upload(app: App, bot: string, key: number, name: string, file: File) {
+  if (app.phone) { uploadFromPhone(app, bot, key, name, file); return; }
   const as = new URLSearchParams(location.search).get("as");
   const q = new URLSearchParams({ bot, name });
   if (as) q.set("as", as);
@@ -112,33 +214,52 @@ export function removeChip(app: App, bot: string, key: number) {
   if (!chip) return;
   xhrs.get(key)?.abort();
   xhrs.delete(key);
+  if (chip.state === "uploading") dropped.add(key);
   // Uploaded but not sent: the home computer deletes it.
   if (chip.state === "ready" && chip.att) app.send({ type: "drop_upload", bot, id: chip.att.id });
   app.dispatch(local("chat/removeChip", { bot, key }));
 }
 
 /** Sends the message box with its files. */
-export function sendMessage(app: App) {
+export function sendMessage(app: App, opts: { quiet?: boolean } = {}) {
   const s = app.store.getState();
   const bot = s.ui.current;
   if (!bot) return;
   const text = s.chat.input.trim();
   const chips = s.chat.drafts[bot] ?? [];
-  if (uploading(s.chat, bot)) { app.toast("Wait until the files finish uploading."); return; }
+  // Files still on their way (a phone's go once the home is awake): the
+  // message goes as soon as they're up (sendWhenAwake), without pressing
+  // Send again.
+  if (uploading(s.chat, bot)) {
+    app.dispatch(local("connection/sendWhenOpen", { on: true }));
+    if (app.phone && s.connection.status !== "open") app.wake();
+    if (!opts.quiet) app.toast("It sends as soon as the files are up.");
+    return;
+  }
   const ready = chips.filter((c) => c.state === "ready" && c.att);
   const files = ready.map((c) => (c.att as { id: string }).id);
-  // Only the files the person let the AI read; the rest stay private.
-  const ai_files = ready.filter((c) => c.ai).map((c) => (c.att as { id: string }).id);
+  // The plan decides who reads files: on Premium the bot reads them all;
+  // the Family Planner has no AI, so they stay on the home computer.
+  const ai_files = s.home.profile?.ai_off ? [] : files;
   // Records: what the person said about each file, to file it by.
   const notes =
     bot === NOTES_BOT
       ? ready.map((c) => ({ id: (c.att as { id: string }).id, note: c.note ?? { title: "", day: "", topic: "", tags: [], people: [] } }))
       : [];
   if (!text && !files.length) return;
+  // The pictures of the photos the AI may read go with them, for the chat.
+  const thumbs = ready.filter((c) => c.thumb && ai_files.includes((c.att as { id: string }).id)).map((c) => ({ id: (c.att as { id: string }).id, data: c.thumb as string }));
   if (text.length > MAX_TEXT) { app.toast("That message is too long to send (over 1 MB). Attach it as a file instead.", true); return; }
   stopDictation(app);
+  // A phone whose home computer sleeps (or is away): sending wakes it, and
+  // the message stays in the box until it's connected (sendWhenAwake).
+  if (app.phone && s.connection.status !== "open") {
+    app.dispatch(local("connection/sendWhenOpen", { on: true }));
+    app.wake();
+    return;
+  }
   // Offline: the message stays in the box, to send once oxbot is back.
-  if (s.connection.status !== "open" || !app.send({ type: "send", bot, text, files, ai_files, notes })) {
+  if (s.connection.status !== "open" || !app.send({ type: "send", bot, text, files, ai_files, notes, thumbs })) {
     app.toast("Not connected yet. Your message is still here: send it once you're back on.", true);
     return;
   }
@@ -170,3 +291,15 @@ export function openEngines(app: App) {
 }
 
 export type { ChatState };
+
+/** What tapping a chat says on the Family Planner (no AI): chats are shown
+ *  but can't be used. */
+export const PREMIUM_CHAT = "Chats need Premium, which adds AI for the whole family.";
+
+/** What New bot says on the Family Planner. */
+export const PREMIUM_BOTS = "Making your own bots needs Premium, which adds AI for the whole family.";
+
+/** Shows what needs Premium: a note across the bottom that stays a while. */
+export function premiumNote(app: App, text: string): void {
+  app.dispatch(local("ui/toast", { text, wide: true }));
+}

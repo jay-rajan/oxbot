@@ -157,6 +157,8 @@ impl AppState {
             usage_alerts: self.hub.usage_alerts_on(),
             fresh_after_hours: self.hub.fresh_after_hours(),
             home_area: self.hub.home_area_text(),
+            week_start: self.hub.week_start(),
+            home_country: self.hub.home_country(),
             // The Mac's own microphone: the home computer's alone.
             dictation: viewer.home_computer && self.dictation.available(),
             owner: self.hub.is_owner_viewer(viewer),
@@ -236,6 +238,7 @@ impl AppState {
                 limit_usd: k.limit_usd,
                 remaining_usd: k.remaining_usd,
                 usage_daily_usd: k.usage_daily_usd,
+                usage_monthly_usd: k.usage_monthly_usd,
                 is_free_tier: k.is_free_tier,
                 free_used: k.free_daily.map(|q| q.used),
                 free_limit: k.free_daily.map(|q| q.limit),
@@ -251,6 +254,7 @@ impl AppState {
             });
         OpenRouterView {
             signed_in: account.is_some_and(crate::openrouter_auth::OpenRouter::signed_in),
+            managed: account.is_some_and(|a| a.key_cell().renews()),
             key_in_file: account.is_some_and(crate::openrouter_auth::OpenRouter::key_in_file),
             key,
             paid_models,
@@ -259,6 +263,7 @@ impl AppState {
             prefs: self.hub.engine_prefs(),
             usage: self.hub.openrouter_usage_today(),
             spent_this_month_usd: self.hub.paid_spent_this_month(),
+            bots_this_month: self.hub.bot_usage_this_month(),
             data_policy: self
                 .hub
                 .openrouter_data_policy_blocked()
@@ -273,6 +278,16 @@ impl AppState {
         self.hub.announce(ServerMsg::Engines(
             self.engines_for(&self.home_computer_viewer()),
         ));
+    }
+
+    /// Reads the key's limit and use again (unless just read) and tells
+    /// everyone (Settings → Usage), with this month's use per bot.
+    pub async fn refresh_usage(&self) {
+        let Some(account) = self.openrouter.clone() else {
+            return;
+        };
+        account.refresh_key_info_if_stale().await;
+        self.openrouter_changed();
     }
 
     /// Reads `OpenRouter`'s model list and the key's limits again, keeps the
@@ -421,28 +436,7 @@ fn report_style_hash() -> &'static str {
 
 /// `'sha256-…'` of `text`, as a CSP source.
 fn csp_hash(text: &str) -> String {
-    let digest = ring::digest::digest(&ring::digest::SHA256, text.as_bytes());
-    format!("'sha256-{}'", base64(digest.as_ref()))
-}
-
-/// Standard base64 with padding, for CSP hashes.
-fn base64(bytes: &[u8]) -> String {
-    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let n = chunk
-            .iter()
-            .enumerate()
-            .fold(0u32, |n, (i, &b)| n | u32::from(b) << (16 - 8 * i));
-        for i in 0..4 {
-            if i <= chunk.len() {
-                out.push(char::from(ABC[(n >> (18 - 6 * i) & 63) as usize]));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
+    oxbot_device::page::hash(text)
 }
 
 /// The page's script and stylesheet, added to both routers so they're
@@ -607,9 +601,19 @@ pub fn door_router(state: AppState, door: &Arc<crate::door::Door>) -> Router {
     with_page_files(Router::new())
         // The phone app fetches `/` once and puts it in its own window, so
         // it gets the page with its script and styles inside (and their
-        // hashes in its own policy: see `inline_into`).
+        // hashes in its own policy: see `oxbot_device::page`).
         .route("/", get(|| async { Html(inline_page()) }))
         .route("/ws", get(ws_upgrade))
+        // The records this phone keeps a copy of, and each one's file.
+        .route("/records", get(kept_records))
+        .route("/records/{id}", get(kept_record))
+        // The asking device signs itself out.
+        .route("/sign-out", post(sign_out))
+        // Files sent from the phone, like the page's own uploads.
+        .route(
+            "/upload",
+            post(device_upload).layer(axum::extract::DefaultBodyLimit::disable()),
+        )
         .layer(axum::middleware::from_fn_with_state(
             Arc::clone(door),
             crate::door::http::require_key,
@@ -620,6 +624,70 @@ pub fn door_router(state: AppState, door: &Arc<crate::door::Door>) -> Router {
                 .route("/pair", post(crate::door::http::pair))
                 .with_state(Arc::clone(door)),
         )
+}
+
+/// `POST /sign-out`: the asking device signs out. It's unpaired: its key
+/// (and a cloud home's wake key for it) stop working. Its person and all
+/// their chats and bots stay; a new pairing code (or the owner's sign-in)
+/// brings them back.
+async fn sign_out(
+    State(state): State<AppState>,
+    Extension(auth): Extension<crate::door::http::DeviceAuth>,
+) -> Response {
+    let Some(door) = state.door.clone() else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    match door.remove(&auth.device.id).await {
+        Ok(()) => {
+            tracing::info!(device = auth.device.id, "a device signed out");
+            StatusCode::OK.into_response()
+        }
+        Err(err) => (StatusCode::INTERNAL_SERVER_ERROR, err.to_string()).into_response(),
+    }
+}
+
+/// `GET /records`: the records the asking phone keeps a copy of.
+async fn kept_records(
+    State(state): State<AppState>,
+    Extension(auth): Extension<crate::door::http::DeviceAuth>,
+) -> Response {
+    match state.hub.records_to_keep(&auth.viewer) {
+        Ok(list) => axum::Json(
+            list.into_iter()
+                .map(|n| oxbot_protocol::KeptRecord {
+                    id: n.id,
+                    name: n.name,
+                    size: n.size,
+                    updated_ms: n.updated_ms,
+                })
+                .collect::<Vec<_>>(),
+        )
+        .into_response(),
+        Err(e) => (StatusCode::FORBIDDEN, e.to_string()).into_response(),
+    }
+}
+
+/// `GET /records/{id}`: one of those records' file.
+async fn kept_record(
+    State(state): State<AppState>,
+    Extension(auth): Extension<crate::door::http::DeviceAuth>,
+    axum::extract::Path(id): axum::extract::Path<i64>,
+) -> Response {
+    let path = match state.hub.record_to_keep(&auth.viewer, id) {
+        Ok((_, path)) => path,
+        Err(e) => return (StatusCode::FORBIDDEN, e.to_string()).into_response(),
+    };
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => ([(header::CONTENT_TYPE, "application/octet-stream")], bytes).into_response(),
+        Err(err) => {
+            tracing::warn!(%err, "couldn't read a record for a phone");
+            (
+                StatusCode::NOT_FOUND,
+                "That record's file isn't there any more.",
+            )
+                .into_response()
+        }
+    }
 }
 
 /// Serves until `shutdown` resolves.
@@ -641,59 +709,12 @@ pub async fn serve(
         .await
 }
 
-/// The page as one file, its script and stylesheet inside, for the
-/// phone app (which loads the page through its own connection, not by
-/// address). Built once.
+/// The page as one file, its script and stylesheet inside, for phone
+/// apps made before they carried their own ([`oxbot_device::page`]).
+/// Built once.
 fn inline_page() -> &'static str {
     static PAGE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    PAGE.get_or_init(|| inline_into(page::INDEX_HTML, page::APP_JS, page::APP_CSS))
-}
-
-/// `html` with its `app.js` script and `app.css` link replaced by their
-/// contents. A `</script` inside the script is escaped so it can't end it.
-/// Right after `<head>` comes the page's own policy ([`inline_csp`]),
-/// before anything it covers.
-fn inline_into(html: &str, js: &str, css: &str) -> String {
-    let script = js.replace("</script", "<\\/script");
-    let style = css.replace("</style", "<\\/style");
-    let csp = inline_csp(&script, &style);
-    let mut page = String::with_capacity(html.len() + js.len() + css.len() + csp.len());
-    for line in html.split_inclusive('\n') {
-        let t = line.trim();
-        if t.starts_with("<head") {
-            page.push_str(line);
-            page.push_str("<meta http-equiv=\"Content-Security-Policy\" content=\"");
-            page.push_str(&csp);
-            page.push_str("\">\n");
-        } else if t.starts_with("<script") && t.contains("app.js") {
-            page.push_str("<script type=\"module\">");
-            page.push_str(&script);
-            page.push_str("</script>\n");
-        } else if t.starts_with("<link") && t.contains("app.css") {
-            page.push_str("<style>");
-            page.push_str(&style);
-            page.push_str("</style>\n");
-        } else {
-            page.push_str(line);
-        }
-    }
-    page
-}
-
-/// The policy of the page the phone app shows (in a `<meta>`: it isn't
-/// fetched by address, so no header reaches it): exactly the inlined
-/// `script` and `style` (by their hashes) and the reports' stylesheet,
-/// pictures from the page itself, and connections only to the phone app's
-/// own bridge (Tauri's `ipc:`, `http://ipc.localhost` on Android).
-fn inline_csp(script: &str, style: &str) -> String {
-    format!(
-        "default-src 'none'; script-src {script}; style-src {style} {report}; \
-         img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost; \
-         frame-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'",
-        script = csp_hash(script),
-        style = csp_hash(style),
-        report = report_style_hash(),
-    )
+    PAGE.get_or_init(|| oxbot_device::page::inline(page::INDEX_HTML, page::APP_JS, page::APP_CSS))
 }
 
 async fn ws_upgrade(
@@ -799,12 +820,35 @@ async fn upload(
     Query(query): Query<HashMap<String, String>>,
     body: axum::body::Body,
 ) -> Response {
-    use oxbot_core::attach;
     let key = headers.get("x-oxbot-key").and_then(|v| v.to_str().ok());
     let viewer = match local_viewer(&state, &headers, key, query.get("as").map(String::as_str)) {
         Ok(viewer) => viewer,
         Err(refused) => return refused,
     };
+    upload_as(state, viewer, &headers, &query, body).await
+}
+
+/// `POST /upload?bot=<id>&name=<file name>` from a paired phone, over its
+/// link: the same as [`upload`], as the phone's person.
+async fn device_upload(
+    State(state): State<AppState>,
+    Extension(auth): Extension<crate::door::http::DeviceAuth>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    body: axum::body::Body,
+) -> Response {
+    upload_as(state, auth.viewer, &headers, &query, body).await
+}
+
+/// Saves an upload for `viewer` (see [`upload`]).
+async fn upload_as(
+    state: AppState,
+    viewer: Viewer,
+    headers: &HeaderMap,
+    query: &HashMap<String, String>,
+    body: axum::body::Body,
+) -> Response {
+    use oxbot_core::attach;
     let Some(bot) = query.get("bot").filter(|b| !b.is_empty()) else {
         return upload_error(StatusCode::BAD_REQUEST, "Say which bot the file is for.");
     };
@@ -1082,12 +1126,14 @@ impl Client {
                 files,
                 ai_files,
                 notes,
+                thumbs,
             } => ClientMsg::Send {
                 bot: self.inner(bot),
                 text,
                 files,
                 ai_files,
                 notes,
+                thumbs,
             },
             ClientMsg::DropUpload { bot, id } => ClientMsg::DropUpload {
                 bot: self.inner(bot),
@@ -1425,12 +1471,14 @@ async fn serve_client(
     first.extend(state.hub.sections_for(&client.viewer));
     // Only once there are devices, so clients that don't know devices (an older
     // `oxbot chat`) never see the message on a home computer that has none.
-    if let Some(door) = state.door.as_ref().filter(|_| client.viewer.sees_all()) {
-        let devices = door.devices();
+    if let Some(door) = state.door.as_ref() {
+        let devices = devices_for(&client.viewer, door.devices());
         if !devices.is_empty() {
             first.push(ServerMsg::Devices { devices });
         }
-        first.push(ServerMsg::Door(door.state()));
+        if client.viewer.sees_all() {
+            first.push(ServerMsg::Door(door.state()));
+        }
     }
     // The log names every bot, site and person: the home computer's only.
     if let Some(relay) = state.logs.as_ref().filter(|_| client.viewer.home_computer) {
@@ -1466,7 +1514,12 @@ async fn serve_client(
         let outgoing = tokio::select! {
             frame = stream.next() => match frame {
                 Some(Ok(Message::Text(text))) => match serde_json::from_str::<ClientMsg>(&text) {
-                    Ok(msg) => handle(msg, &state, &mut client, &out_tx).await,
+                    Ok(msg) => {
+                        if let (Some(door), Some(_)) = (&state.door, device) {
+                            door.heard();
+                        }
+                        handle(msg, &state, &mut client, &out_tx).await
+                    }
                     Err(err) => vec![ServerMsg::Error { message: format!("bad message: {err}") }],
                 },
                 Some(Ok(Message::Close(_)) | Err(_)) | None => break,
@@ -1937,10 +1990,12 @@ async fn handle_messages(
             files,
             ai_files,
             notes,
+            thumbs,
         } => {
             if let Err(e) = state.hub.bot_for(&bot, viewer) {
                 return Ok(reply(Err(e)));
             }
+            state.hub.set_upload_thumbs(&bot, &thumbs, &ai_files, viewer);
             // Sending may wait for a free turn slot; don't block this connection.
             tokio::spawn(send_as(
                 Arc::clone(&state.hub),
@@ -1967,6 +2022,23 @@ async fn handle_messages(
             Vec::new()
         }
         ClientMsg::ListEngines => vec![ServerMsg::Engines(state.engines_for(viewer))],
+        ClientMsg::GetBotView { bot } => match state.hub.bot_view(&bot, viewer) {
+            Ok(text) => vec![ServerMsg::BotView { bot, text }],
+            Err(e) => reply(Err(e)),
+        },
+        ClientMsg::EditBotView { bot, edit } => match state.hub.edit_bot_view(&bot, &edit, viewer) {
+            Ok(text) => vec![ServerMsg::BotView { bot, text }],
+            Err(e) => reply(Err(e)),
+        },
+        ClientMsg::ListReadyBots => vec![ServerMsg::ReadyBots {
+            bots: state.hub.ready_bots_for(viewer),
+        }],
+        ClientMsg::UpdateReadyBot { bot } => match state.hub.update_ready_bot(&bot, viewer).await {
+            Ok(()) => vec![ServerMsg::ReadyBots {
+                bots: state.hub.ready_bots_for(viewer),
+            }],
+            Err(e) => reply(Err(e)),
+        },
         other => return Err(other),
     })
 }
@@ -2152,6 +2224,10 @@ async fn handle_home_computer(
             Ok(()) => Vec::new(),
             Err(e) => error(&e),
         },
+        ClientMsg::SetKid { name, on } => match state.hub.set_household_kid(&name, on) {
+            Ok(()) => Vec::new(),
+            Err(e) => error(&e),
+        },
         ClientMsg::AddPerson { name } => match state.hub.add_household_person(&name) {
             Ok(()) => Vec::new(),
             Err(e) => error(&e),
@@ -2188,6 +2264,21 @@ async fn handle_home_computer(
         }
         ClientMsg::CheckForUpdate => update_request(state, viewer, false),
         ClientMsg::InstallUpdate => update_request(state, viewer, true),
+        // Every open calendar changes: everyone gets their settings again.
+        ClientMsg::SetWeekStart { day } => match state.hub.set_week_start(day) {
+            Ok(()) => {
+                state.hub.announce(ServerMsg::Settings(state.settings()));
+                Vec::new()
+            }
+            Err(e) => error(&e),
+        },
+        ClientMsg::SetHomeCountry { country } => match state.hub.set_home_country(&country) {
+            Ok(()) => {
+                state.hub.announce(ServerMsg::Settings(state.settings()));
+                Vec::new()
+            }
+            Err(e) => error(&e),
+        },
         ClientMsg::SetHomeArea { area } => match state.hub.set_home_area(&area) {
             Ok(()) => vec![ServerMsg::Settings(state.settings_for(viewer))],
             Err(e) => error(&e),
@@ -2217,6 +2308,7 @@ async fn handle_home_computer(
         ClientMsg::OpenRouterSignIn
         | ClientMsg::OpenRouterSignOut
         | ClientMsg::RefreshModels
+        | ClientMsg::RefreshUsage
         | ClientMsg::SetEnginePrefs { .. } => handle_openrouter(msg, state).await,
         ClientMsg::FindCodex { path } => match state.hub.find_codex(&path).await {
             Ok(()) => {
@@ -2252,6 +2344,9 @@ async fn handle_openrouter(msg: ClientMsg, state: &AppState) -> Vec<ServerMsg> {
             let Some(account) = account else {
                 return Vec::new();
             };
+            if account.key_cell().renews() {
+                return error(&"This home's AI comes with its plan: there's nothing to sign out of.");
+            }
             let done = account.sign_out().await;
             // Codex bots reach OpenRouter on this key.
             state.hub.stop_engine_sessions(EngineKind::Codex).await;
@@ -2267,6 +2362,11 @@ async fn handle_openrouter(msg: ClientMsg, state: &AppState) -> Vec<ServerMsg> {
                 }],
                 Err(e) => error(&e),
             }
+        }
+        ClientMsg::RefreshUsage => {
+            let state = state.clone();
+            tokio::spawn(async move { state.refresh_usage().await });
+            Vec::new()
         }
         ClientMsg::RefreshModels => {
             // Reading the list can take a while: don't hold the connection.
@@ -2357,9 +2457,12 @@ fn admin_only(msg: &ClientMsg) -> bool {
             | ClientMsg::RenamePerson { .. }
             | ClientMsg::RemovePerson { .. }
             | ClientMsg::SetAdmin { .. }
+            | ClientMsg::SetKid { .. }
             | ClientMsg::SetUsageAlerts { .. }
             | ClientMsg::SetFreshAfter { .. }
             | ClientMsg::SetHomeArea { .. }
+            | ClientMsg::SetWeekStart { .. }
+            | ClientMsg::SetHomeCountry { .. }
             // The Mac's own sleep.
             | ClientMsg::SetKeepAwake { .. }
             // The app's own updates.
@@ -2368,6 +2471,7 @@ fn admin_only(msg: &ClientMsg) -> bool {
             // The household's OpenRouter account and settings.
             | ClientMsg::OpenRouterSignOut
             | ClientMsg::RefreshModels
+            | ClientMsg::RefreshUsage
             | ClientMsg::SetEnginePrefs { .. }
             // Websites with fine-grained control (one step at a time).
             | ClientMsg::SetFineGrainedSite { .. }
@@ -2495,6 +2599,8 @@ async fn create_bot(
         private,
         engine,
         models,
+        view,
+        ready,
     } = msg
     else {
         return Vec::new();
@@ -2543,6 +2649,19 @@ async fn create_bot(
         out.push(ServerMsg::Error {
             message: format!("Made {}, but couldn't switch its AI model: {e}", info.name),
         });
+    }
+    if let Some(view) = view.as_deref()
+        && let Err(e) = state.hub.set_bot_view(&info.id, view, &viewer).await
+    {
+        out.push(ServerMsg::Error {
+            message: format!("Made {}, but couldn't give it its {view} page: {e}", info.name),
+        });
+    }
+    if let Some(key) = ready.as_deref()
+        && let Ok(id) = oxbot_core::BotId::new(info.id.clone())
+        && let Err(e) = state.hub.set_ready_origin(&id, key)
+    {
+        tracing::warn!(bot = %info.id, %e, "couldn't note which ready-made bot it came from");
     }
     if !models.is_empty()
         && let Err(e) = state.hub.set_bot_models(&info.id, models, &viewer).await
@@ -2713,6 +2832,10 @@ fn for_viewer(msg: ServerMsg, state: &AppState, viewer: &Viewer) -> Option<Serve
         // to everyone is a cue to send them their own.
         ServerMsg::Settings(_) => Some(ServerMsg::Settings(state.settings_for(viewer))),
         ServerMsg::Engines(_) => Some(ServerMsg::Engines(state.engines_for(viewer))),
+        // Which are added depends on who's looking.
+        ServerMsg::ReadyBots { .. } => Some(ServerMsg::ReadyBots {
+            bots: state.hub.ready_bots_for(viewer),
+        }),
         other => Some(other),
     }
 }
@@ -2752,6 +2875,7 @@ fn forward(msg: ServerMsg, client: &mut Client) -> Option<ServerMsg> {
         | ServerMsg::Memory { .. }
         | ServerMsg::NetLog { .. } => None,
         ServerMsg::Report(ref r) => client.sees(&r.bot).then_some(msg),
+        ServerMsg::BotViewChanged { ref bot } => client.sees(bot).then_some(msg),
         ServerMsg::Bots { bots } => {
             client.see(&bots);
             Some(ServerMsg::Bots {
@@ -2802,11 +2926,14 @@ fn forward(msg: ServerMsg, client: &mut Client) -> Option<ServerMsg> {
         | ServerMsg::Dictation { .. }
         | ServerMsg::SignInFrame { .. }
         => client.viewer.home_computer.then_some(msg),
-        // Pairing and devices: the home computer's and the administrators'.
+        // Pairing: the home computer's and the administrators'. Everyone
+        // else learns only who has a phone.
         ServerMsg::Pairing(_)
         | ServerMsg::PairingClosed
-        | ServerMsg::Devices { .. }
         | ServerMsg::Door(_) => client.viewer.sees_all().then_some(msg),
+        ServerMsg::Devices { devices } => Some(ServerMsg::Devices {
+            devices: devices_for(&client.viewer, devices),
+        }),
         // Comparisons of engines and models: the owner's alone. Practice
         // runs are never a chat's events.
         ServerMsg::Ratings { .. }
@@ -2857,6 +2984,10 @@ fn forward(msg: ServerMsg, client: &mut Client) -> Option<ServerMsg> {
         | ServerMsg::UsageAlert(_)
         // Made for each viewer in [`for_viewer`].
         | ServerMsg::Engines(_)
+        // The same for everyone.
+        | ServerMsg::ReadyBots { .. }
+        // Only ever an answer to the client that asked.
+        | ServerMsg::BotView { .. }
         | ServerMsg::Error { .. } => Some(msg),
     }
 }
@@ -2871,13 +3002,41 @@ fn refresh_admin(state: &AppState, client: &mut Client) -> Vec<ServerMsg> {
     client.viewer = fresh;
     client.visible = state.hub.visible_ids(&client.viewer);
     let mut out = vec![ServerMsg::Settings(state.settings_for(&client.viewer))];
-    if let Some(door) = state.door.as_ref().filter(|_| client.viewer.sees_all()) {
+    if let Some(door) = state.door.as_ref() {
         out.push(ServerMsg::Devices {
-            devices: door.devices(),
+            devices: devices_for(&client.viewer, door.devices()),
         });
-        out.push(ServerMsg::Door(door.state()));
+        if client.viewer.sees_all() {
+            out.push(ServerMsg::Door(door.state()));
+        }
     }
     out
+}
+
+/// The devices list as `viewer` gets it: all of it for the home computer
+/// and administrators; for anyone else only who has a phone, one entry per
+/// person with nothing about the phone itself.
+fn devices_for(
+    viewer: &Viewer,
+    devices: Vec<oxbot_protocol::DeviceInfo>,
+) -> Vec<oxbot_protocol::DeviceInfo> {
+    if viewer.sees_all() {
+        return devices;
+    }
+    let mut people: Vec<String> = devices.into_iter().map(|d| d.person).collect();
+    people.sort();
+    people.dedup();
+    people
+        .into_iter()
+        .map(|person| oxbot_protocol::DeviceInfo {
+            id: String::new(),
+            person,
+            name: String::new(),
+            paired_ms: 0,
+            last_seen_ms: 0,
+            online: false,
+        })
+        .collect()
 }
 
 async fn send<S>(sink: &mut S, msg: &ServerMsg) -> Result<(), S::Error>
@@ -2918,12 +3077,7 @@ mod tests {
     }
 
     #[test]
-    fn base64_matches_the_standard_examples() {
-        assert_eq!(super::base64(b""), "");
-        assert_eq!(super::base64(b"f"), "Zg==");
-        assert_eq!(super::base64(b"fo"), "Zm8=");
-        assert_eq!(super::base64(b"foo"), "Zm9v");
-        assert_eq!(super::base64(b"foobar"), "Zm9vYmFy");
+    fn the_page_policy_allows_the_report_stylesheet() {
         // The page's policy allows the reports' stylesheet by its hash.
         assert!(super::page_csp(7878).contains("style-src 'self' 'sha256-"));
     }
@@ -2990,7 +3144,7 @@ mod tests {
     #[test]
     fn the_phone_gets_the_page_with_its_script_and_styles_inside() {
         let html = "<head>\n<script type=\"module\" crossorigin src=\"./app.js\"></script>\n<link rel=\"stylesheet\" crossorigin href=\"./app.css\">\n</head><div id=\"root\"></div>\n";
-        let page = super::inline_into(html, "let s = '</script>';", "a{color:red}");
+        let page = oxbot_device::page::inline(html, "let s = '</script>';", "a{color:red}");
         assert!(
             page.contains("<script type=\"module\">let s = '<\\/script>';</script>"),
             "{page}"
@@ -3119,6 +3273,26 @@ mod tests {
     }
 
     #[test]
+    fn everyone_learns_who_has_a_phone_and_only_admins_which() {
+        let phone = |id: &str, person: &str| oxbot_protocol::DeviceInfo {
+            id: id.into(),
+            person: person.into(),
+            name: "Pixel".into(),
+            paired_ms: 1,
+            last_seen_ms: 2,
+            online: true,
+        };
+        let all = vec![phone("a", "Sam"), phone("b", "Sam"), phone("c", "Ann")];
+        assert_eq!(devices_for(&Viewer::home_computer("Jay"), all.clone()), all);
+        let seen = devices_for(&Viewer::device("Ben"), all);
+        assert_eq!(
+            seen.iter().map(|d| d.person.as_str()).collect::<Vec<_>>(),
+            ["Ann", "Sam"]
+        );
+        assert!(seen.iter().all(|d| d.id.is_empty() && d.name.is_empty() && !d.online));
+    }
+
+    #[test]
     fn nothing_about_a_private_bot_reaches_anyone_else() {
         let bots = [
             info("mine", Some("Sam"), true),
@@ -3137,11 +3311,8 @@ mod tests {
         let Some(ServerMsg::Bots { bots: seen }) = forward(busy, &mut ann) else {
             panic!("a list")
         };
-        assert_eq!(seen.len(), 2, "a private bot is listed by name");
-        assert!(
-            seen[0].private && !seen[0].busy && seen[0].last_reply_seq == 0,
-            "but shows nothing of what it does"
-        );
+        assert_eq!(seen.len(), 1, "a private bot isn't listed, not even by name");
+        assert_eq!(seen[0].id, "shared");
         assert!(!ann.sees("mine"));
         let Some(ServerMsg::Bots { bots: seen }) = forward(list, &mut home_computer) else {
             panic!("a list")
@@ -3212,6 +3383,7 @@ mod tests {
             rule: None,
             schedule: None,
             also: Vec::new(),
+            kid: false,
         })
     }
 
@@ -3240,7 +3412,7 @@ mod tests {
         );
         assert!(j.sees("garden") && s.sees("garden") && !a.sees("garden"));
         // The list as each gets it: Sam may use it, not change it; Ann
-        // sees a lock and nobody's names.
+        // doesn't get it at all.
         let Some(ServerMsg::Bots { bots: for_sam }) = forward(
             ServerMsg::Bots {
                 bots: bots.to_vec(),
@@ -3258,7 +3430,7 @@ mod tests {
         ) else {
             panic!("a list")
         };
-        assert!(for_ann[0].locked && for_ann[0].members.is_empty());
+        assert!(for_ann.is_empty(), "not even listed");
         let json = serde_json::to_string(&for_sam).unwrap();
         assert!(
             !json.contains(sam.as_str()) && !json.contains(jay.as_str()),
@@ -3844,6 +4016,7 @@ mod tests {
             files: vec![],
             ai_files: vec![],
             notes: vec![],
+            thumbs: Vec::new(),
         }) else {
             panic!("a send")
         };
@@ -4382,6 +4555,8 @@ mod tests {
             private: true,
             engine: Some(oxbot_protocol::EngineKind::Codex),
             models: Vec::new(),
+            view: None,
+            ready: None,
         };
         let replies = handle(make, &state, &mut client, &out).await;
         assert!(

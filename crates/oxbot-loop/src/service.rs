@@ -229,6 +229,16 @@ impl ToolService {
         }
     }
 
+    /// `run_program`, in this session's folder, under the host's sandbox.
+    async fn run_program(
+        &self,
+        call: &ToolCall,
+        cancel: &tokio_util::sync::CancellationToken,
+    ) -> crate::tools::ToolOutcome {
+        let sandbox = &self.shared.setup.sandbox;
+        crate::tools::program::run_tool(call, &self.work_dir, &self.path, sandbox, cancel).await
+    }
+
     /// The tools as the model sees them, in order.
     #[must_use]
     pub fn specs(&self) -> Vec<ToolSpec> {
@@ -378,9 +388,7 @@ impl ToolService {
         };
         if kind == ToolKind::Program {
             debug_assert_eq!(permit.tool_use_id(), call.id);
-            return Ok(Dispatched::Ran(
-                crate::tools::program::run_tool(call, &self.work_dir, &self.path, ctx.cancel).await,
-            ));
+            return Ok(Dispatched::Ran(self.run_program(call, ctx.cancel).await));
         }
         if kind == ToolKind::Drive {
             debug_assert_eq!(permit.tool_use_id(), call.id);

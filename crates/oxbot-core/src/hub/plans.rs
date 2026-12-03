@@ -45,6 +45,11 @@ pub(super) const PLAN_FIRST: &str = "Not yet: before your first web visit in a t
 pub(super) const PLAN_STOPPED: &str = "The person pressed Stop on your plan. Don't browse; ask \
      them in a line what they'd like instead, and stop.";
 
+/// What `plan_task` tells a bot that shows the same plan again.
+const PLAN_AGAIN: &str = "The person already sees this plan; don't call plan_task again for it. \
+     Go ahead with it. If you can't (the browser isn't working), tell the person so in a line \
+     and stop.";
+
 /// What `plan_task` tells the bot once the card is up.
 const PLAN_SHOWN: &str = "The person can see your plan. Go ahead now, as planned; don't wait for \
      an answer. If they write with changes, follow them.";
@@ -55,6 +60,30 @@ fn card_text(text: &str) -> String {
 }
 
 impl Hub {
+    /// The home's local time now (its zone), for the date line on every
+    /// message ([`crate::prompt::date_line`]).
+    pub(super) fn local_now(&self) -> chrono::NaiveDateTime {
+        let now = self.schedule_now();
+        let local = now + i64::from(self.config.zone.offset_at(now)) * 1000;
+        chrono::DateTime::from_timestamp_millis(local)
+            .map(|t| t.naive_utc())
+            .unwrap_or_default()
+    }
+
+    /// Today's date, and to check the plan against it: a model plans
+    /// "recent" from the year it was trained in unless told.
+    fn date_check(&self) -> String {
+        let now = self.schedule_now();
+        let local = now + i64::from(self.config.zone.offset_at(now)) * 1000;
+        let today = chrono::DateTime::from_timestamp_millis(local)
+            .map(|t| t.naive_utc().format("%A, %B %-d, %Y").to_string())
+            .unwrap_or_default();
+        format!(
+            "Today is {today}. If your plan names years or dates, check them against today \
+             (\"recent\" or \"latest\" includes this year) and search with the right ones."
+        )
+    }
+
     /// Why `bot` may not browse yet, if it may not: a live browser call
     /// (`browses`, in `mode`), plans are on, it isn't a schedule's own
     /// run, and the person pressed Stop or no plan was shown.
@@ -86,16 +115,6 @@ impl Hub {
         place: &str,
         plan: &str,
     ) -> (bool, String) {
-        {
-            let mut runtimes = self.runtimes.lock().await;
-            let Some(runtime) = runtimes.get_mut(bot_id) else {
-                return (false, "oxbot lost track of this bot.".to_owned());
-            };
-            if runtime.plan_stopped {
-                return (false, PLAN_STOPPED.to_owned());
-            }
-            runtime.plan_ok = true;
-        }
         // A line in the chat, not a card: the person sees where it's going
         // and what it will do, and can stop it or reply to change it.
         let site = card_text(site);
@@ -112,11 +131,27 @@ impl Hub {
             format!(": {plan}")
         };
         let text = format!("Starting on {site}{place}{plan}");
+        {
+            let mut runtimes = self.runtimes.lock().await;
+            let Some(runtime) = runtimes.get_mut(bot_id) else {
+                return (false, "oxbot lost track of this bot.".to_owned());
+            };
+            if runtime.plan_stopped {
+                return (false, PLAN_STOPPED.to_owned());
+            }
+            runtime.plan_ok = true;
+            // The same plan again in this task (a bot going round in
+            // circles): the chat has it already.
+            if runtime.plan_shown.as_deref() == Some(text.as_str()) {
+                return (true, PLAN_AGAIN.to_owned());
+            }
+            runtime.plan_shown = Some(text.clone());
+        }
         if let Err(err) = self.record(bot_id, EventKind::Note { text }) {
             tracing::warn!(%err, "couldn't note the plan");
         }
         tracing::info!(bot = %bot_id, "showed its plan");
-        (true, PLAN_SHOWN.to_owned())
+        (true, format!("{PLAN_SHOWN} {}", self.date_check()))
     }
 
     /// `save_home_area`: the owner's card, then the home's area.

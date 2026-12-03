@@ -70,6 +70,7 @@ qrcode = { version = "0.14.1", default-features = false, features = ["svg"] }
 rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "ring"] }
 ring = "0.17.14"
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+webpki-roots = "1.0.12"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12", "logging"] }
 # The device's HTTP client (already in the build through axum).
 bytes = "1.12.1"

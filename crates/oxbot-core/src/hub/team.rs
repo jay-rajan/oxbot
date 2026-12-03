@@ -43,9 +43,14 @@ impl Hub {
                 .get(&bot)
                 .is_some_and(|r| r.browser.is_some()),
             calendar: bot.as_str() == crate::bot::HOME_LEADS[0].0,
+            add_event: true,
             notes: bot.as_str() == crate::bot::HOME_LEADS[2].0,
             meals: bot.as_str() == crate::bot::HOME_LEADS[1].0,
             groceries: bot.as_str() == crate::bot::HOME_LEADS[3].0,
+            documents: self.keeps_documents(&bot),
+            lists: matches!(self.page_kind(&bot).as_deref(), Some("list" | "plan")),
+            logs: self.page_kind(&bot).as_deref() == Some("log"),
+            plans: self.page_kind(&bot).as_deref() == Some("plan"),
         };
         let HostToolCall { name, args, reply } = call;
         let name = name
@@ -182,8 +187,14 @@ impl Hub {
                 self.delete_schedule_tool(bot, &asker, &origin, args).await
             }
             t if tools::CALENDAR_TOOLS.contains(&t) => self.calendar_tool(bot, t, args),
+            tools::EVENTS_I_ADDED_TOOL => self.events_i_added(bot),
             t if tools::NOTES_TOOLS.contains(&t) => self.notes_tool(bot, t, args),
             t if tools::MEALS_TOOLS.contains(&t) => self.meals_tool(bot, t, args),
+            tools::PAGE_SET_TOOL => self.documents_tool(bot, tools::PAGE_SET_TOOL, args),
+            t if tools::DOC_TOOLS.contains(&t) => self.documents_tool(bot, t, args),
+            t if tools::LIST_TOOLS.contains(&t) => self.lists_tool(bot, t, args),
+            t if tools::LOG_TOOLS.contains(&t) => self.logs_tool(bot, t, args),
+            t if tools::PLAN_TOOLS.contains(&t) => self.plans_tool(bot, t, args),
             _ => (false, "unknown tool".to_owned()),
         }
     }
@@ -655,6 +666,7 @@ pub(super) fn team_label(name: &str) -> Option<&'static str> {
         tools::DELETE_SCHEDULE_TOOL => "deleting a schedule",
         tools::CALENDAR_EVENTS_TOOL => "looking at the calendar",
         tools::ADD_EVENT_TOOL => "adding to the calendar",
+        tools::EVENTS_I_ADDED_TOOL => "checking what it added to the calendar",
         tools::FIND_NOTES_TOOL => "looking in Records",
         tools::FILE_NOTE_TOOL => "filing a note",
         tools::SHOW_NOTE_TOOL => "showing a note",

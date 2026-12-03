@@ -1,7 +1,8 @@
 // The chat log: every stored event as the hand-written page drew it, the
 // reply streaming in, the "Working…" line, meters, report cards, the owner's
 // thumbs, and the blurred picture of someone else's private bot.
-import { Fragment, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import temml from "temml";
 import { useApp, useSel } from "../../app/context";
 import type { BotEvent, BotInfo } from "../../net/protocol";
 import { type BotChat, type Meter, type Ratings, newBotChat } from "../../state/chat";
@@ -9,6 +10,7 @@ import { local } from "../../state/store";
 import { isLocked, maybeLoadOlder, openReport, sizeText } from "./actions";
 import { type MdNode, md } from "./md";
 import { Board } from "../../components/Board";
+import { PictureViewer } from "./PictureViewer";
 import { doneLine, foldSteps, statusLine } from "./steps";
 import { Button, Chip, vars } from "../../components/ui";
 
@@ -24,6 +26,7 @@ export const money = (c: number) => (c > 0 && c < 0.01 ? "<$0.01" : `$${c.toFixe
 function MdNodes({ nodes }: { nodes: MdNode[] }): ReactNode {
   return nodes.map((n, i) => {
     if (typeof n === "string") return <Fragment key={i}>{n}</Fragment>;
+    // biome-ignore lint/correctness/useJsxKeyInIterable: the children of the keyed element below, not a list item
     const kids = <MdNodes nodes={n.children} />;
     switch (n.tag) {
       case "br": return <br key={i} />;
@@ -44,8 +47,24 @@ function MdNodes({ nodes }: { nodes: MdNode[] }): ReactNode {
       case "tr": return <tr key={i}>{kids}</tr>;
       case "th": return <th key={i}>{kids}</th>;
       case "td": return <td key={i}>{kids}</td>;
+      case "math": return <MathView key={i} tex={n.tex} block={n.block} />;
     }
   });
+}
+
+/** LaTeX as math (MathML, which the phone draws itself). What Temml can't
+ *  read shows as the LaTeX it was given. */
+function MathView({ tex, block }: { tex: string; block: boolean }) {
+  const html = useMemo(() => {
+    try {
+      return temml.renderToString(tex, { displayMode: block, throwOnError: true, trust: false });
+    } catch {
+      return null;
+    }
+  }, [tex, block]);
+  if (html === null) return <code className="math-raw">{tex}</code>;
+  // biome-ignore lint/security/noDangerouslySetInnerHtml: Temml's own MathML, made from the LaTeX with trust off (no links, no HTML)
+  return <span className={block ? "math math-block" : "math"} dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 export function MdView({ text }: { text: string }) {
@@ -113,6 +132,35 @@ function ReportCard({ e }: { e: Extract<BotEvent, { kind: "report" }> }) {
   );
 }
 
+/** The signed-in page a bot ended a browsing turn on (a dashboard, a
+ *  cart, a school report): what it read its answer from, which the person
+ *  can't simply open from a link. Tap to see it full screen and zoom in. A device keeps only
+ *  each chat's newest picture offline; older cards say so. */
+function PageShotCard({ e }: { e: Extract<BotEvent, { kind: "page_shot" }> }) {
+  const [big, setBig] = useState(false);
+  let site = e.url;
+  try {
+    site = new URL(e.url).host.replace(/^www\./, "");
+  } catch {}
+  return (
+    <figure className="page-shot" title={new Date(e.ts_ms).toLocaleString()}>
+      <figcaption>
+        <span className="kicker">Where it ended</span>
+        <a href={e.url} target="_blank" rel="noreferrer noopener" className="where">{e.title || site}</a>
+        <span className="site">{site}</span>
+      </figcaption>
+      {e.image ? (
+        <button type="button" className="shot" aria-label="See the page full screen, to zoom in" onClick={() => setBig(true)}>
+          <img src={e.image} alt={`The page it ended on: ${e.title || site}`} loading="lazy" />
+        </button>
+      ) : (
+        <div className="shot-gone">An older picture isn't kept on this device; the newest one is.</div>
+      )}
+      {big && e.image ? <PictureViewer src={e.image} alt={`The page it ended on: ${e.title || site}`} onClose={() => setBig(false)} /> : null}
+    </figure>
+  );
+}
+
 /** A note in Records, as kept then: opens on the home computer, or
  *  shows in Records. */
 function NoteCard({ e, homeComputer }: { e: Extract<BotEvent, { kind: "home_note" }>; homeComputer: boolean }) {
@@ -136,9 +184,21 @@ function NoteCard({ e, homeComputer }: { e: Extract<BotEvent, { kind: "home_note
 /** The files sent with a message. On the home computer a click opens one there. */
 function SentFiles({ e, homeComputer }: { e: Extract<BotEvent, { kind: "user_message" }>; homeComputer: boolean }) {
   const { send } = useApp();
+  const photos = e.files.filter((f) => f.thumb);
   return (
     <div className="msg-files">
-      {e.files.map((f) => {
+      {photos.map((f) => (
+        <button
+          key={f.id}
+          type="button"
+          className="msg-photo"
+          title={homeComputer ? `Open ${f.name} on the home computer` : f.name}
+          onClick={homeComputer ? () => send({ type: "open_file", bot: e.bot, seq: e.seq, id: f.id }) : undefined}
+        >
+          <img src={f.thumb} alt={f.name} loading="lazy" />
+        </button>
+      ))}
+      {e.files.filter((f) => !f.thumb).map((f) => {
         const kept = f.filed != null ? " · in Records" : "";
         const sub = f.private
           ? `Private · ${sizeText(f.size)}${kept}`
@@ -202,6 +262,7 @@ const EventView = memo(function EventView({ e, ctx }: { e: BotEvent; ctx: Ctx })
     case "error": return <div className="err" title={title}>{e.message}</div>;
     case "approval": return <div className="redline" title={title}>{`⚠ ${OUTCOME[e.outcome] || e.outcome}: ${e.action} ${e.target} on ${e.site}`}</div>;
     case "report": return <ReportCard e={e} />;
+    case "page_shot": return <PageShotCard e={e} />;
     case "home_note": return <NoteCard e={e} homeComputer={ctx.homeComputer} />;
     case "blocked": return <div className="redline" title={title}>{`⚠ ${e.message}`}</div>;
     case "allowed_by_rule": return <div className="tool" title={title}>{`always allowed: ${e.action} ${e.target} on ${e.site}`}</div>;

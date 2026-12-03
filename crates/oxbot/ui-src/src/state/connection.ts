@@ -1,12 +1,19 @@
 // The connection area: whether we're connected, to which server, and the
 // app settings it sent.
 import type { AppSettings, ServerMsg } from "../net/protocol";
+import type { SocketStatus } from "../net/socket";
 import type { Action } from "./store";
 
 export interface ConnectionState {
-  status: "connecting" | "open" | "closed";
+  status: SocketStatus;
   /** Whether a connection ever opened (a lost one shows as lost). */
   everConnected: boolean;
+  /** A message waits to go once the home computer is awake (sent while
+   *  it slept: sending woke it). */
+  sendWhenOpen: boolean;
+  /** Other changes made on a phone while it slept, waiting to go (sending
+   *  them woke it; see net/held.ts). */
+  heldChanges: number;
   /** The server's name, e.g. the Mac's name; empty until `hello`. */
   serverName: string;
   serverVersion: string;
@@ -18,6 +25,8 @@ export interface ConnectionState {
 export const initialConnection: ConnectionState = {
   status: "connecting",
   everConnected: false,
+  sendWhenOpen: false,
+  heldChanges: 0,
   serverName: "",
   serverVersion: "",
   startedMs: null,
@@ -51,6 +60,14 @@ export function connectionReducer(
   action: Action,
 ): ConnectionState {
   if (action.kind === "server") return onServer(state, action.msg);
+  if (action.kind === "local" && action.type === "connection/sendWhenOpen") {
+    const on = action.on === true;
+    return on === state.sendWhenOpen ? state : { ...state, sendWhenOpen: on };
+  }
+  if (action.kind === "local" && action.type === "connection/held") {
+    const n = typeof action.n === "number" ? action.n : 0;
+    return n === state.heldChanges ? state : { ...state, heldChanges: n };
+  }
   if (action.kind !== "status") return state;
   if (action.status === state.status) return state;
   return {

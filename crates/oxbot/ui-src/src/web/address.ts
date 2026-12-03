@@ -4,10 +4,35 @@
 /** What the phone app (a paired device) gives the page: it carries the
  *  connection to the home computer itself, encrypted and checked. */
 export interface DeviceBridge {
-  socket(): WebSocket;
+  /** `wake: false` leaves a home computer that sleeps asleep (the socket
+   *  says "asleep" instead); a phone app made before this always wakes it. */
+  socket(opts?: { wake: boolean }): WebSocket;
   homeComputer?: string;
   /** The person this phone is paired as. */
   person?: string;
+  /** Brings the phone's copies of the family's Records up to date (a phone
+   *  app made before Records were kept on phones has none). */
+  syncRecords?(opts?: { wake: boolean }): Promise<void>;
+  /** Hears `done` of `total` while Records are copied to this phone;
+   *  returns a stop function. A phone app made before this has none. */
+  onRecordsSync?(fn: (done: number, total: number) => void): () => void;
+  /** Opens record `id`, from the phone's copy, in the phone's own app. */
+  openRecord?(id: number): Promise<void>;
+  /** Sends a file for the next message to `bot` over the phone's link: the
+   *  home computer's answer (the attachment, JSON), or a refusal in plain
+   *  words. A phone app made before this has none. */
+  upload?(bot: string, name: string, file: Blob): Promise<string>;
+  /** Signs this phone out of the home computer (it's unpaired there; the
+   *  person's chats stay) and goes back to the app's start screen. Refuses
+   *  in plain words. A phone app made before this has none. */
+  signOut?(): Promise<void>;
+  /** This phone app's own version (the store's, e.g. "1.0.2"). A phone app
+   *  made before this has none. */
+  appVersion?(): Promise<string>;
+  /** Deletes the family and everything it has in the cloud (its owner,
+   *  having typed `confirm`), then goes back to the start screen. Refuses
+   *  in plain words. A phone app made before this has none. */
+  deleteFamily?(confirm: string): Promise<void>;
 }
 
 declare global {

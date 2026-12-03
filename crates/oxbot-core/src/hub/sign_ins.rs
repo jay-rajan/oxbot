@@ -229,18 +229,44 @@ impl Hub {
             .iter()
             .any(|s| s.site == site);
         // Both sets of value hashes go as soon as they're compared.
-        let (keep, held) = match shared.browser.cookie_marks().await {
+        let (keep, held, after_marks) = match shared.browser.cookie_marks().await {
             Ok(after) => (
                 keep_signed_in_site(&site, listed, before.as_ref(), &after),
                 Some(after.sites()),
+                Some(after),
             ),
             Err(err) => {
                 // Can't tell: keep it, as the user says they signed in.
                 tracing::debug!(%err, "couldn't read the cookies after signing in");
-                (true, None)
+                (true, None, None)
             }
         };
+        // The site the sign-in ended on, when it isn't the one asked for
+        // (gmail.com ends on mail.google.com): it holds the sign-in's
+        // cookies, so it goes on the list too if the window changed them.
+        // Bots' checks go by the page's site, and the list keeps it.
+        let ended = match (&after_marks, shared.browser.sign_in_last_url().await) {
+            (Some(after), Some(url)) => web_host(&url)
+                .map(|host| site_of(&host))
+                .filter(|end| *end != site && !is_home_network(&url))
+                .filter(|end| {
+                    let listed = self
+                        .store
+                        .sites(&shared.owner)
+                        .unwrap_or_default()
+                        .iter()
+                        .any(|s| s.site == *end);
+                    keep_signed_in_site(end, listed, before.as_ref(), after)
+                }),
+            _ => None,
+        };
         drop(before);
+        drop(after_marks);
+        if let Some(end) = &ended
+            && let Err(err) = self.store.add_site(&shared.owner, end)
+        {
+            tracing::warn!(%err, "couldn't remember the site the sign-in ended on");
+        }
         if keep {
             if let Err(err) = self.store.add_site(&shared.owner, &site) {
                 tracing::warn!(%err, "couldn't remember the site");
@@ -252,7 +278,7 @@ impl Hub {
             self.keep_sites_with_cookies(shared, held);
         }
         self.announce_sites(shared);
-        keep
+        keep || ended.is_some()
     }
 
     /// Shows `site` in `owner`'s visible Chrome window, e.g. to check an
@@ -405,9 +431,14 @@ impl Hub {
                 true,
                 format!(
                     "The user finished with the sign-in window for {site} (they pressed I'm \
-                     signed in, or closed the window). Chrome restarted, so list or open pages \
-                     again, then check you're really signed in. If you're still signed out, say \
-                     so plainly and don't ask to sign in again until the user asks you to."
+                     signed in, or closed the window). The browser is yours again: open the page \
+                     you need (don't reload: the sign-in page is closed), then check you're really \
+                     signed in. If the site still shows you signed out, click its own Sign in link \
+                     once: many sites sign in on a separate account site (Crave on \
+                     account.bellmedia.ca, others with Google or Microsoft) and only learn you're \
+                     signed in when it sends you back, which it now does at once. If you're still \
+                     signed out after that, say so plainly (sign-ins are kept across restarts, so \
+                     don't blame one) and don't ask to sign in again until the user asks you to."
                 ),
             ),
             SignInOutcome::Cancelled => (
@@ -493,7 +524,7 @@ impl Hub {
     /// as the list is only checked against the cookies now and then, the
     /// browser still holds cookies for it. If the cookies can't be read,
     /// the list decides.
-    async fn signed_in_to(&self, shared: &Shared, site: &str) -> bool {
+    pub(super) async fn signed_in_to(&self, shared: &Shared, site: &str) -> bool {
         let listed = self
             .store
             .sites(&shared.owner)

@@ -37,7 +37,12 @@ export function draftFrom(view: ProfileView): ProfileDraft {
   };
 }
 
-export const CONFIRM_ERROR = "To finish, confirm you're 18 or older and accept OpenRouter's terms.";
+/** Whether the owner still has to tick their two boxes before saving. */
+export function confirmMissing(draft: ProfileDraft | null, view: ProfileView | null): boolean {
+  return !!view?.owner_confirm && !(draft?.adult && draft.terms);
+}
+
+export const CONFIRM_ERROR = "To finish, confirm you're 18 or older and accept the terms.";
 
 /** The edit to send, or why it can't go yet. */
 export function profileEdit(draft: ProfileDraft, view: ProfileView): { edit: ProfileEdit } | { error: string } {

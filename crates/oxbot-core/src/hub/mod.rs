@@ -22,6 +22,7 @@
 //! broadcasts every change to connected clients as [`ServerMsg`]s.
 
 mod access;
+mod bot_data;
 mod alerts;
 mod approvals;
 mod bot_notes;
@@ -35,6 +36,9 @@ mod engines;
 mod fresh;
 mod home;
 mod idle;
+mod kids;
+mod links;
+pub(crate) mod pushback;
 mod looped;
 mod meals;
 mod net_log;
@@ -43,6 +47,7 @@ mod pace;
 mod people;
 mod plans;
 mod profiles;
+mod ready;
 mod reports;
 mod rules;
 mod schedules;
@@ -135,6 +140,9 @@ pub struct HubConfig {
     /// [`Hub::person_named`]) and a name alone gets nobody new.
     #[cfg(any(test, feature = "test-people"))]
     pub enrol_named_viewers: bool,
+    /// The AI comes from oxbot's own service (a cloud home), not the
+    /// household's own AI account: there's no third party's terms to accept.
+    pub ai_from_service: bool,
     /// oxbot's own loop for `OpenRouter` bots: its model client and key.
     /// Codex bots need it too (its tools, routing, limits and meter).
     /// `None`: no bot can run here.
@@ -161,11 +169,8 @@ pub struct HubConfig {
     /// app; off by default, for tests whose bots browse at once.
     pub plan_first: bool,
     /// Model requests a task makes before it checks in (see
-    /// [`checkpoints`]): the bot writes where it is, and carries on
-    /// unless the person stops it.
+    /// [`checkpoints`]): the bot writes where it is, and carries on.
     pub max_steps: u32,
-    /// How long a check-in card waits before the bot carries on.
-    pub checkpoint_wait: Duration,
 }
 
 impl HubConfig {
@@ -189,8 +194,8 @@ impl HubConfig {
             pace: Pace::POLITE,
             plan_first: false,
             max_steps: 50,
-            checkpoint_wait: Duration::from_mins(1),
             e2e: false,
+            ai_from_service: false,
             openrouter: None,
             codex: None,
             #[cfg(any(test, feature = "test-people"))]
@@ -294,9 +299,20 @@ struct Runtime {
     /// The person pressed Stop on this task's plan: no browsing until
     /// they write again.
     plan_stopped: bool,
+    /// The plan line this turn put in the chat: the same plan again isn't
+    /// shown twice.
+    plan_shown: Option<String>,
     /// The running turn stopped to check in after this many steps (see
     /// [`checkpoints`]).
     checkpoint: Option<u32>,
+    /// A bot with a page: when its page last changed as this turn began
+    /// (inner `None`: no page file yet). At the turn's end, a changed page
+    /// is announced to every device; one left untouched gets a page check
+    /// (see [`checkpoints`]), unless this turn was the check.
+    page_before: Option<Option<std::time::SystemTime>>,
+    /// This turn is a page check: a bare "OK" (nothing changed) stays out
+    /// of the chat.
+    page_check: bool,
 }
 
 /// Cards waiting for the user, with who to tell.
@@ -414,6 +430,13 @@ fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Hub {
+    /// Explore's ready-made bots: the downloaded ones and the family's own
+    /// (`catalog/` in oxbot's data folder).
+    #[must_use]
+    pub fn ready_bots(&self) -> Vec<oxbot_protocol::ReadyBot> {
+        crate::catalog::all(Some(&self.config.data_dir))
+    }
+
     /// A hub for `bots`, storing history in `store`. Must be called inside a
     /// Tokio runtime (it starts the idle-stop timer).
     #[must_use]
@@ -660,6 +683,7 @@ mod tests {
             rule: None,
             schedule: None,
             also: Vec::new(),
+            kid: false,
         };
         assert!(answers(&card(Some("Jay")), &Viewer::device("Jay")));
         assert!(!answers(&card(Some("Jay")), &Viewer::device("Sam")));
@@ -985,8 +1009,10 @@ mod tests {
         hub.person_named("Sam").unwrap();
 
         let flags = |list: &[oxbot_protocol::BotInfo], id: &str| {
-            let b = list.iter().find(|b| b.id == id).unwrap();
-            (b.locked, b.can_manage)
+            // A bot they can't open isn't listed: (locked, can't manage).
+            list.iter()
+                .find(|b| b.id == id)
+                .map_or((true, false), |b| (b.locked, b.can_manage))
         };
         for (viewer, bank, old, assistant) in [
             (
@@ -1102,8 +1128,7 @@ mod tests {
         ));
         assert!(!hub.bot("groceries").unwrap().private);
 
-        // Private to Jay (the owner): Ben sees neither its activity nor
-        // what it's for.
+        // Private to Jay (the owner): Ben doesn't see it at all.
         hub.create_bot_with("Diary", "Keep my notes.", Some("Jay"), false)
             .await
             .unwrap();
@@ -1111,8 +1136,7 @@ mod tests {
             .await
             .unwrap();
         let list = hub.bots_for(&ben).await.unwrap();
-        let seen = list.iter().find(|b| b.id == "diary").unwrap();
-        assert!(seen.locked && seen.instructions.is_empty());
+        assert!(!list.iter().any(|b| b.id == "diary"), "not even listed");
     }
 
     /// A hub that, like a normal build, never makes a person from a name.
@@ -1503,6 +1527,7 @@ mod tests {
             rule: None,
             schedule: None,
             also: Vec::new(),
+            kid: false,
         };
         assert!(answers(
             &card,

@@ -36,7 +36,7 @@ const REMINDERS = [
 
 export function EventDialog({ draft, onClose }: { draft: Draft | null; onClose: () => void }) {
   return (
-    <Dialog id="eventDialog" open={!!draft} onClose={onClose} size="md" labelledBy="eventTitle">
+    <Dialog id="eventDialog" open={!!draft} onClose={onClose} size={draft?.ev ? "md" : "lg"} className={draft && !draft.ev ? "dlg-page" : ""} labelledBy="eventTitle">
       {draft ? <EventForm draft={draft} onClose={onClose} /> : null}
     </Dialog>
   );

@@ -1,10 +1,10 @@
 // The profile fields, shared by the welcome screen and Settings → People:
-// name, color and photo (never sent to bots). The home's area is a home
+// name and color (never sent to bots). The home's area is a home
 // setting (Settings → General); what bots should know about a person is
 // their memory list (Settings → Memory).
 import { useEffect, useRef, useState } from "react";
-import { useApp } from "../../app/context";
-import { Button, Checkbox, Field, Input, vars } from "../../components/ui";
+import { PrivacyText, TermsText } from "../Settings/Legal";
+import { Checkbox, Field, Input, vars } from "../../components/ui";
 import type { ProfileView } from "../../net/protocol";
 import { type ProfileDraft, draftFrom } from "./profile";
 import "./welcome.css";
@@ -22,26 +22,23 @@ export function useProfileDraft(view: ProfileView | null) {
 }
 
 type TextKey = "name";
+type Legal = "terms" | "privacy";
 
-/** A photo, made small (96 px, JPEG) in the page before it's sent. */
-function shrinkPhoto(file: File, done: (url: string) => void, fail: () => void) {
-  const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.onload = () => {
-    const n = 96;
-    const c = document.createElement("canvas");
-    c.width = n;
-    c.height = n;
-    const side = Math.min(img.width, img.height);
-    c.getContext("2d")?.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, n, n);
-    URL.revokeObjectURL(url);
-    done(c.toDataURL("image/jpeg", 0.8));
-  };
-  img.onerror = () => {
-    URL.revokeObjectURL(url);
-    fail();
-  };
-  img.src = url;
+/** A link inside a checkbox's text: opens the text without ticking the box. */
+function LegalLink({ children, onOpen }: { children: string; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      className="legal-link"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        onOpen();
+      }}
+    >
+      {children}
+    </button>
+  );
 }
 
 /** `boxId` is the fields' box id ("welcomeFields", "meFields"): the colour
@@ -57,9 +54,14 @@ export function ProfileFields({
   draft: ProfileDraft;
   onChange: (d: ProfileDraft) => void;
 }) {
-  const { toast } = useApp();
-  const pickRef = useRef<HTMLInputElement>(null);
   const set = (patch: Partial<ProfileDraft>) => onChange({ ...draft, ...patch });
+  // Which of the terms is open to read, right under the boxes.
+  const [reading, setReading] = useState<Legal | null>(null);
+  const openLegal = (which: Legal) => {
+    setReading(which);
+    requestAnimationFrame(() => document.getElementById(`${boxId}${which === "terms" ? "Terms" : "Privacy"}`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  };
+  const onToggle = (which: Legal, open: boolean) => setReading((cur) => (open ? which : cur === which ? null : cur));
 
   const field = (label: string, key: TextKey, max: number, hint: string, placeholder?: string) => (
     <Field label={label} hint={hint}>
@@ -70,7 +72,7 @@ export function ProfileFields({
   return (
     <div id={boxId} className="profile-fields">
       {field("Name", "name", 40, "Bots never see your name.")}
-      {/* Color and photo: shown with your messages, never sent to bots. */}
+      {/* Color: shown with your messages, never sent to bots. */}
       <div className="pf">
         <div className="swatches">
           {view.colors.map((c) => (
@@ -79,26 +81,6 @@ export function ProfileFields({
             </label>
           ))}
         </div>
-        <div className="photo-row">
-          <img className="photo" alt="Your photo" hidden={!draft.photo} src={draft.photo ?? undefined} />
-          <Button size="sm" onClick={() => pickRef.current?.click()}>
-            {draft.photo ? "Change photo" : "Add a photo"}
-          </Button>
-          <Button kind="quiet" size="sm" hidden={!draft.photo} onClick={() => set({ photo: null })}>
-            Remove
-          </Button>
-          <input
-            type="file"
-            accept="image/*"
-            className="file-input"
-            id={`${boxId}Photo`}
-            ref={pickRef}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) shrinkPhoto(f, (url) => set({ photo: url }), () => toast("That picture can't be read; pick another.", true));
-            }}
-          />
-        </div>
       </div>
       {view.owner_confirm ? (
         <div className="confirms">
@@ -106,8 +88,18 @@ export function ProfileFields({
             I'm 18 or older.
           </Checkbox>
           <Checkbox data-confirm="terms" checked={draft.terms} onChange={(e) => set({ terms: e.target.checked })}>
-            I accept OpenRouter's terms of service (openrouter.ai/terms), for the home's AI account.
+            I accept {view.ai_from_service ? "Oxbot Family's" : "oxbot's"} <LegalLink onOpen={() => openLegal("terms")}>Terms of use</LegalLink> and{" "}
+            <LegalLink onOpen={() => openLegal("privacy")}>Privacy policy</LegalLink>, including how kid accounts work
+            {view.ai_from_service ? "." : <>, and OpenRouter's terms (openrouter.ai/terms) for the home's AI account.</>}
           </Checkbox>
+          <details className="legal-read" id={`${boxId}Terms`} open={reading === "terms"} onToggle={(e) => onToggle("terms", e.currentTarget.open)}>
+            <summary>Terms of use</summary>
+            <TermsText cloud={view.ai_from_service} />
+          </details>
+          <details className="legal-read" id={`${boxId}Privacy`} open={reading === "privacy"} onToggle={(e) => onToggle("privacy", e.currentTarget.open)}>
+            <summary>Privacy policy</summary>
+            <PrivacyText cloud={view.ai_from_service} />
+          </details>
         </div>
       ) : null}
     </div>

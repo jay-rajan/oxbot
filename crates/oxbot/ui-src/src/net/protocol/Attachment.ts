@@ -50,4 +50,9 @@ private: boolean,
 /**
  * Filed in Records as this note.
  */
-filed?: number | null, };
+filed?: number | null, 
+/**
+ * A small picture of it for the chat (`data:image/jpeg;base64,...`),
+ * made by the device that sent it; photos the AI may read only.
+ */
+thumb?: string, };

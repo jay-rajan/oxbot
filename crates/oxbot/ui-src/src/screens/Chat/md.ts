@@ -88,7 +88,15 @@ export function mdHtml(text: string): string {
 }
 
 export type MdTag = "p" | "br" | "pre" | "code" | "strong" | "em" | "a" | "h3" | "h4" | "ul" | "ol" | "li" | "table" | "thead" | "tbody" | "tr" | "th" | "td";
-export type MdNode = string | { tag: MdTag; href?: string; children: MdNode[] };
+/** Math written in LaTeX (`\frac{3}{4}`): drawn as math, on its own line
+ *  when `block`. */
+export interface MdMath {
+  tag: "math";
+  tex: string;
+  block: boolean;
+  children: MdNode[];
+}
+export type MdNode = string | MdMath | { tag: MdTag; href?: string; children: MdNode[] };
 
 const unesc = (s: string) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 const TAG = /<(\/?)(p|br|pre|code|strong|em|a|h3|h4|ul|ol|li|table|thead|tbody|tr|th|td)(?: href="([^"]*)" target="_blank" rel="noopener noreferrer")?>/y;
@@ -132,7 +140,49 @@ export function mdTree(html: string): MdNode[] {
   return root.children;
 }
 
-/** Markdown text as nodes. */
+/** Where math sits in text: `$$…$$` and `\[…\]` on their own line;
+ *  `\(…\)` and `$…$` in a sentence. A `$` pair counts only with no space
+ *  just inside it and no digit just after it, so prices ("$5 and $10")
+ *  stay text. Not inside code. */
+const MATH = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^\s$](?:[^$\n]*?[^\s$])?)\$(?!\d)/g;
+/** Stands in for the math while the rest is read as Markdown. */
+const MARK = /\u0001(\d+)\u0001/g;
+
+/** Markdown text as nodes, its math drawn as math. */
 export function md(text: string): MdNode[] {
-  return mdTree(mdHtml(text));
+  const maths: { tex: string; block: boolean }[] = [];
+  // Math outside code blocks becomes a mark the Markdown leaves alone.
+  const marked = text
+    .split(/(```[\s\S]*?```|`[^`\n]+`)/)
+    .map((part, i) =>
+      i % 2 === 1
+        ? part
+        : part.replace(MATH, (all, dd, sq, rd, d) => {
+            const tex = (dd ?? sq ?? rd ?? d ?? "").trim();
+            // A lone "$x$"-like price pair with nothing mathy stays text.
+            if (d !== undefined && !/[\\^_{}=+\-*/<>]|^[a-zA-Z]$/.test(d)) return all;
+            maths.push({ tex, block: dd !== undefined || sq !== undefined });
+            return `\u0001${maths.length - 1}\u0001`;
+          }),
+    )
+    .join("");
+  const tree = mdTree(mdHtml(marked));
+  return maths.length ? unmark(tree, maths) : tree;
+}
+
+function unmark(nodes: MdNode[], maths: { tex: string; block: boolean }[]): MdNode[] {
+  return nodes.flatMap((n): MdNode[] => {
+    if (typeof n !== "string") return [{ ...n, children: unmark(n.children, maths) }];
+    const out: MdNode[] = [];
+    let last = 0;
+    for (const m of n.matchAll(MARK)) {
+      const at = m.index ?? 0;
+      if (at > last) out.push(n.slice(last, at));
+      const math = maths[Number(m[1])];
+      if (math) out.push({ tag: "math", tex: math.tex, block: math.block, children: [] });
+      last = at + m[0].length;
+    }
+    if (last < n.length) out.push(n.slice(last));
+    return out;
+  });
 }

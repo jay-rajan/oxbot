@@ -3,7 +3,7 @@
 // phone it's a drawer over the chat, with a scrim behind it.
 import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, IconButton, Input, Pill, PlusIcon, vars } from "../../components/ui";
+import { Button, ChevronIcon, IconButton, Input, Pill, PlusIcon, vars } from "../../components/ui";
 import { botList } from "../../state/bots";
 import { groupBots, HOME_LEADS, initialSidebar } from "../../state/sidebar";
 import { local } from "../../state/store";
@@ -12,20 +12,27 @@ import { BotList } from "./BotList";
 import { BotMenu, type MenuAt, type MenuFor, menuKey, refocus } from "./BotMenu";
 import { avatarColor, avatarSvg } from "../../components/brand";
 import { BrandMark } from "./BrandMark";
+import { PREMIUM_BOTS, premiumNote } from "../Chat/actions";
 import { HomeIcon } from "./HomeIcon";
 import { keep, keptJson } from "./storage";
+import { useBackCloses } from "../../web/back";
 import "./sidebar.css";
 
 export function Sidebar() {
-  const { store, dispatch } = useApp();
+  const app = useApp();
+  const { store, dispatch } = app;
   const sideOpen = useSel((s) => s.ui.sideOpen);
   const page = useSel((s) => s.ui.page);
   const current = useSel((s) => s.ui.current);
   const status = useSel((s) => s.connection.status);
   const everConnected = useSel((s) => s.connection.everConnected);
   const serverName = useSel((s) => s.connection.serverName);
+  // A cloud home's plan, under oxbot's name ("Premium", "Family Planner").
+  const plan = useSel((s) => s.home.profile?.plan ?? null);
+  // The Family Planner (no AI): New bot is shown but says it needs Premium.
+  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const homeComputer = useSel((s) => !!s.connection.settings?.home_computer);
-  const signedIn = useSel((s) => s.home.homeSites.length + (s.connection.settings?.owner ? s.home.mySites.length : 0));
+  const people = useSel((s) => s.home.people);
   const warnings = useSel((s) => s.sidebar.warnings);
   const query = useSel((s) => s.sidebar.query);
   const seen = useSel((s) => s.sidebar.seen);
@@ -101,6 +108,9 @@ export function Sidebar() {
     else dispatch(local("ui/pendingSelect", { bot: created.id }));
   }, [created, store, dispatch]);
 
+  // On a phone the sidebar covers the chat: Back closes it, not the app.
+  useBackCloses(sideOpen, () => dispatch(local("ui/side", { open: false })));
+
   // On a phone the sidebar covers the chat: Escape closes it (after the
   // menu, the search and any dialog).
   useEffect(() => {
@@ -150,6 +160,10 @@ export function Sidebar() {
     dispatch(local("ui/page", { page: h.page }));
   };
 
+  const signedIn = useSel((s) => s.home.homeSites.length + (s.connection.settings?.owner ? s.home.mySites.length : 0));
+  const [finding, setFinding] = useState(false);
+  const findBox = useRef<HTMLInputElement>(null);
+
   const toSettings = (tab?: string) => {
     dispatch(local("ui/side", { open: false }));
     dispatch(local("ui/open", tab ? { dialog: "settings", arg: tab } : { dialog: "settings" }));
@@ -165,12 +179,22 @@ export function Sidebar() {
     } else if (ev.key === "Escape" && ev.currentTarget.value) {
       ev.stopPropagation();
       dispatch(local("sidebar/query", { query: "" }));
+    } else if (ev.key === "Escape") {
+      ev.stopPropagation();
+      setFinding(false);
     }
   };
 
 
-  // The server's name; "Reconnecting…" once a connection is lost (or never came).
-  const server = status !== "open" && (everConnected || status === "closed") ? "Reconnecting…" : serverName || "Connecting…";
+  // The server's name; "Reconnecting…" once a connection is lost (or never
+  // came). A phone's home computer starting up or asleep goes unmentioned:
+  // the phone shows its own copy meanwhile.
+  const server =
+    status === "waking" || status === "asleep"
+      ? serverName || "Connecting…"
+      : status !== "open" && (everConnected || status === "closed")
+        ? "Reconnecting…"
+        : serverName || "Connecting…";
 
   return (
     <>
@@ -178,22 +202,57 @@ export function Sidebar() {
         <div className="side-head">
           <div className="brand">
             <BrandMark />
-            <Button
-              kind="secondary"
-              size="sm"
+            <IconButton
+              className="find-btn"
+              id="findBtn"
+              label="Search"
+              title="Search bots"
+              pressed={finding}
+              // Keeps the box focused, so a tap closes it rather than the box
+              // closing itself on blur and the tap opening it again.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                if (finding && !query) setFinding(false);
+                else { setFinding(true); requestAnimationFrame(() => findBox.current?.focus()); }
+              }}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+            </IconButton>
+            <IconButton
               className="new-bot"
               id="newBot"
-              aria-label="New bot"
-              title="Make a new bot: say what it should do, in your own words"
-              onClick={() => dispatch(local("ui/open", { dialog: "newBot" }))}
+              label="New bot"
+              title="New bot: say what it should do, in your own words"
+              onClick={() => (aiOff ? premiumNote(app, PREMIUM_BOTS) : dispatch(local("ui/open", { dialog: "newBot" })))}
             >
               <PlusIcon />
-              New bot
-            </Button>
+            </IconButton>
           </div>
           <div className="server" id="server">
             {server}
           </div>
+          {plan ? (
+            <div className="server plan" id="plan">
+              {plan}
+            </div>
+          ) : null}
+        </div>
+        {/* Search opens from its button, and folds away again when empty. */}
+        <div className="side-find" hidden={!finding && !query}>
+          <Input
+            ref={findBox}
+            type="search"
+            className="bot-search"
+            id="botSearch"
+            placeholder="Search bots"
+            aria-label="Search bots"
+            autoComplete="off"
+            spellCheck={false}
+            value={query}
+            onChange={(e) => dispatch(local("sidebar/query", { query: e.target.value }))}
+            onKeyDown={searchKey}
+            onBlur={(e) => { if (!e.currentTarget.value) setFinding(false); }}
+          />
         </div>
         <nav className="side-home" aria-label="Home">
           {HOME_LEADS.map((h) => {
@@ -251,20 +310,21 @@ export function Sidebar() {
             );
           })}
         </nav>
-        <div className="side-find">
-          <Input
-            type="search"
-            className="bot-search"
-            id="botSearch"
-            placeholder="Search bots"
-            aria-label="Search bots"
-            autoComplete="off"
-            spellCheck={false}
-            value={query}
-            onChange={(e) => dispatch(local("sidebar/query", { query: e.target.value }))}
-            onKeyDown={searchKey}
-          />
+        {/* Your bots, with Explore (ready-made bots to add) as a full row
+            under the heading, so it's easy to find. */}
+        <div className="bots-head">
+          <span className="side-label">Your bots</span>
         </div>
+        <button type="button" className="explore-btn" id="exploreBtn" onClick={() => { dispatch(local("ui/side", { open: false })); dispatch(local("ui/open", { dialog: "explore" })); }}>
+          <span className="explore-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round"><path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2L12 18.5l-2.2-5.3L4.5 11l5.3-2.2z" /></svg>
+          </span>
+          <span className="explore-text">
+            <span className="explore-title">Explore bots</span>
+            <span className="explore-sub">Trips, study plans, meals and more</span>
+          </span>
+          <ChevronIcon />
+        </button>
         <BotList openMenu={openMenu} closeMenu={closeMenu} askName={askName} />
         <div className="side-foot">
           <IconButton className="gear" id="settingsBtn" label="Settings" onClick={() => toSettings()}>
@@ -281,22 +341,24 @@ export function Sidebar() {
             kind="quiet"
             className="foot-btn reveal"
             id="deviceBtn"
-            aria-label="People"
-            title="People: add a person by scanning a QR code from their phone"
-            hidden={!homeComputer}
+            aria-label={`People: ${people.length}`}
+            title={homeComputer ? "People: add a person by scanning a QR code from their phone" : "People"}
+            hidden={!homeComputer && people.length === 0}
             onClick={() => toSettings("setPeople")}
             icon={
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                <rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1" />
-                <rect x="14" y="3.5" width="6.5" height="6.5" rx="1" />
-                <rect x="3.5" y="14" width="6.5" height="6.5" rx="1" />
-                <path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM18 14h2.5M14 18v2.5" strokeLinecap="round" />
-                <rect x="5.8" y="5.8" width="1.9" height="1.9" fill="currentColor" stroke="none" />
-                <rect x="16.3" y="5.8" width="1.9" height="1.9" fill="currentColor" stroke="none" />
-                <rect x="5.8" y="16.3" width="1.9" height="1.9" fill="currentColor" stroke="none" />
-              </svg>
+              // Each person's initial, in their color (the first few).
+              <span className="people-stack" aria-hidden="true">
+                {people.slice(0, 3).map((p) => (
+                  <span key={p.name} className="mini-face" style={vars({ tint: p.color })}>
+                    {p.name.trim().charAt(0).toUpperCase() || "?"}
+                  </span>
+                ))}
+              </span>
             }
           >
+            <span className="count" id="peopleCount">
+              <Pill>{String(people.length)}</Pill>
+            </span>
             <span className="label">People</span>
           </Button>
           <Button

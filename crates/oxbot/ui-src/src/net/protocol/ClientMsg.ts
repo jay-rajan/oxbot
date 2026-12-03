@@ -4,6 +4,7 @@ import type { ComparePrefs } from "./ComparePrefs";
 import type { EngineKind } from "./EngineKind";
 import type { EnginePrefs } from "./EnginePrefs";
 import type { EventInput } from "./EventInput";
+import type { FileThumb } from "./FileThumb";
 import type { GroceryInput } from "./GroceryInput";
 import type { MealInput } from "./MealInput";
 import type { NetKind } from "./NetKind";
@@ -16,6 +17,8 @@ import type { Sharing } from "./Sharing";
 import type { SignInInput } from "./SignInInput";
 import type { Target } from "./Target";
 import type { TrialNetwork } from "./TrialNetwork";
+import type { ViewEdit } from "./ViewEdit";
+import type { WeekStart } from "./WeekStart";
 
 /**
  * A message from a client (terminal or phone) to the server.
@@ -87,7 +90,11 @@ ai_files: Array<string>,
  * Records only: what the person said about each file as they
  * attached it (its title, day, topic...), to file it by.
  */
-notes: Array<NoteUpload>, } | { "type": "drop_upload", 
+notes: Array<NoteUpload>, 
+/**
+ * Small pictures of the photos in `ai_files`, for the chat.
+ */
+thumbs: Array<FileThumb>, } | { "type": "drop_upload", 
 /**
  * Bot id.
  */
@@ -135,7 +142,17 @@ engine: EngineKind | null,
 /**
  * Its own models, tried in this order (empty: automatic).
  */
-models: Array<string>, } | { "type": "set_engine", 
+models: Array<string>, 
+/**
+ * Its own page beside its chat, by name (e.g. `Plan`), for a
+ * ready-made bot that has one.
+ */
+view: string | null, 
+/**
+ * The ready-made bot it's added from, by key, so Explore can show
+ * it's added and offer updates.
+ */
+ready: string | null, } | { "type": "set_engine", 
 /**
  * Bot id.
  */
@@ -154,7 +171,23 @@ model: string | null,
  * Its own models, tried in this order (free and paid ids mixed;
  * empty: automatic). `None` keeps the list it has.
  */
-models: Array<string> | null, } | { "type": "list_engines" } | { "type": "open_router_sign_in" } | { "type": "open_router_sign_out" } | { "type": "refresh_models" } | { "type": "find_codex", 
+models: Array<string> | null, } | { "type": "list_engines" } | { "type": "list_ready_bots" } | { "type": "update_ready_bot", 
+/**
+ * Bot id.
+ */
+bot: string, } | { "type": "get_bot_view", 
+/**
+ * Bot id.
+ */
+bot: string, } | { "type": "edit_bot_view", 
+/**
+ * Bot id.
+ */
+bot: string, 
+/**
+ * What to change.
+ */
+edit: ViewEdit, } | { "type": "open_router_sign_in" } | { "type": "open_router_sign_out" } | { "type": "refresh_models" } | { "type": "refresh_usage" } | { "type": "find_codex", 
 /**
  * Where the `codex` program is; empty to look for it.
  */
@@ -452,7 +485,15 @@ hours: number, } | { "type": "set_keep_awake",
 /**
  * On or off.
  */
-on: boolean, } | { "type": "set_home_area", 
+on: boolean, } | { "type": "set_week_start", 
+/**
+ * Sunday or Monday.
+ */
+day: WeekStart, } | { "type": "set_home_country", 
+/**
+ * The ISO code.
+ */
+country: string, } | { "type": "set_home_area", 
 /**
  * The area, at most 100 characters.
  */
@@ -463,6 +504,14 @@ area: string, } | { "type": "set_admin",
 name: string, 
 /**
  * Administrator or not.
+ */
+on: boolean, } | { "type": "set_kid", 
+/**
+ * Who, by name.
+ */
+name: string, 
+/**
+ * Under 18 or not.
  */
 on: boolean, } | { "type": "check_for_update" } | { "type": "install_update" } | { "type": "open_sign_in", 
 /**

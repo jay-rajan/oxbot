@@ -89,7 +89,7 @@ impl ChatCopy {
         };
         match msg {
             ServerMsg::Event(e) => self.keep_event(&e, text, now_ms)?,
-            ServerMsg::History { events, .. } => self.keep_page(&events, now_ms)?,
+            ServerMsg::History { bot, events, .. } => self.keep_page(&bot, &events, now_ms)?,
             ServerMsg::Bots { bots } => {
                 self.keep_latest("bots", text)?;
                 self.drop_hidden(&bots)?;
@@ -99,6 +99,16 @@ impl ChatCopy {
             ServerMsg::People { .. } => self.keep_latest("people", text)?,
             // Only this phone's person's own sections ever reach it.
             ServerMsg::Sections { .. } => self.keep_latest("sections", text)?,
+            // The Records list (only what this phone's person may see), to
+            // show while the home computer sleeps.
+            ServerMsg::HomeNotes { .. } => self.keep_latest("home_notes", text)?,
+            // The Home's calendar, meal plan and grocery list as last
+            // seen, so those screens open with them at once.
+            ServerMsg::HomeEvents { .. } => self.keep_latest("home_events", text)?,
+            ServerMsg::HomeMeals { .. } => self.keep_latest("home_meals", text)?,
+            ServerMsg::Groceries { .. } => self.keep_latest("groceries", text)?,
+            // Explore's ready-made bots, to look through while it sleeps.
+            ServerMsg::ReadyBots { .. } => self.keep_latest("ready_bots", text)?,
             ServerMsg::Report(r) => self.keep_report(&r.bot, &r.id, r.created_ms, text, now_ms)?,
             // The home computer's list: a report deleted there goes here too.
             ServerMsg::Reports { bot, reports } => {
@@ -124,9 +134,24 @@ impl ChatCopy {
     /// the same way however the chat arrived), in one write, then tidies:
     /// a page can hold hundreds. Events older than [`KEEP_DAYS`] days are
     /// skipped rather than written and deleted.
-    fn keep_page(&mut self, events: &[BotEvent], now_ms: i64) -> Result<(), CopyError> {
+    ///
+    /// A page that starts after what's kept, with a gap between (the phone
+    /// was away for more than a page, and the home computer sent its latest
+    /// instead), replaces the bot's copy: the copy is always one unbroken
+    /// stretch of the chat, so the page can ask for what's after it.
+    fn keep_page(&mut self, bot: &str, events: &[BotEvent], now_ms: i64) -> Result<(), CopyError> {
         let oldest = oldest_kept(now_ms);
         let tx = self.conn.transaction()?;
+        if let Some(first) = events.first() {
+            let newest: Option<i64> =
+                tx.query_row("SELECT MAX(seq) FROM events WHERE bot = ?1", [bot], |r| {
+                    r.get(0)
+                })?;
+            let first = i64::try_from(first.seq).unwrap_or(i64::MAX);
+            if newest.is_some_and(|n| first > n + 1) {
+                tx.execute("DELETE FROM events WHERE bot = ?1", [bot])?;
+            }
+        }
         for e in events.iter().filter(|e| e.ts_ms >= oldest) {
             if let Ok(json) = serde_json::to_string(&ServerMsg::Event(e.clone())) {
                 insert_event(&tx, e, &json)?;
@@ -270,8 +295,31 @@ impl ChatCopy {
     /// # Errors
     /// The file can't be read.
     pub fn replay(&self) -> Result<Vec<String>, CopyError> {
+        let mut out = self.latest()?;
+        out.extend(self.chats()?);
+        Ok(out)
+    }
+
+    /// The latest hello, settings, people, sections and bot list, in the
+    /// order the page expects them, then the Records list, calendar, meal
+    /// plan and grocery list.
+    ///
+    /// # Errors
+    /// The file can't be read.
+    pub fn latest(&self) -> Result<Vec<String>, CopyError> {
         let mut out = Vec::new();
-        for kind in ["hello", "settings", "people", "sections", "bots"] {
+        for kind in [
+            "hello",
+            "settings",
+            "people",
+            "sections",
+            "bots",
+            "home_notes",
+            "home_events",
+            "home_meals",
+            "groceries",
+            "ready_bots",
+        ] {
             let json: Option<String> = self
                 .conn
                 .query_row("SELECT json FROM latest WHERE kind = ?1", [kind], |r| {
@@ -280,6 +328,16 @@ impl ChatCopy {
                 .optional()?;
             out.extend(json);
         }
+        Ok(out)
+    }
+
+    /// Each bot's kept events, then the kept reports: shown the moment the
+    /// app opens, so the page asks the home computer only for what's newer.
+    ///
+    /// # Errors
+    /// The file can't be read.
+    pub fn chats(&self) -> Result<Vec<String>, CopyError> {
+        let mut out = Vec::new();
         let mut stmt = self
             .conn
             .prepare("SELECT json FROM events ORDER BY bot, seq")?;
@@ -429,6 +487,27 @@ mod tests {
     }
 
     #[test]
+    fn the_homes_calendar_meals_and_groceries_are_kept_after_the_bots() {
+        let (_dir, mut copy) = copy();
+        let events = r#"{"type":"home_events","from":"2026-11-23","to":"2026-11-29","events":[]}"#;
+        let meals = r#"{"type":"home_meals","from":"2026-11-23","to":"2026-11-29","meals":[]}"#;
+        let groceries = r#"{"type":"groceries","items":[]}"#;
+        for text in [groceries, meals, events, bots(&[("chef", false, None)]).as_str()] {
+            copy.record(text, NOW).unwrap();
+        }
+        let next_week = r#"{"type":"home_meals","from":"2026-11-30","to":"2026-12-06","meals":[]}"#;
+        copy.record(next_week, NOW).unwrap();
+        let latest = copy.latest().unwrap();
+        let kinds: Vec<&str> = latest
+            .iter()
+            .map(|t| t.split('"').nth(3).unwrap())
+            .collect();
+        assert_eq!(kinds, ["bots", "home_events", "home_meals", "groceries"]);
+        // Only the newest of each.
+        assert_eq!(latest[2], next_week);
+    }
+
+    #[test]
     fn a_page_of_history_is_kept_as_its_events() {
         let (_dir, mut copy) = copy();
         let page = |seqs: std::ops::RangeInclusive<u64>| {
@@ -459,6 +538,59 @@ mod tests {
             };
             assert_eq!(e.seq, u64::try_from(i).unwrap() + 1);
         }
+    }
+
+    #[test]
+    fn the_copy_stays_one_unbroken_stretch_of_each_chat() {
+        let (_dir, mut copy) = copy();
+        let page = |seqs: std::ops::RangeInclusive<u64>| {
+            serde_json::to_string(&ServerMsg::History {
+                bot: "recipes".into(),
+                events: seqs
+                    .map(|seq| BotEvent {
+                        bot: "recipes".into(),
+                        seq,
+                        ts_ms: NOW,
+                        kind: EventKind::AssistantMessage {
+                            text: format!("reply {seq}"),
+                        },
+                    })
+                    .collect(),
+                first_seq: 1,
+                has_older: false,
+            })
+            .unwrap()
+        };
+        let seqs = |copy: &ChatCopy| -> Vec<u64> {
+            copy.chats()
+                .unwrap()
+                .iter()
+                .filter_map(|j| match serde_json::from_str(j) {
+                    Ok(ServerMsg::Event(e)) => Some(e.seq),
+                    _ => None,
+                })
+                .collect()
+        };
+        copy.record(&page(1..=3), NOW).unwrap();
+        // Overlapping or right after: added on.
+        copy.record(&page(3..=5), NOW).unwrap();
+        assert_eq!(seqs(&copy), [1, 2, 3, 4, 5]);
+        // Away too long: the latest page, after a gap, takes over.
+        copy.record(&page(900..=901), NOW).unwrap();
+        assert_eq!(seqs(&copy), [900, 901]);
+        // An older page goes in front.
+        copy.record(&page(898..=899), NOW).unwrap();
+        assert_eq!(seqs(&copy), [898, 899, 900, 901]);
+        // Chats alone: no hello, settings or bot list.
+        copy.record(&bots(&[("recipes", false, None)]), NOW)
+            .unwrap();
+        assert!(
+            copy.chats()
+                .unwrap()
+                .iter()
+                .all(|j| !j.contains("\"bots\""))
+        );
+        assert!(copy.latest().unwrap()[0].contains("\"bots\""));
     }
 
     #[test]

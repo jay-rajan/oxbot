@@ -1,0 +1,62 @@
+/* Explore: ready-made bots as cards, by shelf, and one bot's page. The
+   window keeps one height, so switching shelves doesn't make it jump. */
+.dlg-frame.explore { width: min(720px, 100%); height: min(760px, 88dvh); }
+.explore-body { gap: var(--s-3); }
+.explore-lead { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+/* Wraps rather than scrolls: a scrolling row in the dialog's grid body
+   would be squeezed to nothing. */
+.explore-shelves { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.explore-shelf {
+  flex: none; padding: 6px 14px; border: 0; border-radius: 999px; cursor: pointer;
+  background: var(--sunken); color: var(--ink); font-family: inherit; font-size: var(--text-sm);
+}
+.explore-shelf[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+.explore-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); align-content: start; }
+.explore-card {
+  all: unset; box-sizing: border-box; cursor: pointer; width: 100%; height: 100%;
+  display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3);
+  border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface);
+}
+.explore-card:hover { background: var(--sunken); }
+.explore-card:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.explore-kind { color: var(--faint); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .05em; }
+.explore-name { font-size: var(--text-md); }
+.explore-blurb { flex: 1; color: var(--muted); font-size: var(--text-sm); }
+.explore-go { margin-top: var(--s-2); color: var(--accent); font-size: var(--text-sm); font-weight: var(--weight-mid); }
+.explore-go.have { color: var(--ok); }
+.explore-part h3 { margin: 0 0 var(--s-2); font-size: var(--text-sm); color: var(--faint); text-transform: uppercase; letter-spacing: .05em; }
+.explore-list { margin: 0; padding-left: 1.2em; display: grid; gap: var(--s-1); }
+.explore-uses { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.explore-uses li { display: grid; gap: 2px; padding: var(--s-2) var(--s-3); border-radius: var(--r-md); background: var(--sunken); }
+.explore-uses span { color: var(--muted); font-size: var(--text-sm); }
+.explore-instr summary { cursor: pointer; color: var(--accent); font-weight: var(--weight-mid); }
+.explore-instr textarea { margin-top: var(--s-2); width: 100%; }
+@media (max-width: 600px) { .explore-grid { grid-template-columns: 1fr; } }
+.explore-page { margin: 0; color: var(--muted); }
+.explore-has { align-self: flex-start; margin-top: var(--s-1); padding: 2px 8px; border-radius: 999px; background: var(--home-cal-soft); color: var(--home-cal); font-size: var(--text-xs); font-weight: var(--weight-mid); }
+
+/* Already added: what it's called now, Update and Open. */
+.explore-update { align-self: flex-start; padding: 2px 8px; border-radius: var(--r-full); background: var(--warn-soft); color: var(--warn-ink); font-size: var(--text-xs); font-weight: var(--weight-mid); }
+.explore-added-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
+.explore-added-list li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border: 1px solid var(--line); border-radius: var(--r-md); }
+.explore-added-list b { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.explore-added-actions { display: flex; gap: var(--s-2); }
+.explore-note { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+
+/* Between the list and a bot's details: the details slide in from the right,
+   the list back in from the left. */
+.explore-body.push { animation: explore-in var(--page) var(--ease); }
+.explore-body.pop { animation: explore-back var(--page) var(--ease); }
+@keyframes explore-in { from { opacity: 0; transform: translateX(32px); } }
+@keyframes explore-back { from { opacity: 0; transform: translateX(-32px); } }
+
+/* On the Family Planner: which bots work without AI. */
+.explore-free, .explore-premium { font-size: var(--text-xs, 12px); font-weight: 600; }
+.explore-free { color: var(--ok); }
+.explore-premium { color: var(--danger-ink, var(--muted)); }
+
+/* Create your own: as the sidebar's New bot. */
+.explore-own-link { all: unset; cursor: pointer; color: var(--accent); font-weight: var(--weight-mid); white-space: nowrap; }
+.explore-own-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+.explore-own { border-style: dashed; align-items: flex-start; }
+.explore-plus { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--accent-ink, #fff); font-size: 20px; font-weight: var(--weight-bold); line-height: 1; }

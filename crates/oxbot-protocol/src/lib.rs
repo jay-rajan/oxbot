@@ -152,6 +152,9 @@ pub enum ClientMsg {
         /// attached it (its title, day, topic...), to file it by.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         notes: Vec<NoteUpload>,
+        /// Small pictures of the photos in `ai_files`, for the chat.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        thumbs: Vec<FileThumb>,
     },
     /// Forget a file uploaded for `bot` that won't be sent after all (its
     /// chip was removed): oxbot deletes it.
@@ -201,6 +204,14 @@ pub enum ClientMsg {
         /// Its own models, tried in this order (empty: automatic).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         models: Vec<String>,
+        /// Its own page beside its chat, by name (e.g. `Plan`), for a
+        /// ready-made bot that has one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view: Option<String>,
+        /// The ready-made bot it's added from, by key, so Explore can show
+        /// it's added and offer updates.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ready: Option<String>,
     },
     /// Set a bot's AI model (Free models / Paid models). Its maker or the
     /// home computer. Assistants' are set by the owner. `engine` is always Codex now.
@@ -221,6 +232,28 @@ pub enum ClientMsg {
     },
     /// Ask for Settings → Engines ([`ServerMsg::Engines`]).
     ListEngines,
+    /// Ask for Explore's ready-made bots ([`ServerMsg::ReadyBots`]).
+    ListReadyBots,
+    /// Give a bot added from a ready-made one that one's latest
+    /// instructions (and page). Its maker or the home computer. The asker
+    /// gets [`ServerMsg::ReadyBots`] again.
+    UpdateReadyBot {
+        /// Bot id.
+        bot: String,
+    },
+    /// Ask for a bot's page ([`ServerMsg::BotView`]).
+    GetBotView {
+        /// Bot id.
+        bot: String,
+    },
+    /// Tick or clear items on a bot's page (its data, `view.json`); the
+    /// page comes back as [`ServerMsg::BotView`].
+    EditBotView {
+        /// Bot id.
+        bot: String,
+        /// What to change.
+        edit: ViewEdit,
+    },
     /// Start "Sign in with `OpenRouter`": the Mac's browser opens
     /// `OpenRouter`'s page, which comes back to oxbot with a new key. The
     /// home computer only.
@@ -230,6 +263,9 @@ pub enum ClientMsg {
     /// Read `OpenRouter`'s model list (and the key's limits) again. The home computer
     /// only.
     RefreshModels,
+    /// Read the AI limit and this month's use again (Settings → Usage).
+    /// Administrators only.
+    RefreshUsage,
     /// Look for Codex again, at `path` if given (else `OXBOT_CODEX`, then
     /// `PATH` and Homebrew's folders), and keep that choice. The home computer only.
     FindCodex {
@@ -602,6 +638,20 @@ pub enum ClientMsg {
         /// On or off.
         on: bool,
     },
+    /// Administrators only: the first day of the week for every calendar
+    /// in the home, and for bots. Everyone gets the new
+    /// [`ServerMsg::Settings`].
+    SetWeekStart {
+        /// Sunday or Monday.
+        day: WeekStart,
+    },
+    /// Administrators only: the country the home is in (an ISO code like
+    /// `CA`; empty clears it), which bots use for money, units, holidays
+    /// and shops. Everyone gets the new [`ServerMsg::Settings`].
+    SetHomeCountry {
+        /// The ISO code.
+        country: String,
+    },
     /// Administrators only: set the home's area (city, region), which bots
     /// use for local results; empty clears it. The asker gets the new
     /// [`ServerMsg::Settings`].
@@ -616,6 +666,16 @@ pub enum ClientMsg {
         /// Who, by name.
         name: String,
         /// Administrator or not.
+        on: bool,
+    },
+    /// Administrators only: mark someone on the household list as under
+    /// 18 (a kid account), or not. A kid's messages are checked, their
+    /// files wait for an administrator, and every card from their chats
+    /// goes to the administrators. An administrator can't be a kid.
+    SetKid {
+        /// Who, by name.
+        name: String,
+        /// Under 18 or not.
         on: bool,
     },
     /// Home computer only: ask now whether a newer oxbot is out (it also
@@ -738,7 +798,8 @@ pub enum ClientMsg {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         id: i64,
     },
-    /// Home computer only: add someone to the household (up to six people),
+    /// Home computer only: add someone to the household (up to
+    /// [`ProfileView::max_people`]),
     /// or bring back someone removed. The answer is [`ServerMsg::People`].
     AddPerson {
         /// What to call them, e.g. `Sam`.
@@ -967,6 +1028,113 @@ pub enum EngineKind {
     Codex,
 }
 
+/// A change the app makes to a bot's page itself ([`ClientMsg::EditBotView`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ViewEdit {
+    /// Tick (or untick) the item with this `id`.
+    Tick {
+        /// The item's `id`.
+        item: String,
+        /// Ticked or not.
+        done: bool,
+    },
+    /// Remove the ticked items, or (`all`) every item with a tick box.
+    Clear {
+        /// Every item with a tick box, not just the ticked ones.
+        all: bool,
+    },
+    /// Add by hand (no AI needed), where the page has open: on `day`
+    /// (`YYYY-MM-DD`, a Calendar or Plan page), to step `step` (a trail:
+    /// an itinerary's day), to tab `tab` (a cards page), a new page of a
+    /// reader's story, else to the first list. Items get a tick box.
+    Add {
+        /// What it says.
+        title: String,
+        /// The day it goes on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        day: Option<String>,
+        /// The step (from 0) it goes in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        step: Option<u32>,
+        /// The tab (from 0) it goes in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        tab: Option<u32>,
+    },
+    /// Add a step at the end of a trail (an itinerary's next day).
+    AddStep {
+        /// Its label, e.g. `Day 4 · Kyoto`.
+        label: String,
+    },
+    /// Remove the item with this `id`.
+    Remove {
+        /// The item's `id`.
+        item: String,
+    },
+    /// Remove page `index` (from 0) of a reader's story.
+    RemovePage {
+        /// Which page.
+        index: u32,
+    },
+}
+
+/// A ready-made bot in Explore: what it is, what it does and uses, what it
+/// asks first, and the instructions it starts with (from the jay-rajan/oxbot-bots repo).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ReadyBot {
+    /// Its key (its file's name), e.g. `homework-tutor`.
+    pub key: String,
+    /// Its suggested name, e.g. `Homework Tutor`.
+    pub name: String,
+    /// Its shelf: `School`, `Learning`, `Home`, `Health`, `Fun` or `Work`.
+    pub kind: String,
+    /// One line, for its card.
+    pub blurb: String,
+    /// What it does, one step each.
+    pub does: Vec<String>,
+    /// What it uses: `web`, `photos`, `schedule`, `accounts`, `files`,
+    /// `calendar`, `groceries`, `records`.
+    pub uses: Vec<String>,
+    /// What it asks the first time.
+    pub asks: Vec<String>,
+    /// Its own page beside its chat, by name (e.g. `Plan`), if it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+    /// It has a page, which can be kept by hand (every layout): it's useful
+    /// without AI, on the Family Planner.
+    #[serde(default)]
+    pub manual: bool,
+    /// The instructions it starts with.
+    pub instructions: String,
+    /// The version of its file (GitHub's id for it; `own` for a family's
+    /// own file), so a bot added from an older one is offered the update.
+    #[serde(default)]
+    pub version: String,
+    /// Bots this home already added from it that the viewer can see.
+    /// Always sent, even empty: the app reads it on every card.
+    #[serde(default)]
+    pub added: Vec<ReadyAdded>,
+}
+
+/// A bot the home added from a ready-made one, as Explore shows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ReadyAdded {
+    /// Bot id.
+    pub bot: String,
+    /// Its name now.
+    pub name: String,
+    /// The ready-made bot changed since, and the viewer may update it
+    /// ([`ClientMsg::UpdateReadyBot`]).
+    #[serde(default)]
+    pub update: bool,
+}
+
 /// Settings → Engines: which engine does what, and whether it can run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -1024,6 +1192,10 @@ pub struct CodexView {
 pub struct OpenRouterView {
     /// Signed in: oxbot has a key.
     pub signed_in: bool,
+    /// The AI comes with the home's plan (a cloud home): its limit is the
+    /// plan's, and there's no account to connect or sign out of.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub managed: bool,
     /// The key is kept in a private file in the data folder (a test copy),
     /// not the Keychain. Where it is, never the key.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1050,6 +1222,10 @@ pub struct OpenRouterView {
     /// Paid spending this calendar month (UTC), in US dollars.
     #[serde(default)]
     pub spent_this_month_usd: f64,
+    /// This calendar month's (UTC) AI use per bot, the most costly first
+    /// (Settings → Usage → By bot).
+    #[serde(default)]
+    pub bots_this_month: Vec<BotSpend>,
     /// What to change on `OpenRouter`'s site when the account's privacy
     /// settings rule out the free models lately.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1069,6 +1245,9 @@ pub struct KeyLimits {
     /// Spent today (UTC).
     #[serde(default)]
     pub usage_daily_usd: f64,
+    /// Spent this calendar month (UTC), when the service says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage_monthly_usd: Option<f64>,
     /// The account never bought credits (50 free requests a day, not 1,000).
     #[serde(default)]
     pub is_free_tier: bool,
@@ -1113,6 +1292,44 @@ pub struct ModelList {
     pub models: Vec<String>,
 }
 
+/// The first day of a week, for the whole home (Settings → General).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum WeekStart {
+    /// Sunday to Saturday (the default).
+    #[default]
+    Sunday,
+    /// Monday to Sunday.
+    Monday,
+}
+
+impl WeekStart {
+    /// Its name: "Sunday".
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Sunday => "Sunday",
+            Self::Monday => "Monday",
+        }
+    }
+}
+
+/// One bot's AI use this month.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct BotSpend {
+    /// Bot id.
+    pub bot: String,
+    /// Its name as the family sees it ("Sam's Assistant" for a person's
+    /// own; its id if it was deleted since).
+    pub name: String,
+    /// Model requests.
+    pub requests: u32,
+    /// US dollars (free models: 0).
+    pub cost_usd: f64,
+}
+
 /// One row of today's `OpenRouter` use: a bot's, or a person's.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -1153,8 +1370,10 @@ pub struct EnginePrefs {
     /// 1000: $10.00). Settings saved with the old daily cap load with this
     /// default.
     pub paid_monthly_cents: u32,
-    /// Each bot's model requests a day, unless it has its own (200).
-    pub bot_daily_requests: u32,
+    /// Each bot's model requests a day, unless it has its own (`None`: no
+    /// cap). Settings saved with the old built-in 200 load with no cap.
+    #[serde(deserialize_with = "no_old_bot_cap")]
+    pub bot_daily_requests: Option<u32>,
     /// Each person's model requests a day (`None`: no cap).
     pub person_daily_requests: Option<u32>,
     /// The model people's own Assistants use (`None`: Auto). Settings saved
@@ -1163,13 +1382,19 @@ pub struct EnginePrefs {
     pub assistant_model: Option<String>,
 }
 
+/// A bot cap of 200 was the built-in default, never one an owner chose (no
+/// screen sets it): it loads as no cap.
+fn no_old_bot_cap<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<u32>, D::Error> {
+    Ok(Option::<u32>::deserialize(d)?.filter(|&n| n != 200))
+}
+
 impl Default for EnginePrefs {
     fn default() -> Self {
         Self {
             paid_fallback: true,
             paid_models: Vec::new(),
             paid_monthly_cents: 1000,
-            bot_daily_requests: 200,
+            bot_daily_requests: None,
             person_daily_requests: None,
             assistant_model: None,
         }
@@ -1408,6 +1633,19 @@ pub enum ServerMsg {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         error: Option<String>,
     },
+    /// A bot's page, as the bot wrote it (Markdown): the answer to
+    /// [`ClientMsg::GetBotView`].
+    BotView {
+        /// Bot id.
+        bot: String,
+        /// Its page; `None` until the bot has written one.
+        text: Option<String>,
+    },
+    /// Explore's ready-made bots: the answer to [`ClientMsg::ListReadyBots`].
+    ReadyBots {
+        /// By shelf, then name.
+        bots: Vec<ReadyBot>,
+    },
     /// Settings → Engines. The home computer gets all of it; everyone else the
     /// notice and whether `OpenRouter` is ready. The answer to
     /// [`ClientMsg::ListEngines`], and sent again when it changes.
@@ -1552,6 +1790,13 @@ pub enum ServerMsg {
     /// Something in the Home changed: a client showing it asks again.
     /// Says nothing about what.
     HomeChanged,
+    /// A bot's page changed (the bot rewrote it, or someone ticked an
+    /// item): a client showing it asks again ([`ClientMsg::GetBotView`]).
+    /// Sent to everyone who sees the bot.
+    BotViewChanged {
+        /// Bot id.
+        bot: String,
+    },
     /// The Meal Plan's dishes: the answer to [`ClientMsg::HomeMeals`].
     HomeMeals {
         /// First day asked for.
@@ -1658,6 +1903,13 @@ pub struct AppSettings {
     /// empty when nobody has set it. Administrators change it.
     #[serde(default)]
     pub home_area: String,
+    /// The first day of the week for every calendar in the home.
+    #[serde(default)]
+    pub week_start: WeekStart,
+    /// The country the home is in, as an ISO code like `CA`; empty when
+    /// nobody has chosen it. Administrators change it.
+    #[serde(default)]
+    pub home_country: String,
     /// Whether oxbot tells the user when use passes 50% and 80% of the
     /// household's `OpenRouter` limits.
     #[serde(default = "yes")]
@@ -1743,10 +1995,6 @@ fn yes() -> bool {
     true
 }
 
-fn six() -> u32 {
-    6
-}
-
 /// What the person does on a sign-in page from their device
 /// ([`ClientMsg::SignInInput`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1775,6 +2023,15 @@ pub enum SignInInput {
         /// Pixels.
         dy: i32,
     },
+    /// The page at a phone's width (its mobile layout, easy to use on a
+    /// phone), or at the browser window's own size: the desktop site.
+    View {
+        /// The desktop site.
+        desktop: bool,
+    },
+    /// Start the sign-in again: pop-ups it opened close, and the site's
+    /// sign-in page loads afresh (stuck on a blank Google pop-up, say).
+    Restart,
 }
 
 /// A bot asking the user to sign in to a site in the shared browser.
@@ -1978,6 +2235,10 @@ pub struct PairReply {
     /// The device's key: sent once, kept by the device, shown on every
     /// connection as `Authorization: Bearer <key>`.
     pub key: String,
+    /// A cloud home's wake key for this device (from its accounts
+    /// service), in place of the one in the pairing link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wake_key: Option<String>,
 }
 
 /// How a Home calendar event repeats.
@@ -2095,6 +2356,21 @@ pub struct NoteUpload {
     pub id: String,
     /// What they said about it.
     pub note: NoteInput,
+}
+
+/// A record a phone keeps a copy of (the device door's `GET /records`):
+/// enough to tell whether its copy is current.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeptRecord {
+    /// [`HomeNoteInfo::id`].
+    pub id: i64,
+    /// Its file's name as uploaded (`Report card.pdf`): the phone keeps it
+    /// under this name, so the app that opens it sees the right kind.
+    pub name: String,
+    /// Its size in bytes.
+    pub size: u64,
+    /// When it last changed: a copy older than this is fetched again.
+    pub updated_ms: i64,
 }
 
 /// A note in Records: a file the family keeps.
@@ -2254,8 +2530,30 @@ pub struct ProfileView {
     /// Show the welcome screen: they haven't filled this in yet.
     pub welcome: bool,
     /// They're the owner and haven't confirmed they're 18 or older and
-    /// accept `OpenRouter`'s terms yet.
+    /// accept the terms yet.
     pub owner_confirm: bool,
+    /// The home's AI comes from oxbot's own service (a rented computer):
+    /// the owner accepts oxbot's terms only, not an AI account's.
+    #[serde(default)]
+    pub ai_from_service: bool,
+    /// The home's plan has no AI (a cloud home on the Family Planner): bots
+    /// can't be asked; pages are kept by hand.
+    #[serde(default)]
+    pub ai_off: bool,
+    /// A cloud home's plan, in words, e.g. "Premium" or "Family Planner"
+    /// (shown under oxbot's name); none for a home on a Mac.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub plan: Option<String>,
+    /// How many people the home's plan allows on its household list (4 on
+    /// the Family Planner, 6 otherwise).
+    #[serde(default = "six")]
+    pub max_people: u32,
+}
+
+/// The household limit an older home computer didn't send.
+const fn six() -> u32 {
+    6
 }
 
 /// One's own profile as saved from the welcome screen or Settings →
@@ -2369,6 +2667,10 @@ pub enum ApprovalKind {
     /// unless the person presses Stop (a deny) within the seconds in
     /// [`Approval::detail`] ("60").
     Checkpoint,
+    /// A kid's message waits for an administrator: it has files (in
+    /// [`Approval::detail`]), or oxbot's check held it (why, in
+    /// [`Approval::target`]). Allow sends it to the bot; Don't drops it.
+    KidMessage,
 }
 
 /// Maximum notes a bot keeps.
@@ -2444,6 +2746,10 @@ pub struct Approval {
     /// (person ids), besides its asker and the home computer.
     #[serde(skip)]
     pub also: Vec<String>,
+    /// Server only, never sent: it came from a kid's chat, so every
+    /// administrator sees and answers it (and the kid doesn't).
+    #[serde(skip)]
+    pub kid: bool,
 }
 
 #[allow(
@@ -2549,7 +2855,25 @@ pub struct Attachment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(type = "number | null", optional))]
     pub filed: Option<i64>,
+    /// A small picture of it for the chat (`data:image/jpeg;base64,...`),
+    /// made by the device that sent it; photos the AI may read only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub thumb: Option<String>,
 }
+
+/// A small picture of a photo being sent ([`Attachment::thumb`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct FileThumb {
+    /// The upload id ([`Attachment::id`]).
+    pub id: String,
+    /// `data:image/jpeg;base64,...`, at most [`MAX_THUMB`] characters.
+    pub data: String,
+}
+
+/// The longest [`FileThumb::data`] kept, in characters.
+pub const MAX_THUMB: usize = 60_000;
 
 #[allow(
     clippy::trivially_copy_pass_by_ref,
@@ -2705,6 +3029,13 @@ pub struct BotInfo {
     /// The lead bot that created it: it's listed under that lead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub helper_of: Option<String>,
+    /// Its own page beside its chat, by name (e.g. `Plan`); none: chat only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+    /// What its page keeps and how it shows it, e.g. `documents · reader`
+    /// (its data as rows); none: a page file, or no page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_kind: Option<String>,
     /// Who it's shared with ([`BotInfo::private`] is anything but
     /// everyone).
     #[serde(default)]
@@ -2802,6 +3133,17 @@ pub enum EventKind {
         /// How many sources it cites.
         sources: u32,
     },
+    /// The page the bot ended on, after a turn that browsed: a picture so
+    /// the person sees where it got to (and what it read). Never sent to
+    /// the AI.
+    PageShot {
+        /// The page's address.
+        url: String,
+        /// Its title.
+        title: String,
+        /// A `data:image/jpeg;base64,…` URL.
+        image: String,
+    },
     /// oxbot refused something the bot tried (shown as a red line).
     Blocked {
         /// What was refused and why, for the user.
@@ -2865,9 +3207,60 @@ pub enum EventKind {
     },
 }
 
+/// A research report's look: system fonts and oxbot's colors, light and
+/// dark, readable on a phone and a Mac. Here so both the home computer and
+/// the phone app can allow exactly this stylesheet (by its hash) in the
+/// report frame.
+pub const REPORT_STYLE: &str = ":root{--bg:#FFFFFF;--ink:#111111;--muted:#555555;--line:#E4E4E0;\
+--soft:#F4F4F2;--accent:#D61F1F;color-scheme:light dark}\
+@media (prefers-color-scheme:dark){:root{--bg:#181C22;--ink:#F2F2F0;--muted:#A2A7AF;\
+--line:#2F353E;--soft:#20252D;--accent:#FF6060}}\
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}\
+body{margin:0;background:var(--bg);color:var(--ink);\
+font:16px/1.6 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif;overflow-wrap:anywhere}\
+main{max-width:46rem;margin:0 auto;padding:20px 18px 48px}\
+header{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}\
+h1{font-size:1.5rem;line-height:1.25;margin:0 0 6px}\
+h2{font-size:1.2rem;margin:1.6em 0 .5em}h3{font-size:1.05rem;margin:1.4em 0 .4em}\
+.meta{color:var(--muted);font-size:.85rem;margin:0}\
+.asked{margin:8px 0 0;font-size:.95rem}.asked span{color:var(--muted);font-size:.8rem;\
+text-transform:uppercase;letter-spacing:.06em;margin-right:6px}\
+a{color:var(--accent)}sup.cite{font-size:.72em;line-height:0}sup.cite a{text-decoration:none}\
+code{font:.88em ui-monospace,\"SF Mono\",Menlo,monospace;background:var(--soft);padding:0 4px;border-radius:4px}\
+pre{background:var(--soft);padding:10px 12px;border-radius:8px;overflow-x:auto}pre code{padding:0;background:none}\
+blockquote{margin:1em 0;padding:0 14px;border-left:3px solid var(--line);color:var(--muted)}\
+.tbl{overflow-x:auto;margin:1em 0}table{border-collapse:collapse;min-width:100%;font-size:.92rem}\
+th,td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}\
+th{background:var(--soft);font-weight:600}\
+hr{border:0;border-top:1px solid var(--line);margin:1.5em 0}\
+.sources{border-top:1px solid var(--line);margin-top:28px}\
+.sources ol{padding-left:1.4em;font-size:.9rem}.sources li{margin:0 0 10px}\
+.sources li:target{background:var(--soft);border-radius:6px}\
+.st{font-weight:600}.site,.read{color:var(--muted);font-size:.82rem}";
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bots_have_no_daily_cap_unless_one_was_chosen() {
+        let saved = |json: &str| serde_json::from_str::<EnginePrefs>(json).unwrap();
+        assert_eq!(EnginePrefs::default().bot_daily_requests, None);
+        // The old built-in 200, as homes saved it: no cap now.
+        assert_eq!(
+            saved(r#"{"bot_daily_requests":200}"#).bot_daily_requests,
+            None
+        );
+        assert_eq!(
+            saved(r#"{"bot_daily_requests":50}"#).bot_daily_requests,
+            Some(50)
+        );
+        assert_eq!(
+            saved(r#"{"bot_daily_requests":null}"#).bot_daily_requests,
+            None
+        );
+        assert_eq!(saved("{}").bot_daily_requests, None);
+    }
 
     #[test]
     fn activity_messages_have_the_shape_the_page_reads() {
@@ -3067,12 +3460,20 @@ mod tests {
             (ClientMsg::OpenRouterSignIn, "open_router_sign_in"),
             (ClientMsg::OpenRouterSignOut, "open_router_sign_out"),
             (ClientMsg::RefreshModels, "refresh_models"),
+            (ClientMsg::RefreshUsage, "refresh_usage"),
         ] {
             assert_eq!(
                 serde_json::to_string(&msg).unwrap(),
                 format!(r#"{{"type":"{tag}"}}"#)
             );
         }
+        // The app reads `added` on every card: it's sent even empty.
+        let ready = serde_json::to_value(ReadyBot::default()).unwrap();
+        assert_eq!(ready["added"], serde_json::json!([]));
+        assert_eq!(
+            serde_json::to_string(&ClientMsg::SetWeekStart { day: WeekStart::Monday }).unwrap(),
+            r#"{"type":"set_week_start","day":"monday"}"#
+        );
         // Missing settings take the defaults: paid models on (within the
         // monthly limit). Toggles since removed (asking every provider not
         // to keep data, removing personal details) are ignored.
@@ -3089,7 +3490,7 @@ mod tests {
         assert!(!off.paid_fallback, "an owner's explicit off stays");
         assert_eq!(
             (prefs.bot_daily_requests, prefs.paid_monthly_cents),
-            (200, 1000)
+            (None, 1000)
         );
         // Settings saved before the monthly budget (a daily cap) still
         // load, with the monthly default.
@@ -3200,6 +3601,8 @@ mod tests {
                 private: false,
                 engine: None,
                 models: Vec::new(),
+                view: None,
+                ready: None,
             }
         );
         let msg: ClientMsg = serde_json::from_str(
@@ -3287,6 +3690,7 @@ mod tests {
             rule: Some("button \"Buy\"".into()),
             schedule: None,
             also: Vec::new(),
+            kid: false,
         };
         let json = serde_json::to_string(&card).unwrap();
         assert!(
@@ -3474,6 +3878,8 @@ mod tests {
             home_computer: true,
             admin: true,
             home_area: String::new(),
+            week_start: WeekStart::Sunday,
+            home_country: String::new(),
             usage_alerts: true,
             fresh_after_hours: 6,
             dictation: false,
@@ -3563,6 +3969,7 @@ mod tests {
             text: "what's due?".into(),
             from: Some("Jay".into()),
             files: vec![Attachment {
+                thumb: None,
                 id: "0a1b".into(),
                 name: "bill.pdf".into(),
                 size: 1234,
@@ -3582,6 +3989,7 @@ mod tests {
         );
         assert_eq!(serde_json::from_str::<EventKind>(&json).unwrap(), sent);
         let video = Attachment {
+            thumb: None,
             kind: AttachmentKind::Video,
             readable: Some("inbox/2026-11-02/2-clip.mov.frames".into()),
             frames: 3,
@@ -3745,6 +4153,7 @@ mod tests {
             files: vec![],
             ai_files: vec![],
             notes: vec![],
+            thumbs: Vec::new(),
         };
         assert_eq!(
             serde_json::to_string(&msg).unwrap(),

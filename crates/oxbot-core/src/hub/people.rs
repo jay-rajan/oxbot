@@ -145,8 +145,11 @@ fn needs_hand_over(bot: &Bot, owner: &PersonId, store: &Store) -> bool {
 ///
 /// # Errors
 /// What's wrong with it.
-/// At most this many people on the household list.
+/// At most this many people on the household list (Premium, or a home on
+/// one's own computer).
 pub const MAX_HOUSEHOLD: usize = 6;
+/// At most this many on the Family Planner (a cloud home without AI).
+pub const MAX_HOUSEHOLD_FREE: usize = 4;
 
 /// Why the last administrator stays one.
 pub const LAST_ADMIN: &str =
@@ -644,12 +647,30 @@ impl Hub {
         Ok((name, None))
     }
 
-    /// Refuses if the household list is full.
+    /// How many people the home's plan allows: 4 on the Family Planner,
+    /// 6 on Premium or on one's own computer.
+    #[must_use]
+    pub fn max_people(&self) -> usize {
+        if self.ai_off() {
+            MAX_HOUSEHOLD_FREE
+        } else {
+            MAX_HOUSEHOLD
+        }
+    }
+
+    /// Refuses if the household list is full. A home with more than its
+    /// plan allows (after a downgrade) keeps everyone but adds nobody.
     fn room_for_one_more(&self) -> Result<(), HubError> {
-        if self.store.household_size()? >= MAX_HOUSEHOLD {
-            return Err(HubError::NotAllowed(format!(
-                "A home has up to {MAX_HOUSEHOLD} people. Remove someone first."
-            )));
+        let max = self.max_people();
+        if self.store.household_size()? >= max {
+            return Err(HubError::NotAllowed(if max < MAX_HOUSEHOLD {
+                format!(
+                    "The Family Planner has up to {max} people. Upgrade to Premium for up to \
+                     {MAX_HOUSEHOLD}, or remove someone first."
+                )
+            } else {
+                format!("A home has up to {max} people. Remove someone first.")
+            }));
         }
         Ok(())
     }
@@ -721,6 +742,12 @@ impl Hub {
         if !on && self.store.admin_count()? <= 1 {
             return Err(HubError::NotAllowed(LAST_ADMIN.to_owned()));
         }
+        if on && self.role_of(&person.id) == crate::store::Role::Kid {
+            return Err(HubError::NotAllowed(format!(
+                "{} is under 18: a kid can't be an administrator.",
+                person.name
+            )));
+        }
         self.store.set_admin(&person.id, on)?;
         tracing::info!(person = %person.id, admin = on, "changed who administers the home");
         if !on
@@ -736,6 +763,38 @@ impl Hub {
         {
             rt.spawn(async move { hub.announce_bots().await });
         }
+        Ok(())
+    }
+
+    /// Marks someone on the household list as under 18 (a kid account), or
+    /// back to an adult. The owner and administrators can't be kids.
+    ///
+    /// # Errors
+    /// They aren't listed, they're the owner or an administrator, or the
+    /// database failed.
+    pub fn set_household_kid(&self, name: &str, on: bool) -> Result<(), HubError> {
+        use crate::store::Role;
+        let person = self
+            .store
+            .person_by_name(name.trim())?
+            .filter(|p| !self.store.is_removed(&p.id).unwrap_or(true))
+            .ok_or_else(|| HubError::NotAllowed(format!("{} isn't in the home.", name.trim())))?;
+        let role = self.role_of(&person.id);
+        if (role == Role::Kid) == on {
+            return Ok(());
+        }
+        if on && (role == Role::Owner || self.store.is_admin(&person.id)?) {
+            return Err(HubError::NotAllowed(format!(
+                "{} is an administrator: make someone else an administrator first, then \
+                 mark them under 18.",
+                person.name
+            )));
+        }
+        self.store
+            .set_role(&person.id, if on { Role::Kid } else { Role::Adult })?;
+        tracing::info!(person = %person.id, kid = on, "changed whether someone is a kid account");
+        self.announce_people();
+        let _ = self.updates.send(ServerMsg::ProfilesChanged);
         Ok(())
     }
 
@@ -783,6 +842,31 @@ impl Hub {
             ));
         }
         Ok(person)
+    }
+
+    /// The home's owner, vouched for by a cloud home's accounts service
+    /// (their sign-in pass): the home computer's person, called `name` when
+    /// nobody else is, and an administrator. No one sits at a cloud home, so
+    /// its person stands for the owner until they sign in. Returns their id.
+    ///
+    /// # Errors
+    /// Fails if the database does.
+    pub fn owner_signed_in(&self, name: &str) -> Result<PersonId, HubError> {
+        let owner = self.owner_person_from(name, false)?;
+        let name = name.trim();
+        if !name.is_empty() && owner.name != name {
+            if self.store.rename_person(&owner.id, name)? {
+                tracing::info!(person = %owner.id, "the owner signed in: named as they asked");
+                let _ = self.updates.send(ServerMsg::ProfilesChanged);
+            } else {
+                tracing::warn!(person = %owner.id, "the owner's name is someone else's here; kept theirs");
+            }
+        }
+        if !self.store.is_admin(&owner.id)? {
+            self.store.set_admin(&owner.id, true)?;
+        }
+        self.announce_people();
+        Ok(owner.id)
     }
 
     /// Remembers a newly paired device for the person called exactly `person`
@@ -859,6 +943,15 @@ impl Hub {
     /// Fails if the database does.
     pub fn devices(&self) -> Result<Vec<DeviceInfo>, HubError> {
         Ok(self.store.devices()?)
+    }
+
+    /// Keeps only each person's newest device (a phone set up again, or a
+    /// new phone, replaces the old one). Returns the ids forgotten.
+    ///
+    /// # Errors
+    /// Fails if the database does.
+    pub fn keep_newest_devices(&self) -> Result<Vec<String>, HubError> {
+        Ok(self.store.keep_newest_devices()?)
     }
 
     /// Forgets a device. Returns whether it was paired.

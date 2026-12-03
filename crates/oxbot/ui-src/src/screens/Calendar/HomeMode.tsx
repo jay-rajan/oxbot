@@ -1,16 +1,26 @@
-// How a Home view (Calendar, Meal Plan, Groceries, Records) and its bot's chat share
-// the screen: the view alone (named for it: "Calendar", "Records",
+// How a Home view (Calendar, Meal Plan, Groceries, Records), or a bot's own
+// page (a ready-made bot's Plan), and its bot's chat share the screen: the view alone (named for it: "Calendar", "Records",
 // "Plan", "List"), the chat alone, or on a wide screen both side by side (Split).
 // A phone has no Split: it shows the view instead. Shown in both headers,
-// so either way back; the device remembers each view's choice.
+// so either way back; the device remembers each view's choice. On the
+// Family Planner (no AI) it's the view alone: the switch is shown but greyed,
+// and Split or Chat says chats need Premium.
 import { useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Segmented } from "../../components/ui";
-import { local } from "../../state/store";
+import { local, type State } from "../../state/store";
 import type { HomeMode as Mode } from "../../state/ui";
+import { PREMIUM_CHAT, premiumNote } from "../Chat/actions";
 
 const KEY = "oxbot.homeMode.";
 const PHONE = "(max-width: 720px)";
+
+/** The page in effect: a bot with its own page shows it ("view") where
+ *  another bot shows its chat. */
+export function pageOf(s: State): State["ui"]["page"] {
+  const bot = s.ui.current ? s.bots.byId[s.ui.current] : undefined;
+  return s.ui.page === "chat" && bot?.view ? "view" : s.ui.page;
+}
 
 /** Whether the screen matches a media query, kept up to date. */
 export function useMedia(query: string): boolean {
@@ -29,17 +39,21 @@ export function useMedia(query: string): boolean {
 const useNarrow = () => useMedia(PHONE);
 
 /** The open view's mode in effect: each view keeps its own (none yet:
- *  Split), and Split is the view alone on a phone. */
+ *  Split), and Split is the view alone on a phone. The view alone with no
+ *  AI (the Family Planner). */
 export function useHomeMode(): Mode {
-  const mode = useSel((s) => s.ui.homeMode[s.ui.page] ?? "split");
-  return useNarrow() && mode === "split" ? "full" : mode;
+  const mode = useSel((s) => s.ui.homeMode[pageOf(s)] ?? "split");
+  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
+  const narrow = useNarrow();
+  if (aiOff) return "full";
+  return narrow && mode === "split" ? "full" : mode;
 }
 
 /** Each view's last choice on this device, once (none, or storage off: Split). */
 export function useSavedHomeMode() {
   const { dispatch } = useApp();
   useEffect(() => {
-    for (const page of ["calendar", "notes", "meals", "groceries"]) {
+    for (const page of ["calendar", "notes", "meals", "groceries", "view"]) {
       try {
         const m = localStorage.getItem(KEY + page);
         if (m === "split" || m === "full" || m === "chat") dispatch(local("ui/homeMode", { page, mode: m }));
@@ -51,11 +65,17 @@ export function useSavedHomeMode() {
 }
 
 export function HomeMode({ where, view }: { where: string; view: string }) {
-  const { dispatch } = useApp();
+  const app = useApp();
+  const { dispatch } = app;
+  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const narrow = useNarrow();
   const mode = useHomeMode();
-  const page = useSel((s) => s.ui.page);
+  const page = useSel(pageOf);
   const choose = (m: Mode) => {
+    if (aiOff) {
+      if (m !== "full") premiumNote(app, PREMIUM_CHAT);
+      return;
+    }
     dispatch(local("ui/homeMode", { page, mode: m }));
     try {
       localStorage.setItem(KEY + page, m);
@@ -68,5 +88,5 @@ export function HomeMode({ where, view }: { where: string; view: string }) {
     ["full", view],
     ["chat", "Chat"],
   ];
-  return <Segmented className="home-mode" name={`homeMode-${where}`} label="Show" options={options} value={mode} onChange={choose} />;
+  return <Segmented className={aiOff ? "home-mode ai-off" : "home-mode"} name={`homeMode-${where}`} label="Show" options={options} value={mode} onChange={choose} />;
 }

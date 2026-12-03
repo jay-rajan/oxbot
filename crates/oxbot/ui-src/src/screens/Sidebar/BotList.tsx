@@ -1,6 +1,6 @@
 // The bot list: Assistant first, then bots by section or by who made them,
 // each group foldable; a bot can be dragged onto a section, or out of them.
-import { type DragEvent, type KeyboardEvent, type MouseEvent, useRef, useState } from "react";
+import { type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { avatarColor, avatarSvg } from "../../components/brand";
 import { Button, ChevronIcon, Note, Pill, vars } from "../../components/ui";
@@ -10,6 +10,10 @@ import { type Group, fold, groupBots, HOME_LEADS, isUnread } from "../../state/s
 import { local } from "../../state/store";
 import type { NameAsk as AskName } from "../Welcome/NameDialog";
 import { type MenuFor, menuKey } from "./BotMenu";
+import { NEW_SECTIONS } from "./sections";
+
+/** How long a press on a phone takes to open the menu, in ms. */
+const LONG_PRESS_MS = 500;
 
 const DRAG_TYPE = "application/x-oxbot-bot";
 
@@ -102,7 +106,40 @@ export function BotList({
     endDrag();
   };
 
-  const select = (id: string) => dispatch(local("ui/select", { bot: id }));
+  const select = (id: string) => {
+    // The click that ends a long press only closes nothing: the menu stays.
+    if (pressed.current) {
+      pressed.current = false;
+      return;
+    }
+    dispatch(local("ui/select", { bot: id }));
+  };
+  // A long press on a phone opens the menu (iPhones send no contextmenu).
+  const press = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const pressed = useRef(false);
+  const endPress = () => {
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  const startPress = (id: string, ev: PointerEvent<HTMLButtonElement>) => {
+    endPress();
+    pressed.current = false;
+    if (ev.pointerType !== "touch") return;
+    const { clientX: x, clientY: y } = ev;
+    press.current = {
+      x,
+      y,
+      timer: window.setTimeout(() => {
+        press.current = null;
+        pressed.current = true;
+        openMenu({ bot: id }, x, y);
+      }, LONG_PRESS_MS),
+    };
+  };
+  const movePress = (ev: PointerEvent<HTMLButtonElement>) => {
+    const p = press.current;
+    if (p && Math.hypot(ev.clientX - p.x, ev.clientY - p.y) > 10) endPress();
+  };
   const color = (name: string) => people.find((p) => p.name === name)?.color;
 
   const row = (id: string) => {
@@ -135,8 +172,16 @@ export function BotList({
         title={title}
         draggable={side.groupBy === "sections" && !b.central && !b.lead && !helper ? true : undefined}
         onClick={() => select(id)}
+        onPointerDown={(ev) => startPress(id, ev)}
+        onPointerMove={movePress}
+        onPointerUp={endPress}
+        onPointerCancel={endPress}
         onContextMenu={(ev: MouseEvent) => {
           ev.preventDefault();
+          // A phone's own long press: the timer above already opened it.
+          if (pressed.current) return;
+          endPress();
+          pressed.current = ev.nativeEvent instanceof globalThis.PointerEvent && ev.nativeEvent.pointerType === "touch";
           openMenu({ bot: id }, ev.clientX, ev.clientY);
         }}
         onKeyDown={(ev: KeyboardEvent<HTMLButtonElement>) => {
@@ -234,7 +279,7 @@ export function BotList({
         );
       })}
       {searching && groups.length === 0 ? <Note>{`No bot called “${side.query.trim()}”.`}</Note> : null}
-      {side.groupBy === "sections" && !searching ? (
+      {NEW_SECTIONS && side.groupBy === "sections" && !searching ? (
         <Button
           kind="quiet"
           size="sm"

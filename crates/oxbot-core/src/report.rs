@@ -586,35 +586,8 @@ pub(crate) fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-/// The page's look: system fonts and oxbot's colors, light and dark,
-/// readable on a phone and a Mac. Public so the app's page can allow exactly
-/// this stylesheet (by its hash) in the report frame.
-pub const STYLE: &str = ":root{--bg:#FFFFFF;--ink:#111111;--muted:#555555;--line:#E4E4E0;\
---soft:#F4F4F2;--accent:#D61F1F;color-scheme:light dark}\
-@media (prefers-color-scheme:dark){:root{--bg:#181C22;--ink:#F2F2F0;--muted:#A2A7AF;\
---line:#2F353E;--soft:#20252D;--accent:#FF6060}}\
-*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}\
-body{margin:0;background:var(--bg);color:var(--ink);\
-font:16px/1.6 -apple-system,BlinkMacSystemFont,\"Segoe UI\",system-ui,sans-serif;overflow-wrap:anywhere}\
-main{max-width:46rem;margin:0 auto;padding:20px 18px 48px}\
-header{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}\
-h1{font-size:1.5rem;line-height:1.25;margin:0 0 6px}\
-h2{font-size:1.2rem;margin:1.6em 0 .5em}h3{font-size:1.05rem;margin:1.4em 0 .4em}\
-.meta{color:var(--muted);font-size:.85rem;margin:0}\
-.asked{margin:8px 0 0;font-size:.95rem}.asked span{color:var(--muted);font-size:.8rem;\
-text-transform:uppercase;letter-spacing:.06em;margin-right:6px}\
-a{color:var(--accent)}sup.cite{font-size:.72em;line-height:0}sup.cite a{text-decoration:none}\
-code{font:.88em ui-monospace,\"SF Mono\",Menlo,monospace;background:var(--soft);padding:0 4px;border-radius:4px}\
-pre{background:var(--soft);padding:10px 12px;border-radius:8px;overflow-x:auto}pre code{padding:0;background:none}\
-blockquote{margin:1em 0;padding:0 14px;border-left:3px solid var(--line);color:var(--muted)}\
-.tbl{overflow-x:auto;margin:1em 0}table{border-collapse:collapse;min-width:100%;font-size:.92rem}\
-th,td{border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}\
-th{background:var(--soft);font-weight:600}\
-hr{border:0;border-top:1px solid var(--line);margin:1.5em 0}\
-.sources{border-top:1px solid var(--line);margin-top:28px}\
-.sources ol{padding-left:1.4em;font-size:.9rem}.sources li{margin:0 0 10px}\
-.sources li:target{background:var(--soft);border-radius:6px}\
-.st{font-weight:600}.site,.read{color:var(--muted);font-size:.82rem}";
+/// The page's look (see [`oxbot_protocol::REPORT_STYLE`]).
+pub const STYLE: &str = oxbot_protocol::REPORT_STYLE;
 
 #[cfg(test)]
 mod tests {

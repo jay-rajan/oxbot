@@ -60,6 +60,9 @@ impl CallbackError {
     }
 }
 
+/// Settings → Usage reads the key's limits again at most this often.
+pub const KEY_INFO_FRESH_MS: i64 = 15_000;
+
 /// The household's `OpenRouter` account on this Mac.
 pub struct OpenRouter {
     key: KeyCell,
@@ -67,6 +70,11 @@ pub struct OpenRouter {
     client: OpenAiClient,
     pending: Mutex<Option<PendingAuth>>,
     key_info: RwLock<Option<KeyInfo>>,
+    /// Where the allowance and use are read instead of the key's
+    /// `GET /key` (a cloud home: accounts).
+    usage: std::sync::OnceLock<Arc<dyn oxbot_core::Account>>,
+    /// When the key's limits were last asked for (ms since the epoch).
+    key_info_asked_ms: std::sync::atomic::AtomicI64,
     /// Names the key on `OpenRouter`'s site, e.g. `oxbot on Jay's Mac`.
     label: String,
     /// Open the sign-in page in the Mac's browser (not in test mode).
@@ -109,7 +117,22 @@ impl OpenRouter {
         label: String,
         open_browser: bool,
     ) -> Result<Self, oxbot_llm::LlmError> {
-        let key = KeyCell::loading();
+        Self::with_key(endpoint, KeyCell::loading(), secrets, label, open_browser)
+    }
+
+    /// As [`OpenRouter::new`], with a key cell its caller fills and keeps
+    /// current (a home whose key renews itself). A cell that isn't
+    /// loading is left alone by [`OpenRouter::load_kept_key`].
+    ///
+    /// # Errors
+    /// The model client couldn't be set up.
+    pub fn with_key(
+        endpoint: Endpoint,
+        key: KeyCell,
+        secrets: Arc<dyn SecretStore>,
+        label: String,
+        open_browser: bool,
+    ) -> Result<Self, oxbot_llm::LlmError> {
         let client = OpenAiClient::new(ClientConfig {
             endpoint,
             auth: Auth::Key(key.clone()),
@@ -121,6 +144,8 @@ impl OpenRouter {
             client,
             pending: Mutex::new(None),
             key_info: RwLock::new(None),
+            usage: std::sync::OnceLock::new(),
+            key_info_asked_ms: std::sync::atomic::AtomicI64::new(0),
             label,
             open_browser,
         })
@@ -297,12 +322,43 @@ impl OpenRouter {
             .unwrap_or_else(|err| Err(oxbot_llm::SecretError(err.to_string())))
     }
 
+    /// Reads the key's limits and use again unless they were asked for in
+    /// the last [`KEY_INFO_FRESH_MS`] (Settings → Usage opening). Whether
+    /// it read them.
+    pub async fn refresh_key_info_if_stale(&self) -> bool {
+        use std::sync::atomic::Ordering;
+        let now = crate::runtime::now_ms();
+        let last = self.key_info_asked_ms.load(Ordering::Relaxed);
+        if now - last < KEY_INFO_FRESH_MS
+            || self
+                .key_info_asked_ms
+                .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
+                .is_err()
+        {
+            return false;
+        }
+        self.refresh_key_info().await;
+        true
+    }
+
+    /// Reads the allowance and use from `source` from now on, instead of
+    /// the key's `GET /key` (a cloud home: accounts). Set once.
+    pub fn read_usage_from(&self, source: Arc<dyn oxbot_core::Account>) {
+        if self.usage.set(source).is_err() {
+            tracing::warn!("the usage source was already set");
+        }
+    }
+
     /// Reads the key's limits and today's use again (nothing if signed out).
     pub async fn refresh_key_info(&self) {
         if !self.signed_in() {
             return;
         }
-        match self.client.key_info().await {
+        let read = match self.usage.get() {
+            Some(source) => source.key_info().await,
+            None => self.client.key_info().await,
+        };
+        match read {
             Ok(info) => {
                 *self
                     .key_info

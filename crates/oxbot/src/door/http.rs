@@ -34,7 +34,7 @@ pub async fn pair(
     let from = conn
         .and_then(|axum::Extension(c)| c.0.peer())
         .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED));
-    match door.pair(&req, from) {
+    match door.pair(&req, from).await {
         Ok(reply) => Json(reply).into_response(),
         Err(err) => {
             // Slow down guessing.

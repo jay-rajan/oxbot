@@ -233,6 +233,19 @@ impl Hub {
         }
     }
 
+    /// `events_i_added`: the family calendar's events `bot` added itself.
+    pub(super) fn events_i_added(&self, bot: &BotId) -> (bool, String) {
+        match self.store.events_made_by(&Actor::Bot(bot.clone())) {
+            Ok(events) if events.is_empty() => (
+                true,
+                "You haven't added any events to the family calendar (or they were deleted)."
+                    .to_owned(),
+            ),
+            Ok(events) => (true, self.events_text(events)),
+            Err(err) => (false, format!("Couldn't read the calendar: {err}")),
+        }
+    }
+
     /// A tool call's event, as the page would send it.
     fn tool_event(&self, args: &Value, added: &mut Vec<String>) -> Result<EventFields, HubError> {
         let text = |k: &str| tools::text_arg(args, k).trim().to_owned();
@@ -320,6 +333,13 @@ impl Hub {
         let names = self.person_names();
         let mut people = Vec::new();
         for name in &input.people {
+            if looks_like_stand_in(name) {
+                return Err(HubError::Store(StoreError::Invalid(format!(
+                    "\"{name}\" is a stand-in for someone's name, not a name. Write it exactly as you \
+                     were given it, with its square brackets ([person 1]), and oxbot puts the real \
+                     name back."
+                ))));
+            }
             let known = names
                 .iter()
                 .find(|(_, n)| n.eq_ignore_ascii_case(name.trim()))
@@ -429,6 +449,27 @@ fn with_added(text: String, added: &[String]) -> String {
     )
 }
 
+/// Whether `name` is one of the relay's stand-ins for a personal detail
+/// ("person 1", "[email 2]"), which a model sometimes copies without its
+/// brackets: then oxbot can't put the real name back, and a person called
+/// "person 1" must not join the home.
+fn looks_like_stand_in(name: &str) -> bool {
+    let name = name
+        .trim()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .trim();
+    let Some((words, number)) = name.rsplit_once(' ') else {
+        return false;
+    };
+    !number.is_empty()
+        && number.chars().all(|c| c.is_ascii_digit())
+        && matches!(
+            words.to_ascii_lowercase().as_str(),
+            "person" | "name" | "email" | "phone" | "address" | "place" | "postal code"
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -450,6 +491,46 @@ mod tests {
             people: people.iter().map(|p| (*p).to_owned()).collect(),
             ..EventInput::default()
         }
+    }
+
+    #[tokio::test]
+    async fn a_bot_checks_the_events_it_added_and_sees_no_others() {
+        use serde_json::json;
+        let tmp = tempfile::tempdir().unwrap();
+        let hub = plain_hub(tmp.path());
+        let school = BotId::new("school-action-plan").unwrap();
+        let other = BotId::new("movie-finder").unwrap();
+        let (_, none) = hub.events_i_added(&school);
+        assert!(none.contains("haven't added any"), "{none}");
+        let (ok, text) = hub.calendar_tool(
+            &school,
+            tools::ADD_EVENT_TOOL,
+            &json!({"title": "Hearing and Vision Clinic", "starts": "2026-11-23"}),
+        );
+        assert!(ok, "{text}");
+        let (_, theirs) = hub.calendar_tool(
+            &other,
+            tools::ADD_EVENT_TOOL,
+            &json!({"title": "Movie night", "starts": "2026-11-21T19:00"}),
+        );
+        assert!(theirs.starts_with("Added"));
+        let (ok, mine) = hub.events_i_added(&school);
+        assert!(ok);
+        assert!(
+            mine.contains("Hearing and Vision Clinic · 2026-11-23"),
+            "{mine}"
+        );
+        assert!(
+            !mine.contains("Movie night"),
+            "another bot's event stays private"
+        );
+        // Only bots that may add events have it.
+        let set = tools::ToolSet {
+            add_event: true,
+            ..tools::ToolSet::default()
+        };
+        assert!(set.has(tools::EVENTS_I_ADDED_TOOL));
+        assert!(!tools::ToolSet::default().has(tools::EVENTS_I_ADDED_TOOL));
     }
 
     #[tokio::test]
@@ -598,6 +679,29 @@ mod tests {
             text.contains("New in this home's people") && text.contains("Akhila"),
             "{text}"
         );
+        // A stand-in the model copied without its brackets never becomes a
+        // person: the bot is told to write it as given.
+        for stand_in in ["person 1", "[Person 2", "email 3"] {
+            let (ok, text) = hub.calendar_tool(
+                &cal,
+                tools::ADD_EVENT_TOOL,
+                &json!({"title": "Dentist", "starts": "2026-11-25", "people": [stand_in]}),
+            );
+            assert!(!ok && text.contains("square brackets"), "{text}");
+        }
+        assert!(
+            !hub.person_names()
+                .iter()
+                .any(|(_, n)| n.starts_with("person"))
+        );
+        // Any bot at home may add to the calendar: the family's Calendar.
+        let school = BotId::new("school-plan").unwrap();
+        let (ok, text) = hub.calendar_tool(
+            &school,
+            tools::ADD_EVENT_TOOL,
+            &json!({"title": "Parent meeting", "starts": "2026-11-26T18:00"}),
+        );
+        assert!(ok, "{text}");
         assert!(hub.person_names().values().any(|n| n == "Akhila"));
 
         let (ok, _) = hub.calendar_tool(

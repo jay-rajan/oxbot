@@ -42,7 +42,9 @@ if (noDownloads) {
 
 const bundle = process.env.OXBOT_CAMOUFOX_BUNDLE;
 const headless = process.env.OXBOT_CAMOUFOX_SMOKE_HEADLESS === "1";
-const minimizedStates = headless ? [] : ["minimized"];
+// The window minimizes unless it's kept open (OXBOT_BROWSER_WINDOW=open).
+const managed = !headless && process.env.OXBOT_BROWSER_WINDOW !== "open";
+const minimizedStates = managed ? ["minimized"] : [];
 if (!bundle)
   throw new Error("Set OXBOT_CAMOUFOX_BUNDLE to the generated runtime bundle");
 const { launchNative } = await import(
@@ -159,7 +161,7 @@ try {
     animations: "disabled",
   });
   await runtime.showForUser();
-  assert.deepEqual(await runtime.windowState(), headless ? [] : ["maximized"]);
+  assert.deepEqual(await runtime.windowState(), managed ? ["maximized"] : []);
   await page.screenshot({
     path: resolve(out, "visible.png"),
     fullPage: true,

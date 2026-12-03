@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "ai.laughtr.oxbot",
+  "app": {
+    "withGlobalTauri": true,
+    "windows": []
+  },
+  "bundle": {
+    "iOS": {
+      "developmentTeam": "3P46AD5J2K",
+      "minimumSystemVersion": "16.0",
+      "bundleVersion": "1"
+    }
+  },
+  "version": "1.0.3"
+}

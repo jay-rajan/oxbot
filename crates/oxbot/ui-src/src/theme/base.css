@@ -2,7 +2,11 @@
    form controls inheriting the font. Everything from theme/tokens.css. */
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; }
+/* The page fills what's visible (above a phone's keyboard: --app-h, set in
+   main.tsx) and never scrolls as a whole, so headers stay at the top. */
+/* The page itself never moves (no rubber-band drag on a phone): only its
+   lists and chats scroll. */
+html, body { height: var(--app-h, 100%); margin: 0; overflow: hidden; overscroll-behavior: none; }
 body {
   background: var(--bg);
   color: var(--ink);
@@ -35,5 +39,5 @@ small { font-size: var(--text-sm); color: var(--muted); }
 .person-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; background: var(--person, var(--muted)); }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0ms !important; }
+  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
 }

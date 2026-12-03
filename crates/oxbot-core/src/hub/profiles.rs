@@ -17,6 +17,10 @@ use crate::store::{PEOPLE_COLORS, PersonRecord, Profile, Role};
 
 /// The home's area, e.g. `Toronto, ON` (the owner sets it).
 pub const PREF_HOME_AREA: &str = "home.area";
+/// The first day of the week: "sunday" (or unset) or "monday".
+pub const PREF_WEEK_START: &str = "home.week_start";
+/// The home's country, as an ISO code like `CA` (unset: not chosen yet).
+pub const PREF_HOME_COUNTRY: &str = "home.country";
 /// Whether bots may use the home area (`1`, the default, or `0`).
 pub const PREF_HOME_AREA_USE: &str = "home.area_use";
 
@@ -110,17 +114,6 @@ impl Hub {
         Ok(())
     }
 
-    /// Who answers a card meant for `person`: themselves, or for a kid
-    /// account a parent (the owner, until kid accounts name their
-    /// parents). Every person is an adult until kid accounts come.
-    pub(super) fn answerer_for(&self, person: &PersonId) -> Option<PersonId> {
-        if self.role_of(person) == Role::Kid {
-            self.owner_person_id()
-        } else {
-            Some(person.clone())
-        }
-    }
-
     /// The home's area as Settings → General shows it ("" when unset).
     #[must_use]
     pub fn home_area_text(&self) -> String {
@@ -138,6 +131,68 @@ impl Hub {
         tracing::info!("set the home area");
         let _ = self.updates.send(ServerMsg::ProfilesChanged);
         Ok(())
+    }
+
+    /// The first day of the week for the home's calendars (Sunday unless an
+    /// administrator chose Monday).
+    #[must_use]
+    pub fn week_start(&self) -> oxbot_protocol::WeekStart {
+        match self.store.pref(PREF_WEEK_START).ok().flatten().as_deref() {
+            Some("monday") => oxbot_protocol::WeekStart::Monday,
+            _ => oxbot_protocol::WeekStart::Sunday,
+        }
+    }
+
+    /// Sets the first day of the week for everyone.
+    ///
+    /// # Errors
+    /// The database failed.
+    pub fn set_week_start(&self, day: oxbot_protocol::WeekStart) -> Result<(), HubError> {
+        let value = match day {
+            oxbot_protocol::WeekStart::Sunday => "sunday",
+            oxbot_protocol::WeekStart::Monday => "monday",
+        };
+        self.store.set_pref(PREF_WEEK_START, value)?;
+        tracing::info!(day = value, "set the first day of the week");
+        Ok(())
+    }
+
+    /// The home's country code, e.g. `CA` ("" when not chosen yet).
+    #[must_use]
+    pub fn home_country(&self) -> String {
+        self.store
+            .pref(PREF_HOME_COUNTRY)
+            .ok()
+            .flatten()
+            .filter(|c| crate::countries::country_name(c).is_some())
+            .unwrap_or_default()
+    }
+
+    /// Sets the home's country for everyone (bots then use it); empty
+    /// clears it.
+    ///
+    /// # Errors
+    /// The code isn't a country oxbot knows, or the database failed.
+    pub fn set_home_country(&self, code: &str) -> Result<(), HubError> {
+        let code = code.trim().to_ascii_uppercase();
+        if !code.is_empty() && crate::countries::country_name(&code).is_none() {
+            return Err(HubError::NotAllowed("Pick a country from the list.".into()));
+        }
+        self.store.set_pref(PREF_HOME_COUNTRY, &code)?;
+        tracing::info!(country = %code, "set the home's country");
+        Ok(())
+    }
+
+    /// The line every bot gets with each task: the country the home is in,
+    /// so plans use its money, units, holidays, school year and shops.
+    /// `None` when it isn't chosen.
+    pub(super) fn country_line(&self) -> Option<String> {
+        let name = crate::countries::country_name(&self.home_country())?;
+        Some(format!(
+            "[oxbot] This home is in {name}. Unless the person says otherwise, use what people there \
+             use: its currency and prices, units (metric or imperial) and date style, its public \
+             holidays and school year, and the stores, services, brands and websites available there."
+        ))
     }
 
     /// The home area, and whether bots may use it.
@@ -200,7 +255,35 @@ impl Hub {
             welcome: rec.as_ref().is_some_and(|r| r.welcome_due),
             owner_confirm: role == Role::Owner
                 && rec.as_ref().is_none_or(|r| r.owner_ok_ms.is_none()),
+            ai_from_service: self.config.ai_from_service,
+            ai_off: self.ai_off(),
+            plan: self.plan_name(),
+            max_people: u32::try_from(self.max_people()).unwrap_or(6),
         }))
+    }
+
+    /// A cloud home's plan, in words, as its service names it.
+    #[must_use]
+    pub fn plan_name(&self) -> Option<String> {
+        if !self.config.ai_from_service {
+            return None;
+        }
+        self.loop_engine
+            .as_ref()
+            .and_then(|e| e.pacer().key_info())
+            .and_then(|k| k.label)
+    }
+
+    /// Whether the home's plan has no AI: a cloud home whose allowance
+    /// (read from its service) is zero, the Family Planner.
+    #[must_use]
+    pub fn ai_off(&self) -> bool {
+        self.config.ai_from_service
+            && self
+                .loop_engine
+                .as_ref()
+                .and_then(|e| e.pacer().key_info())
+                .is_some_and(|k| k.limit_usd == Some(0.0))
     }
 
     /// Saves `viewer`'s own profile (and, from the owner, the home area);
@@ -367,6 +450,54 @@ impl Hub {
         self.memory_for(viewer, name)
     }
 
+    /// The line every bot gets with each task: who's in the family (name,
+    /// adult or child, age, and food needs they let bots use), so a bot
+    /// assumes rather than asks. `None` with nobody on the list.
+    pub(super) fn family_line(&self) -> Option<String> {
+        let people = self.store.people().ok()?;
+        if people.is_empty() {
+            return None;
+        }
+        let ids: std::collections::HashMap<String, PersonId> = self
+            .store
+            .person_records()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|p| (p.name, p.id))
+            .collect();
+        let who: Vec<String> = people
+            .iter()
+            .map(|p| {
+                let rec = ids.get(&p.name).and_then(|id| self.store.profile(id).ok().flatten());
+                let kid = rec.as_ref().is_some_and(|r| r.role == Role::Kid);
+                let mut bits = vec![if kid { "child" } else { "adult" }.to_owned()];
+                if let Some(age) = rec.as_ref().and_then(|r| r.age) {
+                    bits.push(format!("{age}"));
+                }
+                if let Some(food) = rec
+                    .as_ref()
+                    .filter(|r| r.profile.food_use && !r.profile.food.trim().is_empty())
+                    .map(|r| r.profile.food.trim().to_owned())
+                {
+                    bits.push(format!("food: {food}"));
+                }
+                if let Some(langs) = rec
+                    .as_ref()
+                    .filter(|r| r.profile.languages_use && !r.profile.languages.trim().is_empty())
+                    .map(|r| r.profile.languages.trim().to_owned())
+                {
+                    bits.push(format!("speaks: {langs}"));
+                }
+                format!("{} ({})", p.name, bits.join(", "))
+            })
+            .collect();
+        Some(format!(
+            "[oxbot] The family in this home: {}. A family task (a trip, meals, an outing) is for all of \
+             them unless the person says otherwise; no food needs listed means none.",
+            who.join("; ")
+        ))
+    }
+
     /// The line `person`'s bots get with each of their tasks: what bots
     /// should remember about them, and the home area if bots may use it.
     /// Never their name. `None` if there's nothing to say.
@@ -451,6 +582,28 @@ mod tests {
         // From then on, saving needs no confirming again.
         let home_computer = hub.home_computer_viewer("Jay");
         assert!(hub.set_profile(&home_computer, &edit("Jayadev")).is_ok());
+    }
+
+    #[tokio::test]
+    async fn the_home_country_reaches_every_bot() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = hub(dir.path());
+        assert_eq!(hub.home_country(), "");
+        assert!(hub.country_line().is_none());
+        assert!(hub.set_home_country("Narnia").is_err());
+        hub.set_home_country(" ca ").unwrap();
+        assert_eq!(hub.home_country(), "CA");
+        let line = hub.country_line().unwrap();
+        assert!(line.contains("This home is in Canada"), "{line}");
+        assert!(line.contains("currency"), "{line}");
+        hub.set_home_country("").unwrap();
+        assert!(hub.country_line().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_home_on_its_own_computer_has_six_people() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(hub(dir.path()).max_people(), 6);
     }
 
     #[tokio::test]
@@ -573,6 +726,28 @@ mod tests {
             .unwrap();
         assert_eq!(left.len(), 1);
         assert!(!hub.about_line(&sam.id).unwrap().contains("Vegetarian"));
+    }
+
+    #[tokio::test]
+    async fn every_bot_knows_who_is_in_the_family() {
+        let tmp = tempfile::tempdir().unwrap();
+        let hub = hub(tmp.path());
+        hub.owner_person("Jay").unwrap();
+        let sam = hub.person_named("Sam").unwrap();
+        hub.store.set_role(&sam.id, Role::Kid).unwrap();
+        let mut owner = edit("Jay");
+        owner.owner_confirmed = true;
+        hub.set_profile(&hub.home_computer_viewer("Jay"), &owner).unwrap();
+        let line = hub.family_line().unwrap();
+        assert!(line.contains("Jay (adult, food: vegetarian, speaks: English, Hindi); Sam (child)"), "{line}");
+        assert!(line.contains("no food needs listed means none"), "{line}");
+        // Sent with everyone's messages.
+        assert!(hub.asker_lines(Some(&sam.id)).iter().any(|l| l.starts_with("[oxbot] The family")));
+        // Who is writing comes first: a bot made for Sam still talks to Jay as Jay.
+        let jay = hub.person_named("Jay").unwrap();
+        let lines = hub.asker_lines(Some(&jay.id));
+        assert!(lines[0].starts_with("[oxbot] Jay is writing: a grown-up"), "{lines:?}");
+        assert!(hub.asker_lines(Some(&sam.id))[0].starts_with("[oxbot] Sam is writing: a child"));
     }
 
     #[test]

@@ -1,6 +1,13 @@
 // The ui area: which bot is open, which dialog is open, and the toast.
 // Shared by every screen; each screen's own details live in its area.
+import { HOME_LEADS } from "./sidebar";
 import type { Action } from "./store";
+
+/** The Home view a bot leads (its Calendar, Meal Plan…), else the plain chat:
+ *  a Home bot's chat always opens in its view, whose switcher leads back. */
+function pageFor(bot: string | null): UiState["page"] {
+  return HOME_LEADS.find((h) => h.id === bot)?.page ?? "chat";
+}
 
 /** The page's dialogs, one open at a time (the toast shows inside it). */
 export type DialogName =
@@ -12,7 +19,8 @@ export type DialogName =
   | "name"
   | "case"
   | "compare"
-  | "pieces";
+  | "pieces"
+  | "explore";
 
 export interface UiState {
   /** The open bot's id. */
@@ -23,11 +31,13 @@ export interface UiState {
   /** What the open dialog is about (e.g. the Settings tab, a report id). */
   dialogArg: string | null;
   /** The toast: `n` counts up so the same text shown twice still restarts its timer. */
-  toast: { text: string; error: boolean; n: number } | null;
+  /** `wide`: a note across the bottom that stays longer (Premium's). */
+  toast: { text: string; error: boolean; wide?: boolean; n: number } | null;
   /** The sidebar on a narrow screen. */
   sideOpen: boolean;
   /** What the main column shows: the open bot's chat, or a Home view. */
-  page: "chat" | "calendar" | "notes" | "meals" | "groceries";
+  /** "view": a bot's own page (see `pageOf`), never stored here. */
+  page: "chat" | "calendar" | "notes" | "meals" | "groceries" | "view";
   /** How a Home view and its bot's chat share the screen. Each view keeps its own (none yet: Split). */
   homeMode: Record<string, HomeMode>;
 }
@@ -62,7 +72,7 @@ export function uiReducer(state: UiState, action: Action): UiState {
   if (action.kind !== "local") return state;
   switch (action.type) {
     case "ui/select":
-      return { ...state, current: action.bot as string | null, pendingSelect: null, sideOpen: false, page: action.keepPage ? state.page : "chat" };
+      return { ...state, current: action.bot as string | null, pendingSelect: null, sideOpen: false, page: action.keepPage ? state.page : pageFor(action.bot as string | null) };
     case "ui/page":
       return { ...state, page: action.page as UiState["page"], sideOpen: false };
     case "ui/pendingSelect":
@@ -72,7 +82,7 @@ export function uiReducer(state: UiState, action: Action): UiState {
     case "ui/close":
       return action.dialog && action.dialog !== state.dialog ? state : { ...state, dialog: null, dialogArg: null };
     case "ui/toast":
-      return toast(state, action.text as string, Boolean(action.error));
+      return toast(state, action.text as string, Boolean(action.error), Boolean(action.wide));
     case "ui/hideToast":
       return state.toast && state.toast.n === action.n ? { ...state, toast: null } : state;
     case "ui/side":
@@ -84,6 +94,6 @@ export function uiReducer(state: UiState, action: Action): UiState {
   }
 }
 
-function toast(state: UiState, text: string, error: boolean): UiState {
-  return { ...state, toast: { text, error, n: (state.toast?.n ?? 0) + 1 } };
+function toast(state: UiState, text: string, error: boolean, wide = false): UiState {
+  return { ...state, toast: { text, error, wide, n: (state.toast?.n ?? 0) + 1 } };
 }

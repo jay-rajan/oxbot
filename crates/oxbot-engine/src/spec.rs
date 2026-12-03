@@ -153,12 +153,23 @@ pub struct HostTools {
     pub browser: bool,
     /// It's the Home's Calendar bot: the calendar tools.
     pub calendar: bool,
+    /// It may add events to the family Calendar (`add_event`): every bot
+    /// at home, never a trial run.
+    pub add_event: bool,
     /// It's the Home's Records bot: the notes tools.
     pub notes: bool,
     /// It's the Home's Meal Plan bot: the meal plan and grocery tools.
     pub meals: bool,
     /// It's the Home's Groceries bot: the grocery tools.
     pub groceries: bool,
+    /// Its page is kept as documents: the document tools.
+    pub documents: bool,
+    /// Its page is kept as lists: the list tools.
+    pub lists: bool,
+    /// Its page is kept as a log: the log tools.
+    pub logs: bool,
+    /// Its page is kept as a plan: the plan tools.
+    pub plans: bool,
 }
 
 /// One tool as a model sees it.

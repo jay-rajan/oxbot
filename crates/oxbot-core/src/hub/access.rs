@@ -97,6 +97,13 @@ impl Hub {
                 info.long_context = b.loop_settings.long_context;
                 info.lead = b.lead;
                 info.helper_of = b.helper_of.as_ref().map(ToString::to_string);
+                info.view.clone_from(&b.view);
+                info.page_kind = self
+                    .store
+                    .bot_page(b.id.as_str())
+                    .ok()
+                    .flatten()
+                    .map(|p| format!("{} · {}", p.kind, p.layout));
                 Ok(BotInfo {
                     busy: busy.contains(&b.id),
                     last_seq: seq.last,
@@ -190,6 +197,121 @@ impl Hub {
             ));
         }
         Ok(bot)
+    }
+
+    /// Gives a bot just made from a ready-made one its page (see
+    /// [`Bot::view`]); `viewer` must be able to change it.
+    ///
+    /// # Errors
+    /// The bot is gone or theirs to change only by someone else, or its
+    /// file can't be written.
+    pub async fn set_bot_view(&self, id: &str, view: &str, viewer: &Viewer) -> Result<(), HubError> {
+        let bot = self.bot_to_manage(id, viewer)?;
+        let view = view.trim();
+        let view = (!view.is_empty()).then(|| view.chars().take(24).collect::<String>());
+        self.update_bot(&bot.id, |b| b.view = view)?;
+        self.announce_bots().await;
+        Ok(())
+    }
+
+    /// A bot's page as it wrote it (`None` until it has), if `viewer` may
+    /// see the bot. At most 256 KB is read.
+    ///
+    /// # Errors
+    /// [`HubError::UnknownBot`] if they can't see it.
+    pub fn bot_view(&self, id: &str, viewer: &Viewer) -> Result<Option<String>, HubError> {
+        use std::io::Read as _;
+        let bot = self.bot_for(id, viewer)?;
+        if bot.view.is_none() {
+            return Ok(None);
+        }
+        // Kept as rows: built from them (a page file left from before is
+        // no longer read). A reader page still in its file moves now.
+        self.import_page(&bot);
+        let today = self.local_now().format("%Y-%m-%d").to_string();
+        if let Ok(Some(page)) = crate::bot_pages::page_json(&self.store, bot.id.as_str(), &today) {
+            return Ok(Some(serde_json::to_string_pretty(&page).unwrap_or_default()));
+        }
+        for path in [bot.view_data_file(), bot.view_file()] {
+            let Ok(file) = std::fs::File::open(&path) else {
+                continue;
+            };
+            let mut text = String::new();
+            let _ = file.take(256 * 1024).read_to_string(&mut text);
+            if text.trim().is_empty() {
+                continue;
+            }
+            // A data page that doesn't read (a slip, or half written mid-turn)
+            // shows mended, else as it last read well: never stuck.
+            return Ok(Some(match crate::view::read(&text) {
+                crate::view::Read::Good(text) => {
+                    keep_good(&path, &text);
+                    text
+                }
+                crate::view::Read::Mended(text) => text,
+                crate::view::Read::Broken(_) => std::fs::read_to_string(good_copy(&path)).unwrap_or(text),
+            }));
+        }
+        Ok(None)
+    }
+
+    /// Ticks, unticks or clears items on a bot's page (its `view.json`),
+    /// for anyone who can see the bot, and returns the page as it is now.
+    /// The bot reads the file before it rewrites it, so it keeps these.
+    ///
+    /// # Errors
+    /// [`HubError::UnknownBot`] if they can't see it; [`HubError::NotAllowed`]
+    /// if the page isn't data (a Markdown page has nothing to tick).
+    pub fn edit_bot_view(
+        &self,
+        id: &str,
+        edit: &oxbot_protocol::ViewEdit,
+        viewer: &Viewer,
+    ) -> Result<Option<String>, HubError> {
+        let bot = self.bot_for(id, viewer)?;
+        // Kept as rows: the edit goes to them.
+        if let Some(kind) = self.page_kind(&bot.id) {
+            if kind == "list" {
+                self.edit_lists(&bot.id, edit)?;
+            } else if kind == "log" {
+                self.edit_log(&bot.id, edit)?;
+            } else if kind == "plan" {
+                self.edit_plan(&bot.id, edit)?;
+            } else {
+                self.edit_documents(&bot.id, edit)?;
+            }
+            let _ = self.updates.send(ServerMsg::BotViewChanged { bot: id.to_owned() });
+            drop(bot);
+            return self.bot_view(id, viewer);
+        }
+        let path = bot.view_data_file();
+        let mut page: serde_json::Value = match std::fs::read_to_string(&path) {
+            Ok(text) => serde_json::from_str(&text)
+                .map_err(|_| HubError::NotAllowed("The page is being rewritten; try again in a moment.".into()))?,
+            // No page yet: the first item added by hand starts one, in the
+            // layout the bot's instructions name.
+            Err(_)
+                if matches!(
+                    edit,
+                    oxbot_protocol::ViewEdit::Add { .. } | oxbot_protocol::ViewEdit::AddStep { .. }
+                ) =>
+            {
+                let layout = ["plan", "calendar", "checklist", "cards", "trail", "reader"]
+                    .into_iter()
+                    .find(|l| bot.instructions.contains(&format!("the {l} layout (view.json)")))
+                    .unwrap_or("checklist");
+                crate::view::starter(layout, bot.view.as_deref().unwrap_or("List"))
+            }
+            Err(_) => return Err(HubError::NotAllowed("This page has nothing to tick yet.".into())),
+        };
+        crate::view::apply(&mut page, edit);
+        let text = serde_json::to_string_pretty(&page)
+            .map_err(|e| HubError::NotAllowed(e.to_string()))?;
+        std::fs::write(&path, &text).map_err(|e| HubError::NotAllowed(format!("Couldn't save the page: {e}")))?;
+        // Every other device showing it picks up the tick.
+        let _ = self.updates.send(ServerMsg::BotViewChanged { bot: id.to_owned() });
+        drop(bot);
+        self.bot_view(id, viewer)
     }
 
     /// Applies `change` to bot `id` as it is now and saves it, all under the
@@ -736,6 +858,20 @@ impl Hub {
     }
 }
 
+/// Where a page's last good version is kept: beside it, hidden.
+pub(super) fn good_copy(page: &std::path::Path) -> std::path::PathBuf {
+    let name = page.file_name().and_then(|n| n.to_str()).unwrap_or("view.json");
+    page.with_file_name(format!(".{name}.good"))
+}
+
+/// Keeps `text` as the page's last good version (when it changed).
+pub(super) fn keep_good(page: &std::path::Path, text: &str) {
+    let copy = good_copy(page);
+    if std::fs::read_to_string(&copy).ok().as_deref() != Some(text) {
+        let _ = std::fs::write(copy, text);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
@@ -828,8 +964,7 @@ mod tests {
             Err(HubError::UnknownBot(_))
         ));
         let for_ann = hub.bots_for(&ann).await.unwrap();
-        let g = listed(&for_ann, "garden");
-        assert!(g.locked && !g.can_task && g.members.is_empty());
+        assert!(!for_ann.iter().any(|b| b.id == "garden"), "not even listed");
 
         // Its maker and the owner always may.
         assert!(hub.bot_for("garden", &jay).is_ok() && hub.bot_to_manage("garden", &jay).is_ok());
@@ -946,6 +1081,7 @@ mod tests {
             rule: None,
             schedule: None,
             also: Vec::new(),
+            kid: false,
         };
         assert!(!answers(&card, &sam));
         card.also = bot
@@ -1002,3 +1138,4 @@ mod tests {
         assert!(hub.locked_message("garden", &sam).is_none());
     }
 }
+

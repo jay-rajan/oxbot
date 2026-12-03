@@ -67,6 +67,26 @@ can_edit_area: boolean,
 welcome: boolean, 
 /**
  * They're the owner and haven't confirmed they're 18 or older and
- * accept `OpenRouter`'s terms yet.
+ * accept the terms yet.
  */
-owner_confirm: boolean, };
+owner_confirm: boolean, 
+/**
+ * The home's AI comes from oxbot's own service (a rented computer):
+ * the owner accepts oxbot's terms only, not an AI account's.
+ */
+ai_from_service: boolean, 
+/**
+ * The home's plan has no AI (a cloud home on the Family Planner): bots
+ * can't be asked; pages are kept by hand.
+ */
+ai_off: boolean, 
+/**
+ * A cloud home's plan, in words, e.g. "Premium" or "Family Planner"
+ * (shown under oxbot's name); none for a home on a Mac.
+ */
+plan?: string, 
+/**
+ * How many people the home's plan allows on its household list (4 on
+ * the Family Planner, 6 otherwise).
+ */
+max_people: number, };

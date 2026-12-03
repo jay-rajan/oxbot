@@ -320,6 +320,7 @@ async fn a_file_goes_with_a_message_and_opens_on_the_home_computer_only() {
             files: vec![file.id.clone()],
             ai_files: vec![],
             notes: vec![],
+            thumbs: Vec::new(),
         },
     )
     .await;

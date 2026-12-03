@@ -53,6 +53,11 @@ export function nativeOptions({
       "browser.sessionstore.resume_from_crash": false,
       "browser.sessionstore.resume_session_once": false,
       "browser.sessionstore.max_resumed_crashes": 0,
+      // Silent: bots browse in the background, and a page's sound (a
+      // Netflix trailer) would play out of the Mac. Every page's volume is
+      // zero, and sites can't start sound on their own.
+      "media.volume_scale": "0.0",
+      "media.autoplay.default": 1,
     },
   };
 }
@@ -160,7 +165,10 @@ export async function launchNative({
     });
     await rename(profileFile + ".part", profileFile);
     const addons = [addon];
-    if (!headless) {
+    // The window is kept minimized while bots use it, unless the computer
+    // has no one at its screen (OXBOT_BROWSER_WINDOW=open): then it stays
+    // open, filling the screen.
+    if (!headless && process.env.OXBOT_BROWSER_WINDOW !== "open") {
       bridge = await windowBridge();
       addonRoot = await mkdtemp(resolve(tmpdir(), "oxbot-window-"));
       const windowAddon = resolve(addonRoot, "addon");
@@ -199,7 +207,7 @@ export async function launchNative({
     // link opens a blank tab in the same window. Only oxbot writes this
     // about:blank page; no website runs in it.
     let launcher;
-    if (bridge) {
+    if (!headless) {
       launcher = context.pages()[0];
       await launcher.setContent(
         '<title>oxbot</title><a id="oxbot-new-tab" href="about:blank" target="_blank" rel="noopener">oxbot</a>',

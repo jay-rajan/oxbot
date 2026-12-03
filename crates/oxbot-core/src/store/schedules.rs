@@ -112,8 +112,8 @@ fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RunRecord> {
 }
 
 impl Store {
-    /// Adds a schedule, unless its person has `max` already. Returns it,
-    /// or `None` when they're at the limit.
+    /// Adds a schedule, unless its person has `max` already or its bot
+    /// `max_per_bot`. Returns it, or `None` when either is at its limit.
     ///
     /// # Errors
     /// Fails if SQLite fails.
@@ -121,15 +121,18 @@ impl Store {
         &self,
         new: &NewSchedule,
         max: usize,
+        max_per_bot: usize,
     ) -> Result<Option<ScheduleRecord>, StoreError> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
-        let have: i64 = tx.query_row(
-            "SELECT COUNT(*) FROM schedules WHERE person = ?1",
-            [new.person.as_str()],
-            |r| r.get(0),
+        let (mine, bots): (i64, i64) = tx.query_row(
+            "SELECT COUNT(*) FILTER (WHERE person = ?1), COUNT(*) FILTER (WHERE bot = ?2)
+             FROM schedules",
+            [new.person.as_str(), new.bot.as_str()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
-        if usize::try_from(have).unwrap_or(usize::MAX) >= max {
+        let over = |have: i64, max: usize| usize::try_from(have).unwrap_or(usize::MAX) >= max;
+        if over(mine, max) || over(bots, max_per_bot) {
             return Ok(None);
         }
         let now = now_ms();
@@ -416,11 +419,11 @@ mod tests {
         let store = Store::open_in_memory().unwrap();
         let sam = PersonId::random();
         let a = store
-            .add_schedule(&new("prep", &sam, 100), 30)
+            .add_schedule(&new("prep", &sam, 100), 30, 99)
             .unwrap()
             .unwrap();
         let b = store
-            .add_schedule(&new("news", &sam, 50), 30)
+            .add_schedule(&new("news", &sam, 50), 30, 99)
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -485,30 +488,42 @@ mod tests {
         for _ in 0..3 {
             assert!(
                 store
-                    .add_schedule(&new("prep", &sam, 1), 3)
+                    .add_schedule(&new("prep", &sam, 1), 3, 99)
                     .unwrap()
                     .is_some()
             );
         }
         assert!(
             store
-                .add_schedule(&new("prep", &sam, 1), 3)
+                .add_schedule(&new("prep", &sam, 1), 3, 99)
                 .unwrap()
                 .is_none()
         );
         assert!(
             store
-                .add_schedule(&new("prep", &PersonId::random(), 1), 3)
+                .add_schedule(&new("prep", &PersonId::random(), 1), 3, 99)
                 .unwrap()
                 .is_some()
         );
     }
 
     #[test]
+    fn a_bot_has_at_most_so_many() {
+        let store = Store::open_in_memory().unwrap();
+        for _ in 0..4 {
+            let someone = PersonId::random();
+            assert!(store.add_schedule(&new("prep", &someone, 1), 30, 4).unwrap().is_some());
+        }
+        let late = PersonId::random();
+        assert!(store.add_schedule(&new("prep", &late, 1), 30, 4).unwrap().is_none());
+        assert!(store.add_schedule(&new("news", &late, 1), 30, 4).unwrap().is_some());
+    }
+
+    #[test]
     fn old_runs_go_but_each_schedules_latest_stays() {
         let store = Store::open_in_memory().unwrap();
         let s = store
-            .add_schedule(&new("prep", &PersonId::random(), 1), 30)
+            .add_schedule(&new("prep", &PersonId::random(), 1), 30, 99)
             .unwrap()
             .unwrap();
         store
@@ -525,7 +540,7 @@ mod tests {
     fn runs_cut_short_by_a_stop_end_as_failed() {
         let store = Store::open_in_memory().unwrap();
         let s = store
-            .add_schedule(&new("prep", &PersonId::random(), 1), 30)
+            .add_schedule(&new("prep", &PersonId::random(), 1), 30, 99)
             .unwrap()
             .unwrap();
         store

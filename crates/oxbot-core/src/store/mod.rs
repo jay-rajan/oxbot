@@ -15,6 +15,8 @@
 mod alerts;
 mod bot_notes;
 pub use bot_notes::BotNote;
+mod bot_data;
+pub use bot_data::{BotPage, Document, KINDS as DATA_KINDS, ListItem, LogEntry, PlanStep};
 mod codex;
 pub use alerts::{AlertChange, LimitAlert};
 mod compare;
@@ -187,6 +189,12 @@ pub enum StoreError {
 #[derive(Debug)]
 pub struct Store {
     conn: Mutex<Connection>,
+}
+
+/// Now, in ms since the epoch (for the hub).
+#[must_use]
+pub fn now_ms_pub() -> i64 {
+    now_ms()
 }
 
 pub(crate) fn now_ms() -> i64 {

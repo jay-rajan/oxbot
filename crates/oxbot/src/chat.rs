@@ -73,7 +73,7 @@ pub async fn run(url: &str, bot: &str) -> anyhow::Result<()> {
                         let answer = if line.trim() == "/yes" { Answer::AllowOnce } else { Answer::Deny };
                         ClientMsg::Answer { id, answer, schedule: None }
                     }
-                    text => ClientMsg::Send { bot: bot.to_owned(), text: text.to_owned(), files: Vec::new(), ai_files: Vec::new(), notes: Vec::new() },
+                    text => ClientMsg::Send { bot: bot.to_owned(), text: text.to_owned(), files: Vec::new(), ai_files: Vec::new(), notes: Vec::new(), thumbs: Vec::new() },
                 };
                 sink.send(send(&msg)).await?;
             }
@@ -165,6 +165,9 @@ impl View {
             } => println!(
                 "   · Report: {title}. {summary} ({sources} sources; open it in the oxbot app)"
             ),
+            EventKind::PageShot { url, title, .. } => {
+                println!("   · Ended on: {title} ({url}); see the picture in the oxbot app");
+            }
             EventKind::Note { text } => println!("   · {text}"),
             EventKind::Error { message } => println!("   ! {message}"),
             // Only practice runs have these, never a chat.
@@ -275,6 +278,8 @@ impl View {
             | ServerMsg::Report(_)
             | ServerMsg::Reports { .. }
             | ServerMsg::Engines(_)
+            | ServerMsg::ReadyBots { .. }
+            | ServerMsg::BotView { .. }
             | ServerMsg::OpenRouterAuth { .. }
             | ServerMsg::Meter { .. }
             | ServerMsg::Ratings { .. }
@@ -299,6 +304,7 @@ impl View {
             | ServerMsg::DeletedEvents { .. }
             | ServerMsg::HomeSaved { .. }
             | ServerMsg::HomeChanged
+            | ServerMsg::BotViewChanged { .. }
             | ServerMsg::Profile(_)
             | ServerMsg::Memory { .. }
             | ServerMsg::ProfilesChanged => {}

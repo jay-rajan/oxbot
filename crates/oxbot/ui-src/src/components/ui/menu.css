@@ -8,7 +8,7 @@
   display: grid; gap: 1px; padding: var(--s-1);
   background: var(--raised); color: var(--ink);
   border-radius: var(--r-md); box-shadow: var(--shadow-pop);
-  animation: menu-in var(--fast) var(--ease);
+  animation: menu-in var(--slow) var(--ease);
 }
 @keyframes menu-in { from { opacity: 0; transform: scale(.97); } }
 .menu-item {

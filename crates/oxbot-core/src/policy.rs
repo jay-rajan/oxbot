@@ -495,6 +495,8 @@ fn decide_oxbot_tool(tool: &str, input: &Value) -> Option<Verdict> {
     // tools only find, show and file the family's own notes.
     // The schedule tools ask the person themselves, on a card that shows
     // the schedule (see `Hub::schedule_task`): none is made without it.
+    // A bot's page tools (documents, lists, logs, plans) change only its
+    // own page; oxbot gives them only to the bots that keep one.
     if runs
         .iter()
         .chain(LOOP_CONTEXT_TOOLS.iter())
@@ -505,6 +507,10 @@ fn decide_oxbot_tool(tool: &str, input: &Value) -> Option<Verdict> {
         // Bot notes: saved with a line in the chat, removable in Bot
         // settings; a kid's ask a parent (see `Hub::remember_tool`).
         .chain(tools::BOT_NOTES_TOOLS.iter())
+        .chain(tools::DOC_TOOLS.iter())
+        .chain(tools::LIST_TOOLS.iter())
+        .chain(tools::LOG_TOOLS.iter())
+        .chain(tools::PLAN_TOOLS.iter())
         .any(|t| tool == tools::full_name(t))
     {
         return Some(Verdict::Allow);
@@ -1066,6 +1072,11 @@ pub fn classify_at(
     if matches!(role, "textbox" | "searchbox" | "combobox") {
         return Click::Plain;
     }
+    // A cookie banner's button only answers the banner: it runs (the
+    // owner: never ask about cookies).
+    if cookie_banner(name) {
+        return Click::Plain;
+    }
     // A card or headline link (or a heading that is an item's title): its
     // name is the item's text, so words in it ("Save Recipe", "Delete your
     // account in 5 steps") don't say what a click does. A link is a GET; a
@@ -1476,6 +1487,34 @@ const CHANGE_PHRASES: &[&str] = &[
     "make private",
     "i agree",
 ];
+
+/// Words a cookie banner's buttons are made of: "Allow cookies", "Accept
+/// all cookies", "Reject non-essential cookies", "Necessary only".
+const COOKIE_BANNER_WORDS: &[&str] = &[
+    "accept", "allow", "agree", "reject", "decline", "deny", "refuse", "all", "only", "necessary",
+    "essential", "required", "strictly", "non", "optional", "selected", "selection", "my",
+    "choices", "and", "close", "continue", "ok", "okay", "got", "it", "i", "use", "the",
+    "cookie", "cookies",
+];
+
+/// Whether a button named `name` answers a cookie banner: every word is a
+/// banner word, and it names cookies or is a bare "Accept all", "Reject
+/// all" or "Necessary only". "Delete cookies" or a plain "Allow" (a
+/// sign-in asking for access) isn't one.
+fn cookie_banner(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect();
+    if words.is_empty() || !words.iter().all(|w| COOKIE_BANNER_WORDS.contains(w)) {
+        return false;
+    }
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(w));
+    has(&["cookie", "cookies"])
+        || (has(&["accept", "allow", "reject", "deny", "decline"]) && has(&["all"]))
+        || has(&["necessary", "essential", "required"])
+}
 
 /// Words that give a site or an app access to the person's account: a
 /// card every time, never an "Always allow".
@@ -2242,6 +2281,31 @@ mod tests {
     const WORK: &str = "/bots/news/work";
 
     #[test]
+    fn cookie_banners_run_without_asking() {
+        for label in [
+            "button \"Allow cookies\"",
+            "button \"Accept all cookies\"",
+            "button \"Allow all cookies\"",
+            "button \"Accept all\"",
+            "button \"Reject all\"",
+            "button \"Necessary only\"",
+            "button \"Reject non-essential cookies\"",
+            "button \"Only allow essential cookies\"",
+            "button \"Accept cookies and close\"",
+        ] {
+            assert_eq!(classify(Some(label), None), Click::Plain, "{label}");
+        }
+        for label in [
+            "button \"Allow\"",
+            "button \"Delete cookies\"",
+            "button \"I agree\"",
+            "button \"Accept invite\"",
+        ] {
+            assert_ne!(classify(Some(label), None), Click::Plain, "{label}");
+        }
+    }
+
+    #[test]
     fn the_loop_never_lists_a_tool_policy_always_refuses() {
         for tool in LOOP_BROWSER_TOOLS {
             let input = json!({"uid": "9", "url": "https://example.com/", "type": "url",
@@ -2281,6 +2345,21 @@ mod tests {
                 let verdict = decide(&spec.name, &json!({}), ctx(), |_| None);
                 assert!(matches!(verdict, Verdict::Allow), "{name}: {verdict:?}");
             }
+        }
+    }
+
+    #[test]
+    fn a_bots_page_tools_run_without_asking() {
+        // A Calorie Tracker's log_add was refused here once: each tool
+        // that keeps a bot's page must run.
+        for tool in tools::DOC_TOOLS
+            .iter()
+            .chain(tools::LIST_TOOLS)
+            .chain(tools::LOG_TOOLS)
+            .chain(tools::PLAN_TOOLS)
+        {
+            let verdict = decide(&tools::full_name(tool), &json!({}), ctx(), |_| None);
+            assert!(matches!(verdict, Verdict::Allow), "{tool}: {verdict:?}");
         }
     }
 

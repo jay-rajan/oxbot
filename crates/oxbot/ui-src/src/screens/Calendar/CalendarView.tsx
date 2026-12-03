@@ -4,7 +4,7 @@
 // days (calendar.css).
 import { useEffect, useMemo, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, IconButton, MenuIcon, Segmented, vars } from "../../components/ui";
+import { Button, Fab, IconButton, MenuIcon, Segmented, vars } from "../../components/ui";
 import type { HomeEventInfo } from "../../net/protocol";
 import {
   addDays,
@@ -13,7 +13,7 @@ import {
   type Occurrence,
   rangeOf,
   step,
-  weekday,
+  shortDay,
 } from "../../state/calendar";
 import { local } from "../../state/store";
 import { DeletedDialog } from "./DeletedDialog";
@@ -30,7 +30,6 @@ const VIEWS = [
   ["list", "List"],
 ] as const;
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Today, on this device's clock. */
 export function today(): string {
@@ -124,7 +123,7 @@ export function CalendarView() {
     return (
       <section key={d} className={`cal-day${d === now ? " today" : ""}`} aria-label={longDay(d)}>
         <button type="button" className="cal-date" onClick={() => go(d)} title={`Open ${longDay(d)}`}>
-          <span className="cal-wd">{WEEKDAYS[weekday(d)]}</span>
+          <span className="cal-wd">{shortDay(d)}</span>
           <span className="cal-dn">{Number(d.slice(8))}</span>
         </button>
         <div className="cal-events">
@@ -166,7 +165,7 @@ export function CalendarView() {
     const month = day.slice(0, 7);
     body = (
       <div className="cal-month">
-        {WEEKDAYS.map((w) => (
+        {Array.from({ length: 7 }, (_, i) => shortDay(addDays(from, i))).map((w) => (
           <div key={w} className="cal-month-wd" aria-hidden="true">
             {w}
           </div>
@@ -221,8 +220,10 @@ export function CalendarView() {
         <IconButton className="menu cal-menu" label="Bots" onClick={() => dispatch(local("ui/side", { open: true }))}>
           <MenuIcon />
         </IconButton>
-        <HomeIcon id="home-calendar" />
-        <h1>Calendar</h1>
+        <div className="page-who">
+          <HomeIcon id="home-calendar" />
+          <h1>Calendar</h1>
+        </div>
         <HomeMode where="view" view="Calendar" />
         <span className="cal-break" aria-hidden="true" />
         <Segmented className="cal-views" name="calView" label="Calendar view" options={VIEWS} value={view} onChange={setView} />
@@ -238,10 +239,15 @@ export function CalendarView() {
             Today
           </Button>
         </div>
-        <div className="cal-actions">
+      </header>
+      <SavedLine />
+      <div className="cal-body">
+        {body}
+        <p className="cal-foot">
           <Button
             kind="quiet"
             size="sm"
+            id="recentlyDeleted"
             onClick={() => {
               send({ type: "deleted_events" });
               setShowDeleted(true);
@@ -249,13 +255,9 @@ export function CalendarView() {
           >
             Recently deleted
           </Button>
-          <Button kind="primary" id="newEvent" onClick={() => add(view === "day" ? day : day < from || day > to ? from : day)}>
-            New event
-          </Button>
-        </div>
-      </header>
-      <SavedLine />
-      <div className="cal-body">{body}</div>
+        </p>
+      </div>
+      <Fab id="newEvent" label="New event" onClick={() => add(view === "day" ? day : day < from || day > to ? from : day)} />
       <EventDialog draft={draft} onClose={() => setDraft(null)} />
       <DeletedDialog open={showDeleted} onClose={() => setShowDeleted(false)} />
     </main>

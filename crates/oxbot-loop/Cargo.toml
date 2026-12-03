@@ -19,6 +19,8 @@ oxbot-engine.workspace = true
 oxbot-llm.workspace = true
 regex.workspace = true
 rmcp.workspace = true
+# Killing a program's process group.
+rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

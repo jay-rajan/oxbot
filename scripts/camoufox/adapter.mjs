@@ -7,6 +7,10 @@ import { workspaceFile } from "./files.mjs";
 import { names } from "./tool-specs.mjs";
 import { toDevtools } from "./snapshot.mjs";
 
+// A page that changed under a tool: a new document loaded mid-call.
+const PAGE_CHANGED = /Execution context was destroyed|navigated|frame was detached|Target page, context or browser has been closed by navigation/i;
+// Tools that only read the page: safe to run again once it has loaded.
+const READS = new Set(["take_snapshot", "take_screenshot", "list_pages", "wait_for"]);
 const factsSource = await readFile(
   new URL("./element-facts.js", import.meta.url),
   "utf8",
@@ -367,6 +371,21 @@ export class Adapter {
       throw new Error(
         "This tool session does not own the active bot workspace",
       );
+    try {
+      return await this.runTool(name, args);
+    } catch (error) {
+      // A new page loaded while the tool was reading this one (a click that
+      // navigates, a site that reloads itself): "Execution context was
+      // destroyed". Once it has loaded, a read is tried again; an action
+      // already happened (doing it again could click twice), so the bot is
+      // told to look afresh.
+      if (!PAGE_CHANGED.test(String(error?.message))) throw error;
+      await this.settle().catch(() => {});
+      if (READS.has(name)) return await this.runTool(name, args);
+      return "The page changed after that (a new page loaded): take a fresh snapshot.";
+    }
+  }
+  async runTool(name, args) {
     const page = this.page();
     switch (name) {
       case "navigate_page": {
@@ -641,6 +660,23 @@ export class Adapter {
     if (!this.paused || !page) throw new Error("No sign-in is open");
     return page;
   }
+  // The sign-in page at a phone's width (most sites then show their mobile
+  // layout, easy to tap on a phone), or back at the size it had before: the
+  // desktop site. A page never made narrow is left as it is, so the Mac's
+  // own window keeps following its size.
+  async signInView(page, desktop) {
+    const PHONE = { width: 390, height: 760 };
+    if (desktop) {
+      if (!page.oxbotDesktopSize) return;
+      await page.setViewportSize(page.oxbotDesktopSize);
+      page.oxbotDesktopSize = undefined;
+      return;
+    }
+    if (page.oxbotDesktopSize) return;
+    const [width, height] = await page.evaluate(() => [innerWidth, innerHeight]);
+    page.oxbotDesktopSize = { width: width || 1280, height: height || 800 };
+    await page.setViewportSize(PHONE);
+  }
   // Back to automation: what bots read before is stale.
   async endSignIn() {
     this.refs.clear();
@@ -656,11 +692,23 @@ export class Adapter {
       return true;
     }
     if (method === "open_window") {
+      // Already open (the Mac opened it, then the person tapped Sign in on
+      // their phone): the same window, not another tab brought forward.
+      const open = this.signInPages.filter((page) => !page.isClosed());
+      if (this.paused && open.length) return true;
       this.paused = true;
       this.refs.clear();
       const page = await this.runtime.newPage();
+      // (track counts it as a sign-in page already, as paused.)
       this.track(page);
-      this.signInPages.push(page);
+      if (!this.signInPages.includes(page)) this.signInPages.push(page);
+      // Where the sign-in ends up (gmail.com ends on mail.google.com): the
+      // site whose cookies hold it, asked for once the window has closed.
+      this.signInUrl = params.url;
+      this.signInStart = params.url;
+      page.on("framenavigated", (frame) => {
+        if (frame === page.mainFrame()) this.signInUrl = page.url();
+      });
       await this.runtime.showForUser();
       await page.bringToFront();
       await page
@@ -681,6 +729,7 @@ export class Adapter {
         url: page.url(),
       };
     }
+    if (method === "signin_last_url") return this.signInUrl ?? null;
     if (method === "signin_input") {
       const page = this.signInPage();
       const input = params.input ?? {};
@@ -698,6 +747,22 @@ export class Adapter {
         case "scroll":
           await page.mouse.wheel(0, Number(input.dy) || 0);
           break;
+        case "view":
+          await this.signInView(page, input.desktop === true);
+          break;
+        case "restart": {
+          // Back to the start: the first sign-in page stays (its size too),
+          // the pop-ups it opened close, and it loads the sign-in again.
+          const open = this.signInPages.filter((p) => !p.isClosed());
+          const [first, ...rest] = open;
+          for (const p of rest) await p.close().catch(() => {});
+          this.signInPages = first ? [first] : [];
+          if (first && this.signInStart) {
+            await first.bringToFront().catch(() => {});
+            await first.goto(this.signInStart, { waitUntil: "domcontentloaded" }).catch(() => {});
+          }
+          break;
+        }
         default:
           throw new Error("Unknown input");
       }
@@ -705,7 +770,20 @@ export class Adapter {
     }
     if (method === "close_window") {
       const pages = this.signInPages;
+      const last = pages.filter((page) => !page.isClosed()).at(-1);
+      if (last) this.signInUrl = last.url();
       this.signInPages = [];
+      // "I'm signed in" often comes right after the person submitted the
+      // form, while the site is still logging them in (a few redirects that
+      // set the sign-in cookies). Closing the page then would cut that off,
+      // so each page first gets to go quiet (or 8 seconds).
+      await Promise.all(
+        pages
+          .filter((page) => !page.isClosed())
+          .map((page) =>
+            page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {}),
+          ),
+      );
       for (const page of pages) {
         if (this.pages.size === 1) this.track(await this.runtime.newPage());
         await page.close().catch(() => {});
@@ -736,6 +814,25 @@ export class Adapter {
         return (await this.page(params.page_url).screenshot()).toString(
           "base64",
         );
+      // The page a bot ended its turn on, for the person to see in chat: a
+      // small JPEG of what's on screen, its address and title. Web pages
+      // only (nothing for a blank or internal page).
+      case "page_shot": {
+        let page;
+        try {
+          page = this.page();
+        } catch {
+          return null;
+        }
+        const url = page.url();
+        if (!/^https?:/.test(url)) return null;
+        const image = await page.screenshot({ type: "jpeg", quality: 60, scale: "css" });
+        return {
+          image: image.toString("base64"),
+          url,
+          title: await page.title().catch(() => ""),
+        };
+      }
       case "inspect":
         return this.page(params.page_url).evaluate(params.expression);
       case "describe": {

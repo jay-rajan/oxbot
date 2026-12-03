@@ -4,5 +4,6 @@
   "app": {
     "withGlobalTauri": true,
     "windows": []
-  }
+  },
+  "version": "1.0.3"
 }

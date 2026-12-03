@@ -185,6 +185,7 @@ fn caller<'a>(
         routing,
         zdr_dropped: false,
         same_retries: 0,
+        renewals: 0,
         cooled_for: Duration::ZERO,
         last_error: None,
         data_policy: false,

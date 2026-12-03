@@ -132,7 +132,8 @@ impl Hub {
             return Err("oxbot lost track of this bot.".to_owned());
         };
         let ask = policy::Ask {
-            answerer: self.answerer_for(kid),
+            // A kid's goes to the administrators (see `open_card`).
+            answerer: Some(kid.clone()),
             ..policy::Ask::new(
                 ApprovalKind::BotNote,
                 "save to its notes",

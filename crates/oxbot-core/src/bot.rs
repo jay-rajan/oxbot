@@ -9,6 +9,7 @@
 //!                     settings (its model and daily limit)
 //!   instructions.md   appended to the bot's system prompt
 //!   work/             the bot's working folder: the only place it may touch
+//!   work/view.md      its page beside its chat, if it has one (`view`)
 //! ```
 //!
 //! A file from before Codex was the only engine says `engine = "claude"`,
@@ -374,10 +375,9 @@ impl Viewer {
         )
     }
 
-    /// The bot list as they get it: every bot is listed (name, maker,
-    /// lock), but a private bot they can't open shows nothing of what it's
-    /// doing (no activity, no message counts). Each says whether they may
-    /// manage it and whether it's locked to them, so clients don't decide.
+    /// The bot list as they get it: a private bot they can't open isn't
+    /// listed at all (not even its name). Each says whether they may manage
+    /// it, so clients don't decide.
     #[must_use]
     pub fn redact(&self, mut bots: Vec<oxbot_protocol::BotInfo>) -> Vec<oxbot_protocol::BotInfo> {
         for b in &mut bots {
@@ -395,6 +395,7 @@ impl Viewer {
                 b.instructions.clear();
             }
         }
+        bots.retain(|b| !b.locked);
         bots
     }
 
@@ -464,8 +465,26 @@ pub struct Bot {
     /// The lead bot that created it, if one did: it's listed under that
     /// lead as its helper.
     pub helper_of: Option<BotId>,
+    /// Its own page beside its chat, by name (e.g. `Plan`): the bot keeps
+    /// it in [`Bot::view_file`], and the page shows it with a Plan / Chat
+    /// switch. `None`: chat only.
+    pub view: Option<String>,
+    /// The ready-made bot it was added from in Explore, if it was.
+    pub ready: Option<ReadyOrigin>,
     /// The bot's folder.
     pub dir: PathBuf,
+}
+
+/// Where a bot added from Explore came from: the ready-made bot's key
+/// (its file's name, e.g. `trip-planner`) and the version of that file it
+/// has (GitHub's id for the file; empty when oxbot matched an older bot to
+/// it and doesn't know which version).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadyOrigin {
+    /// The ready-made bot's key.
+    pub key: String,
+    /// The version of its file the bot's instructions came from.
+    pub version: String,
 }
 
 /// A bot's model settings. Every one is optional.
@@ -545,6 +564,15 @@ struct BotFile {
     /// The id of the lead bot that created it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     helper_of: Option<String>,
+    /// Its page's name (see [`Bot::view`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    view: Option<String>,
+    /// The ready-made bot it was added from (see [`Bot::ready`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ready: Option<String>,
+    /// The version of that ready-made bot's file it has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ready_version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     openrouter: Option<LoopSettings>,
 }
@@ -713,6 +741,11 @@ impl Bot {
             browser_hidden: file.browser_hidden,
             lead: file.lead,
             helper_of: file.helper_of.and_then(|h| BotId::new(h).ok()),
+            view: file.view.map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()),
+            ready: file.ready.filter(|k| !k.trim().is_empty()).map(|key| ReadyOrigin {
+                key,
+                version: file.ready_version.unwrap_or_default(),
+            }),
             instructions,
             dir: dir.to_owned(),
         })
@@ -775,6 +808,9 @@ impl Bot {
             browser_hidden: true,
             lead: false,
             helper_of: None,
+            view: None,
+            ready: None,
+            ready_version: None,
         };
         write_file(&dir, &file)?;
         let md = dir.join("instructions.md");
@@ -786,6 +822,20 @@ impl Bot {
     #[must_use]
     pub fn work_dir(&self) -> PathBuf {
         self.dir.join("work")
+    }
+
+    /// Its page ([`Bot::view`]), as Markdown it writes itself.
+    #[must_use]
+    pub fn view_file(&self) -> PathBuf {
+        self.work_dir().join("view.md")
+    }
+
+    /// Its page as data for one of the app's layouts (a ready-made bot's
+    /// Plan, Calendar, Trail...): `view.json` in its working folder. Shown
+    /// instead of [`Bot::view_file`] when it's there.
+    #[must_use]
+    pub fn view_data_file(&self) -> PathBuf {
+        self.work_dir().join("view.json")
     }
 
     /// Who made it, as `viewer` is matched against it (see [`Viewer::maker`]).
@@ -892,6 +942,13 @@ impl Bot {
                 browser_hidden: self.browser_hidden,
                 lead: self.lead,
                 helper_of: self.helper_of.as_ref().map(ToString::to_string),
+                view: self.view.clone(),
+                ready: self.ready.as_ref().map(|r| r.key.clone()),
+                ready_version: self
+                    .ready
+                    .as_ref()
+                    .map(|r| r.version.clone())
+                    .filter(|v| !v.is_empty()),
             },
         )
     }

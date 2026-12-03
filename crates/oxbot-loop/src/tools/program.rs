@@ -18,12 +18,17 @@
 //! - a minimal environment: `PATH`, `HOME` and `TMPDIR` (its run folder),
 //!   `LANG`.
 //!
+//! The sandbox is a [`ProgramSandbox`]: [`MacSandbox`] unless the host
+//! brings its own (a home on another system must hold programs to the same
+//! rules).
+//!
 //! The pure parts (reading the call, finding interpreters, the profile,
 //! the report) are unit tested; the run itself is tested on this Mac.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 
 use oxbot_llm::ToolSpec;
@@ -39,11 +44,11 @@ pub const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 /// The longest a program may run.
 pub const WALL_LIMIT: Duration = Duration::from_secs(30);
 /// Its CPU seconds.
-const CPU_SECONDS: u32 = 30;
+pub const CPU_SECONDS: u32 = 30;
 /// Processes it may add to the person's own.
 const MORE_PROCESSES: usize = 64;
 /// The most memory its processes may hold together, in KB.
-const MEMORY_KB: u64 = 1024 * 1024;
+pub const MEMORY_KB: u64 = 1024 * 1024;
 /// The most output kept (stdout and stderr together).
 pub const MAX_OUTPUT: usize = 256 * 1024;
 /// The longest program oxbot takes.
@@ -51,7 +56,7 @@ const MAX_PROGRAM: usize = 100_000;
 /// The most input files.
 const MAX_FILES: usize = 20;
 /// Where Apple's Command Line Tools and Xcode keep Python 3.
-const PYTHONS: [&str; 2] = [
+pub const PYTHONS: [&str; 2] = [
     "/Library/Developer/CommandLineTools/usr/bin/python3",
     "/Applications/Xcode.app/Contents/Developer/usr/bin/python3",
 ];
@@ -73,6 +78,91 @@ pub const SYSTEM_READ: [&str; 13] = [
     "/dev/random",
     "/dev/zero",
 ];
+
+/// Where `run_program` runs a program, and how it's held to the rules
+/// above: only the bot's folder, no network, the CPU and process caps.
+/// oxbot times it, watches its memory, cuts its output and kills its
+/// process group (the command starts one of its own).
+pub trait ProgramSandbox: Send + Sync + std::fmt::Debug {
+    /// `Err(why)`, in the person's words, when programs can't run safely
+    /// here.
+    ///
+    /// # Errors
+    /// The sandbox is missing.
+    fn ready(&self) -> Result<(), String>;
+    /// Where Python 3 may be, best first.
+    fn pythons(&self) -> Vec<PathBuf>;
+    /// The command for a program of the bot whose folder is `work` (its
+    /// real path), run by `interp` with at most `processes` processes:
+    /// oxbot adds the interpreter, its arguments, the environment and the
+    /// folder to it.
+    fn command(
+        &self,
+        work: &Path,
+        interp: &Interpreter,
+        processes: usize,
+    ) -> tokio::process::Command;
+    /// The memory (KB) the run started as process `pid` (also its group)
+    /// holds now. It may block briefly.
+    fn memory_kb(&self, pid: u32) -> u64;
+    /// After a run in `work`, whatever it ended with.
+    fn after_run(&self, _work: &Path) {}
+}
+
+/// macOS's sandbox: `sandbox-exec` with a [`profile`] made for the bot,
+/// and the caps set by the shell before the interpreter starts.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct MacSandbox;
+
+impl ProgramSandbox for MacSandbox {
+    fn ready(&self) -> Result<(), String> {
+        if Path::new(SANDBOX_EXEC).is_file() {
+            Ok(())
+        } else {
+            Err("this Mac can't run small scripts safely (its sandbox is missing)".to_owned())
+        }
+    }
+
+    fn pythons(&self) -> Vec<PathBuf> {
+        PYTHONS.iter().map(PathBuf::from).collect()
+    }
+
+    fn command(
+        &self,
+        work: &Path,
+        interp: &Interpreter,
+        processes: usize,
+    ) -> tokio::process::Command {
+        let mut cmd = tokio::process::Command::new(SANDBOX_EXEC);
+        cmd.arg("-p").arg(profile(work, interp)).args([
+            "/bin/sh",
+            "-c",
+            &limits_line(processes),
+            "sh",
+        ]);
+        cmd
+    }
+
+    fn memory_kb(&self, pid: u32) -> u64 {
+        std::process::Command::new("/bin/ps")
+            .args(["-o", "rss=", "-g", &pid.to_string()])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+            .map_or(0, |o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .lines()
+                    .filter_map(|l| l.trim().parse::<u64>().ok())
+                    .sum()
+            })
+    }
+}
+
+/// The sandbox a host gets when it brings none.
+#[must_use]
+pub fn default_sandbox() -> Arc<dyn ProgramSandbox> {
+    Arc::new(MacSandbox)
+}
 
 /// `run_program` as the model sees it.
 #[must_use]
@@ -264,12 +354,13 @@ pub struct Interpreter {
     pub home: Option<PathBuf>,
 }
 
-/// The interpreter for `language`: `/bin/sh`; Python 3 from Apple's
-/// developer tools (never the `/usr/bin/python3` stand-in, which may offer
-/// to install them); Node.js on `path` (oxbot's own tools put the bundled
-/// one there). `None` if it isn't on this Mac.
+/// The interpreter for `language`: `/bin/sh`; Python 3 from the first of
+/// `pythons` that's there (on a Mac, Apple's developer tools, never the
+/// `/usr/bin/python3` stand-in, which may offer to install them); Node.js
+/// on `path` (oxbot's own tools put the bundled one there). `None` if it
+/// isn't on this computer.
 #[must_use]
-pub fn interpreter(language: Language, path: &str) -> Option<Interpreter> {
+pub fn interpreter(language: Language, path: &str, pythons: &[PathBuf]) -> Option<Interpreter> {
     let found = match language {
         Language::Sh => {
             return Some(Interpreter {
@@ -277,7 +368,7 @@ pub fn interpreter(language: Language, path: &str) -> Option<Interpreter> {
                 home: None,
             });
         }
-        Language::Python3 => PYTHONS.iter().map(PathBuf::from).find(|p| p.is_file())?,
+        Language::Python3 => pythons.iter().find(|p| p.is_file())?.clone(),
         Language::Node => path
             .split(':')
             .filter(|d| d.starts_with('/'))
@@ -409,31 +500,17 @@ async fn own_processes(work: &Path) -> usize {
         })
 }
 
-/// The memory a process group holds, in KB.
-async fn group_memory(pgid: u32) -> u64 {
-    tokio::process::Command::new("/bin/ps")
-        .args(["-o", "rss=", "-g", &pgid.to_string()])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .await
-        .map_or(0, |o| {
-            String::from_utf8_lossy(&o.stdout)
-                .lines()
-                .filter_map(|l| l.trim().parse::<u64>().ok())
-                .sum()
-        })
-}
-
-/// Kills process group `pgid`.
-async fn kill_group(pgid: u32) {
-    let _ = tokio::process::Command::new("/bin/kill")
-        .args(["-9", &format!("-{pgid}")])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .await;
+/// Kills process group `pgid` (never this process's own: 0 is no group).
+/// A system call, not the `kill` program, which on Linux reads `-<group>`
+/// after a signal as "every process of this user".
+fn kill_group(pgid: u32) {
+    let Some(group) = i32::try_from(pgid)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw)
+    else {
+        return;
+    };
+    let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
 }
 
 /// The whole tool: reads the call, runs it, and says how it went (as
@@ -442,13 +519,14 @@ pub async fn run_tool(
     call: &oxbot_llm::ToolCall,
     work: &Path,
     path: &str,
+    sandbox: &Arc<dyn ProgramSandbox>,
     cancel: &CancellationToken,
 ) -> super::ToolOutcome {
     let req = match parse(&call.arguments, work) {
         Ok(req) => req,
         Err(why) => return super::ToolOutcome::note(format!("[tool error] {why}"), true),
     };
-    match Box::pin(run(&req, work, path, cancel)).await {
+    match Box::pin(run(&req, work, path, sandbox, cancel)).await {
         Ok(ran) => {
             let text = report(req.language, &ran);
             let mut outcome = super::ToolOutcome::note(text.clone(), false);
@@ -464,7 +542,8 @@ pub async fn run_tool(
     }
 }
 
-/// Runs `req` in the bot folder `work`, with Node.js found on `path`.
+/// Runs `req` in the bot folder `work` under `sandbox`, with Node.js
+/// found on `path`.
 ///
 /// # Errors
 /// It couldn't start (no sandbox, no interpreter, the folder).
@@ -472,18 +551,18 @@ pub async fn run(
     req: &Request,
     work: &Path,
     path: &str,
+    sandbox: &Arc<dyn ProgramSandbox>,
     cancel: &CancellationToken,
 ) -> Result<Ran, String> {
-    if !Path::new(SANDBOX_EXEC).is_file() {
-        return Err("this Mac can't run small scripts safely (its sandbox is missing)".to_owned());
-    }
-    let interp = interpreter(req.language, path).ok_or_else(|| match req.language {
-        Language::Python3 => {
-            "Python 3 isn't on the home computer (it comes with Apple's Command Line Tools)"
-                .to_owned()
-        }
-        other => format!("{} isn't on the home computer", other.as_str()),
-    })?;
+    sandbox.ready()?;
+    let interp =
+        interpreter(req.language, path, &sandbox.pythons()).ok_or_else(|| match req.language {
+            Language::Python3 => {
+                "Python 3 isn't on the home computer (it comes with Apple's Command Line Tools)"
+                    .to_owned()
+            }
+            other => format!("{} isn't on the home computer", other.as_str()),
+        })?;
     std::fs::create_dir_all(work).map_err(|e| format!("the folder isn't there: {e}"))?;
     let work = work
         .canonicalize()
@@ -495,21 +574,28 @@ pub async fn run(
     std::fs::create_dir(&dir).map_err(|e| format!("couldn't make its run folder: {e}"))?;
     let file = dir.join(format!("program.{}", req.language.extension()));
     let result = match std::fs::write(&file, &req.program) {
-        Ok(()) => Box::pin(spawn_and_wait(req, &work, &dir, &file, &interp, cancel)).await,
+        Ok(()) => {
+            Box::pin(spawn_and_wait(
+                req, &work, &dir, &file, &interp, sandbox, cancel,
+            ))
+            .await
+        }
         Err(e) => Err(format!("couldn't save the program: {e}")),
     };
     let _ = std::fs::remove_dir_all(&dir);
+    sandbox.after_run(&work);
     result
 }
 
-/// The sandboxed command for `req`: `sandbox-exec` with the bot's
-/// profile, a shell that sets the limits, then the interpreter.
+/// The sandboxed command for `req`: the sandbox's own command, then the
+/// interpreter and its arguments, in a minimal environment.
 fn command(
     req: &Request,
     work: &Path,
     dir: &Path,
     file: &Path,
     interp: &Interpreter,
+    sandbox: &dyn ProgramSandbox,
     processes: usize,
 ) -> tokio::process::Command {
     let mut path = "/usr/bin:/bin".to_owned();
@@ -518,11 +604,8 @@ fn command(
     {
         path = format!("{}:{path}", bin.display());
     }
-    let mut cmd = tokio::process::Command::new(SANDBOX_EXEC);
-    cmd.arg("-p")
-        .arg(profile(work, interp))
-        .args(["/bin/sh", "-c", &limits_line(processes), "sh"])
-        .arg(&interp.exec)
+    let mut cmd = sandbox.command(work, interp, processes);
+    cmd.arg(&interp.exec)
         .arg(file)
         .args(&req.files)
         .env_clear()
@@ -546,14 +629,15 @@ async fn spawn_and_wait(
     dir: &Path,
     file: &Path,
     interp: &Interpreter,
+    sandbox: &Arc<dyn ProgramSandbox>,
     cancel: &CancellationToken,
 ) -> Result<Ran, String> {
     let processes = own_processes(work).await + MORE_PROCESSES;
-    let mut cmd = command(req, work, dir, file, interp, processes);
+    let mut cmd = command(req, work, dir, file, interp, sandbox.as_ref(), processes);
     let mut child = cmd.spawn().map_err(|e| format!("couldn't start it: {e}"))?;
     let pgid = child.id().unwrap_or(0);
     let (Some(mut stdout), Some(mut stderr)) = (child.stdout.take(), child.stderr.take()) else {
-        kill_group(pgid).await;
+        kill_group(pgid);
         return Err("couldn't read its output".to_owned());
     };
     let mut out = Vec::new();
@@ -585,7 +669,11 @@ async fn spawn_and_wait(
                 break;
             }
             _ = watch.tick() => {
-                if group_memory(pgid).await > MEMORY_KB {
+                let watched = Arc::clone(sandbox);
+                let used = tokio::task::spawn_blocking(move || watched.memory_kb(pgid))
+                    .await
+                    .unwrap_or(0);
+                if used > MEMORY_KB {
                     stopped = Some(format!("it used more than {} MB of memory", MEMORY_KB / 1024));
                     break;
                 }
@@ -598,14 +686,14 @@ async fn spawn_and_wait(
         }
     }
     if stopped.is_some() {
-        kill_group(pgid).await;
+        kill_group(pgid);
     }
     let status = tokio::time::timeout(Duration::from_secs(5), child.wait())
         .await
         .ok()
         .and_then(Result::ok);
     // Anything it left running goes too.
-    kill_group(pgid).await;
+    kill_group(pgid);
     let mut output = String::from_utf8_lossy(&out).into_owned();
     if !err.is_empty() {
         if !output.is_empty() && !output.ends_with('\n') {
@@ -817,19 +905,20 @@ mod tests {
 
     #[test]
     fn interpreters_are_found_by_their_real_path() {
-        let sh = interpreter(Language::Sh, "").unwrap();
+        let sh = interpreter(Language::Sh, "", &[]).unwrap();
         assert_eq!(sh.exec, PathBuf::from("/bin/sh"));
         assert_eq!(sh.home, None);
         let tmp = tempfile::tempdir().unwrap();
         let bin = tmp.path().join("node/bin");
         std::fs::create_dir_all(&bin).unwrap();
         std::fs::write(bin.join("node"), "").unwrap();
-        let node = interpreter(Language::Node, &format!("relative:{}", bin.display())).unwrap();
+        let node =
+            interpreter(Language::Node, &format!("relative:{}", bin.display()), &[]).unwrap();
         assert_eq!(
             node.home,
             Some(tmp.path().join("node").canonicalize().unwrap())
         );
-        assert_eq!(interpreter(Language::Node, "/nowhere"), None);
+        assert_eq!(interpreter(Language::Node, "/nowhere", &[]), None);
     }
 
     /// Runs on this Mac with its sandbox: what a program may and may not
@@ -859,7 +948,11 @@ mod tests {
                 files: files.iter().map(|f| (*f).to_owned()).collect(),
             };
             let (w, node_path, cancel) = (w.clone(), node_path.clone(), cancel.clone());
-            async move { run(&req, &w, &node_path, &cancel).await.unwrap() }
+            async move {
+                run(&req, &w, &node_path, &default_sandbox(), &cancel)
+                    .await
+                    .unwrap()
+            }
         };
         // Its own folder: read and write.
         let ran = go(
@@ -931,7 +1024,7 @@ mod tests {
                 .to_string_lossy()
                 .starts_with(".oxbot-run")
         }));
-        if interpreter(Language::Python3, "").is_some() {
+        if interpreter(Language::Python3, "", &MacSandbox.pythons()).is_some() {
             let ran = go(
                 Language::Python3,
                 &format!(
@@ -954,7 +1047,7 @@ mod tests {
                 "{ran:?}"
             );
         }
-        if interpreter(Language::Node, &node_path).is_some() {
+        if interpreter(Language::Node, &node_path, &[]).is_some() {
             let ran = go(
                 Language::Node,
                 "const fs = require('fs');\nconsole.log(fs.readFileSync(process.argv[2], 'utf8').trim().split('\\n').length);\n\

@@ -1,0 +1,69 @@
+name = "A page kept by hand: an itinerary's days and stops, without the bot"
+about = "A bot with an Itinerary page (the trail layout) and nothing on it yet. Its page has the same Split, page and Chat switch as every page, and a bar at the foot. Adding by hand: the first stop starts the page on Day 1; Add a day makes Day 2 · Kyoto, and the bar then adds there; a stop is removed with its ✕. Switching to the chat and back is instant (no fade), and the page is as it was."
+covers = ["crates/oxbot-core/src/view.rs", "crates/oxbot-core/src/hub/access.rs", "crates/oxbot-protocol/src/lib.rs", "crates/oxbot/ui-src/src/screens/BotPage/**", "crates/oxbot/ui-src/src/screens/Calendar/calendar.css"]
+
+[[step]]
+expect_js = "(send({ type: 'create_bot', name: 'Japan Trip', instructions: 'You plan a family trip to Japan. Your Itinerary page uses the trail layout (view.json).', private: false, engine: null, models: [], view: 'Itinerary', ready: null }), true)"
+note = "A bot with an Itinerary page, as Explore's Trip Planner"
+[[step]]
+wait_for = "No itinerary yet"
+timeout_ms = 10000
+note = "A new bot opens by itself: its empty page"
+[[step]]
+expect_js = "!!document.querySelector('#botPage .home-mode')"
+note = "The page has the same switch as every page (Split, page, Chat), not a header of its own"
+shot = "empty-itinerary"
+[[step]]
+expect_js = "(document.querySelector('#pageBar .page-bar-ask').click(), true)"
+note = "From asking the bot to adding by hand"
+[[step]]
+type = { into = "Add to Itinerary…", text = "Senso-ji at 9" }
+[[step]]
+key = "Enter"
+[[step]]
+wait_for = "Senso-ji at 9"
+timeout_ms = 10000
+note = "The first stop starts the page, on Day 1"
+[[step]]
+expect = "Day 1"
+[[step]]
+click = "＋ Add a day"
+[[step]]
+type = { into = "The new day", text = "Day 2 · Kyoto" }
+[[step]]
+key = "Enter"
+[[step]]
+wait_for = "Day 2 · Kyoto"
+timeout_ms = 10000
+[[step]]
+type = { into = "Add to Day 2 · Kyoto…", text = "Fushimi Inari" }
+[[step]]
+key = "Enter"
+[[step]]
+wait_for = "Fushimi Inari"
+timeout_ms = 10000
+note = "The bar adds to the day that's open"
+shot = "day-two"
+[[step]]
+click = "Day 1"
+[[step]]
+expect = "Senso-ji at 9"
+[[step]]
+expect_not = "Fushimi Inari"
+[[step]]
+expect_js = "(document.querySelector('[aria-label=\"Remove Senso-ji at 9\"]').click(), true)"
+[[step]]
+expect_js = "!document.body.innerText.includes('Senso-ji at 9')"
+timeout_ms = 10000
+note = "Removed by hand"
+[[step]]
+click = "Chat"
+[[step]]
+expect_js = "getComputedStyle(document.querySelector('.app.home > .chat')).animationName === 'none'"
+note = "The chat shows at once: no fade"
+[[step]]
+click = "Itinerary"
+[[step]]
+expect_js = "getComputedStyle(document.querySelector('.app.home > .cal')).animationName === 'none' && document.body.innerText.includes('Day 2 · Kyoto')"
+note = "Back on the page at once, as it was"
+shot = "back-on-the-page"

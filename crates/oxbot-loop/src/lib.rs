@@ -120,6 +120,9 @@ pub struct LoopSetup {
     /// the gate's own measure. A page snapshot naming one uid twice keeps
     /// the strictest label.
     pub strictness: Arc<Strictness>,
+    /// Where `run_program` runs programs: the Mac's sandbox unless the
+    /// host brings its own.
+    pub sandbox: Arc<dyn crate::tools::program::ProgramSandbox>,
 }
 
 /// How strict an element label (`button "Pay now"`) is.
@@ -142,6 +145,7 @@ impl LoopSetup {
             browser_allow: Vec::new(),
             key: None,
             strictness: Arc::new(|_: &str| 0),
+            sandbox: crate::tools::program::default_sandbox(),
         }
     }
 }
@@ -241,6 +245,38 @@ impl LoopEngine {
         ToolService::open(Arc::clone(&self.shared), spec, events, own).await
     }
 
+    /// One question to a model with no tools, for oxbot's own checks (a
+    /// kid's message): routed, limited and metered as `bot`'s requests for
+    /// `person`. The answer's text.
+    ///
+    /// # Errors
+    /// No model answered.
+    pub async fn ask(
+        &self,
+        bot: &str,
+        person: Option<&str>,
+        messages: Vec<oxbot_llm::Message>,
+        max_tokens: u32,
+    ) -> Result<String, oxbot_llm::LlmError> {
+        use runner::ModelCaller as _;
+        let cancel = tokio_util::sync::CancellationToken::new();
+        runner::HelperCaller {
+            shared: &self.shared,
+            bot,
+            person,
+            session: None,
+            turn: None,
+            step: 0,
+            privacy: oxbot_engine::Privacy::Private,
+            lane: Lane::Live,
+            choice: oxbot_engine::ModelChoice::Auto,
+            cancel: &cancel,
+            meter: None,
+        }
+        .call(oxbot_engine::CallKind::Judge, messages, max_tokens)
+        .await
+    }
+
     /// Records how a turn's final answer was checked (`loop_checks`).
     ///
     /// # Errors
@@ -291,6 +327,8 @@ impl LoopEngine {
     /// [`NotReady`] with what's missing, in words for the person.
     pub fn ready(&self) -> Result<(), NotReady> {
         match &self.shared.setup.key {
+            // A home's own token: a turn waits for it (see the runner).
+            Some(key) if key.renews() => Ok(()),
             Some(key) if key.is_loading() => Err(NotReady(oxbot_llm::KEYCHAIN_WAITING.to_owned())),
             Some(key) if !key.is_set() => Err(NotReady(
                 "The home's AI account (OpenRouter) isn't connected yet. The owner can connect it \

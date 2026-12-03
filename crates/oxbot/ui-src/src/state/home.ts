@@ -9,6 +9,7 @@ import type {
   PairingCode,
   Person,
   ProfileView,
+  ReadyBot,
   SectionInfo,
   SetupReport,
   SiteInfo,
@@ -20,6 +21,12 @@ export interface HomeState {
   setup: SetupReport | null;
   /** Everyone, with their color, role and photo. */
   people: Person[];
+  /** Explore's ready-made bots (null: not asked yet). */
+  readyBots: ReadyBot[] | null;
+  /** Bots' own pages, by bot (null: none written yet). */
+  botViews: Record<string, string | null>;
+  /** Bumped per bot when its page changed on the home (the page asks again). */
+  botViewChanged: Record<string, number>;
   /** This person's own profile. */
   profile: ProfileView | null;
   /** Bumped when someone's profile changed (Settings → People asks again). */
@@ -52,6 +59,9 @@ export interface HomeState {
 export const initialHome: HomeState = {
   setup: null,
   people: [],
+  readyBots: null,
+  botViews: {},
+  botViewChanged: {},
   profile: null,
   profilesChanged: 0,
   memory: {},
@@ -89,6 +99,12 @@ export function homeReducer(state: HomeState, action: Action): HomeState {
       return { ...state, setup: untagged(msg) };
     case "people":
       return { ...state, people: msg.people };
+    case "ready_bots":
+      return { ...state, readyBots: msg.bots };
+    case "bot_view":
+      return { ...state, botViews: { ...state.botViews, [msg.bot]: msg.text } };
+    case "bot_view_changed":
+      return { ...state, botViewChanged: { ...state.botViewChanged, [msg.bot]: (state.botViewChanged[msg.bot] ?? 0) + 1 } };
     case "profile":
       return { ...state, profile: untagged(msg) };
     case "memory":

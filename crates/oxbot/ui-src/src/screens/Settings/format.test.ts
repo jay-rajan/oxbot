@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SetupReport } from "../../net/protocol";
 import {
+  botShares,
   bytes,
   doorHere,
   fixParts,
@@ -25,6 +26,20 @@ describe("format", () => {
     expect(usageText({ requests: 0, prompt_tokens: 0, cached_tokens: 0 })).toBe(
       "0 requests · about 0 tokens each · 0% from cache",
     );
+  });
+
+  it("bots compared with the busiest", () => {
+    const paid = botShares([
+      { bot: "a", cost_usd: 1, requests: 90 },
+      { bot: "b", cost_usd: 4, requests: 10 },
+      { bot: "c", cost_usd: 0, requests: 0 },
+    ]);
+    expect(paid.byCost).toBe(true);
+    expect(paid.rows.map((r) => [r.bot, r.share])).toEqual([["b", 100], ["a", 25]]);
+    const free = botShares([{ bot: "a", cost_usd: 0, requests: 5 }, { bot: "b", cost_usd: 0, requests: 20 }]);
+    expect(free.byCost).toBe(false);
+    expect(free.rows.map((r) => r.share)).toEqual([100, 25]);
+    expect(botShares([]).rows).toEqual([]);
   });
 
   it("money and bytes", () => {

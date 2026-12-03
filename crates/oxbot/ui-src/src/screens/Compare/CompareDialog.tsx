@@ -570,6 +570,7 @@ function RunSide({
 function MdNodes({ nodes }: { nodes: MdNode[] }): ReactNode {
   return nodes.map((n, i) => {
     if (typeof n === "string") return n;
+    // biome-ignore lint/correctness/useJsxKeyInIterable: the children of the keyed element below, not a list item
     const kids = <MdNodes nodes={n.children} />;
     switch (n.tag) {
       case "br":
@@ -582,6 +583,10 @@ function MdNodes({ nodes }: { nodes: MdNode[] }): ReactNode {
             {kids}
           </a>
         );
+      // Math shows as its LaTeX here (a comparison of answers, not a reading).
+      case "math":
+        // biome-ignore lint/suspicious/noArrayIndexKey: static content
+        return <code key={i}>{n.tex}</code>;
       default: {
         const Tag = n.tag;
         // biome-ignore lint/suspicious/noArrayIndexKey: static content

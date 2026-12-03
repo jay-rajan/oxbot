@@ -31,3 +31,4 @@
 .note-row .list-title > input { width: 100%; }
 .note-add { display: flex; gap: var(--s-2); align-items: center; min-width: 0; }
 .note-add > input { flex: 1; min-width: 0; }
+.bd-page-kind { margin: 4px 0 0; color: var(--muted); font-size: var(--text-sm); }

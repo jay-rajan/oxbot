@@ -17,6 +17,10 @@ remaining_usd: number | null,
  */
 usage_daily_usd: number, 
 /**
+ * Spent this calendar month (UTC), when the service says.
+ */
+usage_monthly_usd: number | null, 
+/**
  * The account never bought credits (50 free requests a day, not 1,000).
  */
 is_free_tier: boolean, 

@@ -121,24 +121,72 @@ impl Hub {
         viewer: &Viewer,
     ) -> Result<(), HubError> {
         let viewer = self.resolve(viewer).into_owned();
-        let from = Some(viewer.name.as_str()).filter(|n| !n.is_empty());
         let origin = ChainOrigin::from_viewer(&viewer, entry_of(&viewer));
         // Only a bot they may open (as the bot list says): one hidden from
         // them answers as if it didn't exist.
         let target = self.bot_for(bot, &viewer)?;
-        let mut kept = Vec::new();
-        let files = if files.is_empty() {
+        let claimed = if files.is_empty() {
             Vec::new()
         } else {
             // Refused before its files are taken: they stay for another try.
             may_task(&origin)?;
-            let mut claimed = self.claim_uploads(&target.id, viewer.id.as_ref(), files)?;
-            if let Err(err) = self.place_uploads(&target, &mut claimed, ai) {
+            self.claim_uploads(&target.id, viewer.id.as_ref(), files)?
+        };
+        // A kid's message with files, or one the check holds, waits for an
+        // administrator (see `kids`); its files stay out of the bot's reach.
+        if self.is_kid(viewer.id.as_ref()) {
+            let why = if claimed.is_empty() {
+                self.kid_check(&target, viewer.id.as_ref(), text).await
+            } else {
+                Some(super::kids::files_wait(claimed.len()))
+            };
+            if let Some(why) = why {
+                self.hold_kid_message(
+                    target,
+                    text.to_owned(),
+                    claimed,
+                    ai.to_vec(),
+                    notes.to_vec(),
+                    viewer.clone(),
+                    origin,
+                    why,
+                );
+                return Ok(());
+            }
+        }
+        self.finish_send(&target, text, claimed, ai, notes, &viewer, &origin)
+            .await
+    }
+
+    /// The rest of [`Hub::send_with_notes`] once its files are claimed:
+    /// puts them where the bot (or only the person) can read them, files
+    /// them on Records, and sends.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "a send's parts, as a held kid's message keeps them"
+    )]
+    pub(super) async fn finish_send(
+        self: &Arc<Self>,
+        target: &Bot,
+        text: &str,
+        claimed: Vec<Attachment>,
+        ai: &[String],
+        notes: &[oxbot_protocol::NoteUpload],
+        viewer: &Viewer,
+        origin: &ChainOrigin,
+    ) -> Result<(), HubError> {
+        let from = Some(viewer.name.as_str()).filter(|n| !n.is_empty());
+        let mut kept = Vec::new();
+        let files = if claimed.is_empty() {
+            Vec::new()
+        } else {
+            let mut claimed = claimed;
+            if let Err(err) = self.place_uploads(target, &mut claimed, ai) {
                 self.uploads_not_sent(&claimed);
                 return Err(err);
             }
             if target.id.as_str() == super::notes::NOTES_BOT {
-                match self.file_notes(&target, &mut claimed, notes, &viewer) {
+                match self.file_notes(target, &mut claimed, notes, viewer) {
                     Ok(notes) => kept = notes,
                     Err(err) => {
                         self.uploads_not_sent(&claimed);
@@ -157,14 +205,16 @@ impl Hub {
                 text,
                 files: &files,
                 from,
-                origin: &origin,
+                origin,
                 relayed: false,
             };
             self.record_message(&target.id, &sent)?;
             self.note_cards(&target.id, &kept);
             return Ok(());
         }
-        let sent = self.send_for(bot, text, &files, from, &origin, false).await;
+        let sent = self
+            .send_for(target.id.as_str(), text, &files, from, origin, false)
+            .await;
         // Not sent (busy, say): the files wait to be sent again.
         if sent.is_err() {
             self.uploads_not_sent(&files);
@@ -404,6 +454,7 @@ impl Hub {
         bot: &BotId,
         origin: ChainOrigin,
         seq: u64,
+        text: &'static str,
     ) -> Result<u64, HubError> {
         let permit = Arc::clone(&self.turns)
             .acquire_owned()
@@ -411,7 +462,7 @@ impl Hub {
             .map_err(|_| HubError::Busy(bot.clone()))?;
         self.claim(bot).await?;
         let sent = Sent {
-            text: super::checkpoints::CARRY_ON,
+            text,
             files: &[],
             from: None,
             origin: &origin,
@@ -437,6 +488,96 @@ impl Hub {
         Ok(())
     }
 
+    /// The pushback line for `text`, a person's message to `bot` at
+    /// `user_seq`, when it pushes back on an answer the bot gave; noted in
+    /// the chat (see `pushback`).
+    fn pushback_line(&self, bot: &Bot, text: &str, user_seq: u64) -> Option<String> {
+        let earlier = self
+            .store
+            .history_page(&bot.id, Some(user_seq), 40)
+            .map(|page| page.events)
+            .unwrap_or_default();
+        let before = earlier.iter().rev().find_map(|e| match &e.kind {
+            EventKind::UserMessage { text, .. } => Some(text.as_str()),
+            _ => None,
+        });
+        let answered = earlier
+            .iter()
+            .any(|e| matches!(e.kind, EventKind::AssistantMessage { .. }));
+        if !answered || !super::pushback::is_pushback(text, before) {
+            return None;
+        }
+        tracing::info!(bot = %bot.id, "pushed back: looking again on a stronger model");
+        let _ = self.record(
+            &bot.id,
+            EventKind::Note {
+                text: "Looking again from scratch, with a stronger AI model.".to_owned(),
+            },
+        );
+        Some(super::pushback::line())
+    }
+
+    /// oxbot's lines at the end of every message to `bot`, from `asker`:
+    /// who's writing, the date and time, links and a page that didn't work
+    /// last time, and its page.
+    fn turn_notes(&self, bot: &Bot, asker: Option<&crate::id::PersonId>) -> String {
+        let mut notes = String::new();
+        // Who is writing and what they let bots know about them (never
+        // their name), and for a kid, how to answer them.
+        for line in self.asker_lines(asker) {
+            notes.push_str("\n\n");
+            notes.push_str(&line);
+        }
+        // The home's date and time, and "the last N days" worked out:
+        // models otherwise count from their training year, or forward.
+        notes.push_str("\n\n");
+        notes.push_str(&crate::prompt::date_line(
+            self.local_now(),
+            &self.config.zone.name(),
+        ));
+        // Links it gave last time that don't open (see `links`).
+        if let Some(note) = Self::take_link_note(&bot.id) {
+            notes.push_str("\n\n");
+            notes.push_str(&note);
+        }
+        // Its page doesn't read (see `checkpoints`): said with every
+        // message until it does, so "fix the page" works, and so does
+        // anything else that touches it.
+        let kind = self.page_kind(&bot.id);
+        let rows = kind.is_some();
+        if let Some(note) = Self::take_page_note(&bot.id).or_else(|| (!rows).then(|| crate::prompt::page_broken_line(bot)).flatten()) {
+            notes.push_str("\n\n");
+            notes.push_str(&note);
+        }
+        // A bot with a page keeps it in step with the chat: said once in
+        // its instructions isn't enough for every model.
+        if let Some(line) = crate::prompt::page_reminder(bot, self.week_start()) {
+            notes.push_str("\n\n");
+            notes.push_str(&line);
+        }
+        // Its page is kept as documents: the tools, not a file.
+        match kind.as_deref() {
+            Some("documents") => {
+                notes.push_str("\n\n");
+                notes.push_str(crate::prompt::DOCUMENTS_PAGE);
+            }
+            Some("list") => {
+                notes.push_str("\n\n");
+                notes.push_str(crate::prompt::LISTS_PAGE);
+            }
+            Some("log") => {
+                notes.push_str("\n\n");
+                notes.push_str(crate::prompt::LOG_PAGE);
+            }
+            Some("plan") => {
+                notes.push_str("\n\n");
+                notes.push_str(crate::prompt::PLAN_PAGE);
+            }
+            _ => {}
+        }
+        notes
+    }
+
     #[allow(
         clippy::too_many_lines,
         reason = "one turn's steps in order: record, start or go on, mark, send"
@@ -455,13 +596,8 @@ impl Hub {
             origin,
             relayed,
         } = *sent;
-        // A check-in waiting for an answer goes: this is the next turn.
-        self.close_checkpoints(&bot.id);
         let scheduled = self.note_scheduled(bot, origin, relayed)?;
-        let user_seq = match recorded {
-            Some(seq) => seq,
-            None => self.record_message(&bot.id, sent)?,
-        };
+        let user_seq = if let Some(seq) = recorded { seq } else { self.record_message(&bot.id, sent)? };
         let mut origin = origin.clone();
         if origin.root.is_none() {
             origin.root = Some((bot.id.clone(), user_seq));
@@ -516,8 +652,11 @@ impl Hub {
             }
             message.push_str(&crate::attach::note(from, files, &bot.work_dir()));
         }
-        // What the person lets bots know about them (never their name).
-        if let Some(line) = origin.asker().and_then(|p| self.about_line(p)) {
+        // Pushed back on ("that's wrong", asked again): look again afresh,
+        // on a stronger model (the Router sees the mark).
+        if from.is_some() && !relayed && scheduled.is_none()
+            && let Some(line) = self.pushback_line(bot, text, user_seq)
+        {
             message.push_str("\n\n");
             message.push_str(&line);
         }
@@ -528,6 +667,7 @@ impl Hub {
                 self.browser_of(bot).is_some(),
             ));
         }
+        message.push_str(&self.turn_notes(bot, origin.asker()));
         let turn = TurnInput {
             text: message,
             user_seq,
@@ -554,6 +694,8 @@ impl Hub {
         runtime.permit = Some(permit);
         runtime.last_active = Instant::now();
         runtime.origin = origin;
+        runtime.page_check = text == super::checkpoints::PAGE_CHECK;
+        runtime.page_before = bot.view.is_some().then(|| super::checkpoints::page_changed_at(bot));
         let question = if text.is_empty() {
             files
                 .iter()

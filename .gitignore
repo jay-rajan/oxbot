@@ -8,3 +8,7 @@
 /e2e/baselines
 
 /scripts/camoufox/node_modules/
+/app/src-tauri/accounts-url
+
+# Dependencies and test-runner caches (vitest writes one next to the UI).
+node_modules/

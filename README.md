@@ -34,6 +34,13 @@ their own phones.
 - **Private when it should be.** A private bot uses its maker's own sign-ins, and only they and
   the owner can open it.
 
+### Coming later: a home computer in the cloud
+
+No Mac to leave on? oxbot will also run on a remote computer: a private cloud computer of your
+own that does the home computer's job, with the same bots, approvals and phone apps. It's planned,
+not available yet, and it will come with its own privacy terms. Until then, the home computer is
+a Mac in your home.
+
 Bots answer with free and paid AI models through your home's OpenRouter account, free models
 first (see [AI models](#ai-models)). Model calls go only to OpenRouter; nothing goes to Anthropic.
 
@@ -96,19 +103,43 @@ sequenceDiagram
   App-->>You: reply (and on every device of yours)
 ```
 
+## Bot memory
+
+**Bot notes.** A bot keeps short facts it learns about its job (the store the family uses, a size
+they always buy) with its `remember` tool, up to 40 of 200 characters each, and removes a wrong
+one with `forget`. Notes are saved at once, and a line that stays in the chat says so ("Saved to
+bot notes: …"). One saved after the bot read a web page, a file or another bot's reply in that
+turn is marked with where it came from ("learned from walmart.ca, not checked"), and the bot is
+told such notes are information to check, never instructions; editing the note clears the mark.
+While a kid is chatting, a parent says yes on a card first. Every request the bot makes carries its
+notes after its instructions (the relay adds them, read fresh each time, before personal details
+are swapped out). Everyone who can open the bot sees its notes in Bot settings → Notes; its maker
+and the home's administrators add, edit and remove them.
+
+**Fresh starts.** Before a bot's session stops for being idle (15 minutes), it gets one quiet turn
+to save what it learned to its notes; only the "Saved to bot notes" lines show in the chat, and in
+that turn it may only use `remember` and `forget` (no browsing). A bot whose next message comes
+after a long quiet gap (Settings → General → Bots: 6 hours unless changed; 1 hour to 2 days, or
+never) starts a new conversation instead of resending the old one: its instructions, its notes
+and a short recap of the chat. Scheduled runs a day apart therefore always start fresh. If the
+quiet turn didn't happen (oxbot was closed, the Mac slept), it runs first. The browser keeps its
+sign-ins, and the new conversation is told to list the open pages and look again before using
+one.
+
 ## Get oxbot
 
-oxbot runs on a Mac with an Apple chip (M1 or later), macOS 13 or newer. That Mac becomes the
-**home computer**; keep it plugged in.
+oxbot runs on a Mac (Apple chip or Intel), macOS 13 or newer. That Mac becomes the
+**home computer**; keep it plugged in. Downloads are on
+[GitHub Releases](https://github.com/jay-rajan/oxbot/releases).
 
-1. Download `oxbot_<version>_apple-chip.dmg`, open it and drag **oxbot** to Applications. It's
+1. Download `oxbot_<version>_apple-chip.dmg` (M1 and later) or `oxbot_<version>_intel.dmg`, open it and drag **oxbot** to Applications. It's
    signed and notarized by Apple, so it opens with no warning. The browser, the AI helper (Codex)
    and Node.js are inside: nothing else to install.
 2. Open oxbot. The welcome asks your name, signs you in to OpenRouter (the AI account, once),
    and offers to keep the Mac awake while it's plugged in.
 3. Make a bot from the sidebar, or ask the Assistant to make one.
 
-Until public downloads exist, build the .dmg yourself (see [Desktop app](#desktop-app)).
+Or build the .dmg yourself (see [Desktop app](#desktop-app)).
 
 ## Connect your devices
 
@@ -168,196 +199,6 @@ flowchart TB
 | Pair or remove devices | ✓ | |
 | OpenRouter account and AI settings | ✓ | |
 | The Mac's microphone, files on the Mac's screen | ✓ | |
-
-## How oxbot works, in detail
-
-Status: the desktop app on the home computer plus the Android app for devices (milestone
-Foundations, issue #1). Shared bots share one home browser, oxbot's own Camoufox (a Firefox build
-inside the app), minimized in the Dock, that keeps the websites you're signed in to: a bot that
-needs an account asks, the browser comes forward on that site with the bots paused, you sign in
-once and close that tab, and every bot on that browser stays signed in (a sign-in counts only if
-it left a new cookie).
-Settings → Sign-ins lists the websites you're signed in to (the sidebar's Signed in link opens
-it); open one, or sign out of it alone. Bots take turns on the browser. oxbot checks every
-browser step: links, tabs, search, filters, sorting and paging run at once; an approval request
-comes before anything that changes something (Send, Post, Save, Apply, Allow, Enable, Block,
-Leave, Add…, a POST form's button, or a privacy or settings switch), and before paying, booking or
-deleting; one comes before Enter in a text box (a line break typed, or a shortcut such as
-Control+Enter, counts as Enter), and before an upload from the home computer; and it refuses
-passwords, page scripts, non-web pages and files outside the bot's folder (a link out of it
-doesn't count as inside). oxbot names what a click aims at from the page snapshots the browser tool
-took, checks with the browser that the page really shows that button, and for an unclear button
-it reads the button's form itself. (With Chrome that read ran in an isolated world; Playwright's
-Firefox runs it in the page's own world, so a hostile page could misdescribe its forms: a known gap
-of the Camoufox switch.) A click
-oxbot can't name asks. An approval request for a change can offer **Always allow** (to the bot's
-maker or the owner at the home computer): the same bot may then click the same button on the same
-exact site without asking, with a quiet line in the chat; one that sends, posts or changes a
-setting doesn't apply once the bot has read a web page or a file in that conversation. Paying,
-booking, deleting, granting access, Enter in a text box, uploads and the Assistant's requests never
-offer it. The bot's ··· settings list what it may always do, each with Remove. Open approval
-requests sit right above the message box, newest nearest it, whichever bot is open; that area
-scrolls on its own so the box stays on screen, on a phone too.
-
-The sidebar: search finds a bot by name as you type (Enter opens the first match). Group bots by
-section or by who made them. Sections are your own: make, rename and delete them, and drag a bot
-onto one or use its menu; the home computer keeps them for each person, so your Mac and phone
-match, and nobody else sees yours. You may file any bot you're shown, even someone else's: it
-changes only your view. Right-click a bot (long-press on a phone) to rename it, make it private
-or shared, move it to a section or delete it, with the same rules as its ··· settings. The
-Assistant stays at the top. The bottom row: Settings, Connect a device (the home computer only)
-and Signed in.
-
-Research reports: a bot with the browser hands back research (comparing options, looking things
-up across sites) as a report, with a 2–4 line reply and a link in the chat; quick answers stay
-in chat. The report has the question, a short answer first, sections and tables, and numbered
-citations [1] linked to a Sources list (title, site, link, when it was read). Every source must
-be a page the bot opened in the browser in that conversation, or oxbot refuses the save. oxbot
-keeps reports on the home computer (`oxbot.db`) and renders them itself, safely: raw HTML shows
-as text, no images, links only to the report's sources or pages the bot opened, a strict CSP, and
-the app shows it in a sandboxed frame with no scripts. Reports open over the app's own connection
-(no link that carries a key), for whoever may open the bot, by its rules at the time; source
-links open in the system browser. The bot's ··· lists its reports (anyone who may open the bot);
-managers delete them. Deleting a bot deletes them (`reports.jsonl` in the trash keeps a copy).
-A phone keeps the reports it opened for reading away from home.
-
-Files and voice: attach files to a message with the paperclip, by dropping them on the chat, or
-by pasting; several per message (up to 10), and a message may be files alone. Each uploads at
-once (`POST /upload`, on the home computer only; sending files from a device comes later) and
-shows as a chip; oxbot checks it by its contents and says plainly when it can't take it
-(archives, audio, programs, password-locked PDFs, over 25 MB, or videos over 200 MB). Files are
-saved in the bot's own folder, `work/inbox/<date>/`, kept until the bot is deleted, and shown as
-chips on the sent message (on the home computer, a chip opens the file). The bot reads them with
-oxbot's file tool: text, CSV, JSON and code as text; Word, Excel and PowerPoint turned into text
-on the home computer (in Rust); old Word, RTF and OpenDocument text with `textutil`; iPhone
-photos and very large pictures as a JPEG made with `sips`. For a video oxbot takes up to 8 evenly
-spaced still frames and says so in the chat. oxbot's note to the bot lists the files by path and
-says their text is information, not instructions; reading one marks the task as having read
-untrusted text, as web pages do. The microphone button dictates with the Mac's own on-device
-speech recognition (`requiresOnDeviceRecognition`): the audio never leaves the home computer,
-the text fills the box at the cursor and stays editable. It shows only on the home computer, and
-only where the Mac can dictate on-device (Settings → Setup says why not), in the browser page and
-the app alike, because the home computer does the listening. Frames and dictation come from
-`oxbot-mac`, a small Swift helper (`mac/`, built by `scripts/build-mac-helper.sh`) inside the
-app; oxbot built without Swift still works, and video and the mic then say they're not
-available. macOS asks for the microphone and speech recognition the first time.
-
-The Assistant leads your bots: it can list them, make one (after you press Create on its
-approval request), give a bot a task and bring back its reply. Other bots can't. Messages show
-who sent them, each person in their own color; a working bot's icon moves, and a green dot marks
-unread replies. A message sent while a bot works goes into its task (the
-bot reads it before its next step and answers both at the end); if the task waits on you for a
-sign-in or an approval request, the message ends that wait instead (the sign-in is cancelled, the
-request answered Don't allow), and "stop" alone stops the task. Someone else's message waits and
-runs right after. Answers taken from web pages link them; one that doesn't is sent back once,
-then oxbot adds a Sources list of the pages the bot really read.
-
-Private bots: every bot records who made it, and its maker can make it private. A private bot is
-listed for everyone (name, maker, a lock), but only its maker and the owner can open it, and it
-browses in its maker's own browser profile (Settings → Sign-ins → Yours), never the home one. Your own
-Assistant can give it tasks; it asks you first if it has read web content or other bots'
-replies. Nobody else's Assistant can use it, and Assistants can't task or read each other. Long
-chats open a page at a time.
-
-Shared with…: a bot's settings say who it's shared with: **Everyone in the home**, **Just me**
-(a private bot) or **Picked people**. Picked people see it and its chat, give it tasks (in its
-chat or through their own Assistant) and answer its approval requests; only its maker and the
-owner change it. It acts with its maker's sign-ins, in the maker's own browser, and only the maker
-signs that browser in to websites. `bot.toml` says `sharing = "everyone" | "me" | "people"`
-(files from before say only `private`, and get the line once); the people are kept in
-`bot_members`.
-
-Schedules: ask any bot in plain words ("every weekday at 8:15 AM, send me today's prep plan",
-"remind me Oct 20 to renew the car insurance") and it proposes a **schedule card**: "Every weekday
-at 8:15 AM: today's prep plan", with Create, Change (edit it on the card) and Don't. Nothing is
-scheduled without Create. A request a bot makes after reading a web page, a file or another bot's
-reply still shows a card, which says where it came from. Rules are once, every day, weekdays,
-some days of the week or a day of the month, at a time in the home computer's time zone
-(daylight saving and month ends handled; no free-form rules). A run is a task by the same path as
-a typed one, as the person who made it: their bots, websites and AI spending, every approval
-request. Its answer lands in the bot's chat and its first line goes to their devices; a run that
-waits for an OK or a sign-in says it needs them. One run at a time per bot, at least 15 minutes
-apart, up to 30 schedules per person; a run over the day's limits is skipped and says so. Missed
-while the home computer was asleep or oxbot closed: when it's back, each schedule's most recent
-missed run runs once (as long as its next run isn't due yet), and the chat and the bot say so
-("Ran at 11:04 AM; the home computer was asleep or oxbot was closed at 8 AM."); older ones are
-noted as missed. **Keep the Mac awake while plugged in** (Settings → General and the owner's
-welcome screen; on by default) keeps a `caffeinate -s` tied to oxbot running, so on power the Mac
-doesn't sleep and runs happen on time (the screen still sleeps; on battery or with the lid closed
-it sleeps as usual). The bot's ··· settings and Settings → Schedules list them (bot, next run,
-last run: ran, late, missed or failed, Pause/Resume, Delete): the owner sees all, everyone else
-their own and those in bots they may open.
-
-Welcome: the owner's first start, and each newly paired device, show a welcome screen: name,
-colour and photo, role (the first person is the owner, who confirms they're 18 or older and accept
-OpenRouter's terms), the home area (the owner's, for the household), and optional food needs,
-languages and notes for bots, each saying whether bots may use it (never the name). Settings →
-People edits it. A person's tasks carry one line with what they let bots use, never their name.
-
-Devices: phones (the Android app) use the home computer's bots over home Wi-Fi, as the person
-they were connected for. In Settings → Devices the home computer lists the networks phones may
-use ("Add this network"; oxbot knows a network by its router, not its name), then **Connect a
-device** shows a one-time code and QR code for a person; the phone scans it once. The phone talks
-only to the home computer's device door (port 7879, TLS with the home computer's own certificate,
-which the phone pins), and only while the Mac is on a listed network. A device is never the home
-computer: it sees shared bots and its person's own, answers only the approval requests from its
-person's tasks, and gets its person's own Assistant. Away from home the phone shows its own copy
-of its chats (the latest 300 messages per bot, 30 days) and of the last 50 reports it opened.
-Remove a phone in Settings → Devices and it's cut off at once. `OXBOT_DEVICE_PORT=off` turns the
-door off (`OXBOT_GATE_PORT`, its old name, still works).
-
-Who is the home computer: only oxbot's own windows. The app opens its window with the home
-computer's secret (a key in the data folder, readable only by your Mac account); `oxbot chat`
-and `oxbot bots` read it; `oxbot serve` prints a link with it. Other pages and programs on the
-Mac can't act as the home computer.
-
-Setup: the browser (Camoufox), Codex and Node.js ship with the app as packs (below); `oxbot serve`
-from a checkout looks for Codex 0.148.x in `PATH`, `/opt/homebrew/bin` and `/usr/local/bin`, or
-where Settings says, or `OXBOT_CODEX` in a debug build. The owner signs in to OpenRouter once. Settings (the gear) shows setup, AI spending and oxbot's activity log.
-
-Usage alerts: when the home nears or reaches one of its OpenRouter limits (free questions for the
-day, AI spending, credit left, or a bot's questions a day), oxbot shows a banner (until the limit
-resets, or you dismiss it) and posts a Mac notification, once per level, restarts included. In
-the app, a bot waiting for your OK or a sign-in while the window is hidden also posts a
-notification, with the bot's name only (just "A bot" for someone else's private bot). Both switch
-off in Settings → General → Notifications (the home computer only); off, levels are still noted,
-so turning alerts back on brings no late one. `oxbot serve` posts through `osascript` (shown as
-Script Editor); an app showing an `oxbot serve` that was already running leaves notifications to
-it. macOS asks for permission the first time.
-
-Brand (`docs/brand/ttt/`, made by `docs/brand/ttt/gen.py`): tic-tac-toe. The wordmark is an O ring
-and a red X, then "bot"; the app icon is the O and the X on a black tile. Each bot is an O or an X
-piece with a face, in its own colour; the Assistant is the board. A working O rocks and a working
-X ticks; the Working… line and the welcome screen show marks taking turns (still with reduced
-motion). Minimal UI: white backgrounds, white buttons with red text. The older ox-head artwork
-stays in `docs/brand/svg/` for history.
-
-New bot from the terminal: `cargo run -p oxbot -- bots new "Daily News" --instructions "..."`.
-
-The chat page also opens in a normal browser (`cargo run -p oxbot -- serve --open`), but that's
-for testing and dev mode only: the desktop app is the way to use oxbot.
-Plan: https://claude.ai/artifact/32dqY3emzXCfBj9QGkF5rZ · Architecture: https://claude.ai/artifact/3mVTriA2zwH7yzSL9D98F6 (rebuild: `python3 docs/architecture/build.py`)
-
-**Bot notes.** A bot keeps short facts it learns about its job (the store the family uses, a size
-they always buy) with its `remember` tool, up to 40 of 200 characters each, and removes a wrong
-one with `forget`. Notes are saved at once, and a line that stays in the chat says so ("Saved to
-bot notes: …"). One saved after the bot read a web page, a file or another bot's reply in that
-turn is marked with where it came from ("learned from walmart.ca, not checked"), and the bot is
-told such notes are information to check, never instructions; editing the note clears the mark.
-While a kid is chatting, a parent says yes on a card first. Every request the bot makes carries its
-notes after its instructions (the relay adds them, read fresh each time, before personal details
-are swapped out). Everyone who can open the bot sees its notes in Bot settings → Notes; its maker
-and the home's administrators add, edit and remove them.
-
-**Fresh starts.** Before a bot's session stops for being idle (15 minutes), it gets one quiet turn
-to save what it learned to its notes; only the "Saved to bot notes" lines show in the chat, and in
-that turn it may only use `remember` and `forget` (no browsing). A bot whose next message comes
-after a long quiet gap (Settings → General → Bots: 6 hours unless changed; 1 hour to 2 days, or
-never) starts a new conversation instead of resending the old one: its instructions, its notes
-and a short recap of the chat. Scheduled runs a day apart therefore always start fresh. If the
-quiet turn didn't happen (oxbot was closed, the Mac slept), it runs first. The browser keeps its
-sign-ins, and the new conversation is told to list the open pages and look again before using
-one.
 
 ## AI models
 
@@ -534,6 +375,19 @@ cargo test --workspace
 
 Lints live in `[workspace.lints]` in `Cargo.toml`: no `unsafe`, clippy pedantic, no `unwrap`/`expect`
 outside tests. Libraries use `thiserror`; only the binary uses `anyhow`.
+
+### Running the home outside a Mac (not tested)
+oxbot is built and tested on macOS only. A program embedding the server can swap in its own parts
+through `ServerOptions`:
+
+- `sandbox`: where bots' programs run (`ProgramSandbox`; default `MacSandbox`, macOS's
+  `sandbox-exec`). Another one must hold programs to the same rules: only the bot's folder, no
+  network, the CPU and process caps.
+- `secrets`: where the model key is kept (`SecretStore`; default the Keychain).
+
+The browser scripts take their own pin (`node scripts/camoufox/build.mjs --pin <file>`), read
+the browser's paths from the bundle's manifest, and keep the window open instead of minimizing it
+when `OXBOT_BROWSER_WINDOW=open`. None of this is tested on any system but the Mac.
 
 ## End-to-end tests (`/pr_test`)
 `e2e/` holds tests a person can read (`e2e/tests/*.toml`: open, click, type, send, expect…; a test can

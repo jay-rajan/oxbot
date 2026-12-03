@@ -19,12 +19,25 @@ path = "src/main.rs"
 [build-dependencies]
 tauri-build = { version = "2.7.4", features = [] }
 
+[features]
+# The phone app's screens in a Mac window, for testing them against a dev
+# cloud (scripts/phone-window.sh). Never in a release: the Mac app is the
+# home computer.
+phone-window = [
+  "dep:base64",
+  "dep:futures-util",
+  "dep:oxbot-device",
+  "dep:rqrr",
+  "dep:serde",
+  "dep:tauri-plugin-open-record",
+]
+
 [dependencies]
 anyhow.workspace = true
 tracing.workspace = true
 
 # The Mac app: the home computer. None of this is built for a phone.
-[target.'cfg(not(target_os = "android"))'.dependencies]
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 oxbot.workspace = true
 oxbot-core.workspace = true
 oxbot-protocol.workspace = true
@@ -41,21 +54,40 @@ tauri-plugin-updater = { version = "=2.14.1", default-features = false, features
 chrono.workspace = true
 tokio.workspace = true
 tracing-subscriber.workspace = true
+# The phone window (feature `phone-window`): the phone app's own crates.
+base64 = { version = "0.22.1", optional = true }
+futures-util = { workspace = true, optional = true }
+oxbot-device = { workspace = true, optional = true }
+rqrr = { version = "0.11.0", default-features = false, optional = true }
+serde = { workspace = true, optional = true }
+tauri-plugin-open-record = { path = "../../crates/tauri-plugin-open-record", optional = true }
 
-# The phone app: a device only.
-[target.'cfg(target_os = "android")'.dependencies]
+# The phone app (Android and iPhone): a device only.
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+# Files sent from the phone cross from its page as base64 text: Android's
+# bridge can't carry raw bytes. Already in the build; no new crate.
+base64 = "0.22.1"
 futures-util.workspace = true
 oxbot-device.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2.12.5", features = [] }
+# Opens the family's Records, kept on the phone, in the phone's own apps.
+tauri-plugin-open-record = { path = "../../crates/tauri-plugin-open-record" }
 # Reads the pairing QR code on the phone itself (pure Rust): no Google
 # Play services or ML Kit, which would talk to Google.
 rqrr = { version = "0.11.0", default-features = false }
+tokio.workspace = true
+
 # Opens web links in the phone's browser (an Android intent). Already in the
 # build through Tauri's webview; no new crate.
+[target.'cfg(target_os = "android")'.dependencies]
 jni = "0.21.1"
-tokio.workspace = true
+
+# Opens web links in Safari: Tauri's own plugin (its Swift side calls
+# UIApplication.open), since oxbot's Rust has no unsafe code.
+[target.'cfg(target_os = "ios")'.dependencies]
+tauri-plugin-opener = "=2.7.2"
 
 [lints]
 workspace = true

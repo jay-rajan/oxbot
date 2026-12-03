@@ -1,6 +1,7 @@
 //! The door's TCP + TLS listener, as an [`axum::serve::Listener`].
 //!
-//! - Only devices with a local (private) address get past `accept`.
+//! - Only devices with a local (private) address get past `accept`, unless
+//!   it's a cloud home's (devices come from anywhere).
 //! - At most [`MAX_CONNECTIONS`] connections at once, handshakes included,
 //!   and [`MAX_PER_PEER`] from any one address, so one device can't take
 //!   every slot. A handshake has [`HANDSHAKE_TIMEOUT`] to finish.
@@ -50,6 +51,7 @@ impl TlsListener {
         tcp: TcpListener,
         tls: TlsAcceptor,
         mut stop: watch::Receiver<bool>,
+        any_address: bool,
     ) -> std::io::Result<Self> {
         let addr = tcp.local_addr()?;
         let (tx, ready) = mpsc::channel(16);
@@ -70,7 +72,7 @@ impl TlsListener {
                     tokio::time::sleep(Duration::from_millis(100)).await;
                     continue;
                 };
-                if !super::network::is_private_peer(peer.ip()) {
+                if !any_address && !super::network::is_private_peer(peer.ip()) {
                     tracing::warn!(%peer, "refused a device door connection from outside the home network");
                     continue;
                 }

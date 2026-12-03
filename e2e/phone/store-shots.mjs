@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+// App Store / Play screenshots of the seeded app (`oxbot-e2e preview`), in
+// headless Chrome at the stores' sizes: iPhone 6.3" (1206×2622, what App Store Connect asks for first) and iPad 13"
+// (2048×2732). Sample data only, never a real family's.
+//
+// Usage: target/debug/oxbot-e2e preview   (in another terminal), then
+//        node e2e/phone/store-shots.mjs [--url http://127.0.0.1:5199/] [--out target/store/shots]
+import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync, mkdtempSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+
+const args = Object.fromEntries(process.argv.slice(2).reduce((a, x, i, all) => (x.startsWith("--") ? [...a, [x.slice(2), all[i + 1]]] : a), []));
+const URL = args.url || "http://127.0.0.1:5199/";
+const OUT = args.out || "target/store/shots";
+const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const DEVICES = [
+  { name: "iphone-6.3", width: 402, height: 874, scale: 3, mobile: true },
+  { name: "ipad-13", width: 1024, height: 1366, scale: 2, mobile: true },
+];
+const SCREENS = [
+  { name: "1-calendar", tap: "#calendarBtn" },
+  { name: "2-meals", tap: "#mealsBtn" },
+  { name: "3-groceries", tap: "#groceriesBtn" },
+  { name: "4-records", tap: "#notesBtn" },
+  { name: "5-bot", js: "document.querySelector('#side .bot-item:not(.pinned)')?.click()" },
+];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+mkdirSync(OUT, { recursive: true });
+
+const port = 9300 + Math.floor(Math.random() * 500);
+const chrome = spawn(CHROME, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), "shots-"))}`, "--hide-scrollbars", "about:blank"], { stdio: "ignore" });
+let page;
+for (let i = 0; i < 50 && !page; i++) {
+  try {
+    page = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === "page");
+  } catch {}
+  if (!page) await sleep(200);
+}
+const ws = new WebSocket(page.webSocketDebuggerUrl);
+await new Promise((ok) => (ws.onopen = ok));
+let id = 0;
+const waiting = new Map();
+ws.onmessage = (e) => {
+  const m = JSON.parse(String(e.data));
+  if (m.id && waiting.has(m.id)) waiting.get(m.id)(m), waiting.delete(m.id);
+};
+const call = (method, params = {}) => new Promise((ok) => { const n = ++id; waiting.set(n, (m) => ok(m.result)); ws.send(JSON.stringify({ id: n, method, params })); });
+const js = async (expression) => (await call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }))?.result?.value;
+
+for (const d of DEVICES) {
+  await call("Emulation.setDeviceMetricsOverride", { width: d.width, height: d.height, deviceScaleFactor: d.scale, mobile: d.mobile });
+  await call("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await call("Page.navigate", { url: URL });
+  await sleep(4000);
+  // No tour or toasts in the pictures.
+  await js("localStorage.removeItem('oxbotTourDue')");
+  for (const s of SCREENS) {
+    if (s.tap) await js(`document.querySelector(${JSON.stringify(s.tap)})?.click()`);
+    if (s.js) await js(s.js);
+    await js("document.querySelector('#toast') && (document.querySelector('#toast').hidden = true)");
+    await sleep(2500);
+    const shot = await call("Page.captureScreenshot", { format: "png" });
+    const file = join(OUT, `${d.name}-${s.name}.png`);
+    writeFileSync(file, Buffer.from(shot.data, "base64"));
+    console.log(file);
+  }
+}
+ws.close();
+chrome.kill();

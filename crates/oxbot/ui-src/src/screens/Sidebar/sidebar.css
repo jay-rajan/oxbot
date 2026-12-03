@@ -19,15 +19,20 @@
 .mark-o { stroke: var(--mark-o); }
 .wm-red { stroke: var(--accent); }
 @media (prefers-color-scheme: dark) { .brand .mark { box-shadow: 0 0 0 1px var(--line); } }
-.brand .new-bot { margin-left: auto; flex: none; gap: var(--s-1); padding-left: var(--s-2); padding-right: var(--s-3); }
-.brand .new-bot svg { width: 16px; height: 16px; }
+/* Search and New bot: round icons at the end of the row. */
+.brand .find-btn { margin-left: auto; }
+.brand .new-bot { flex: none; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
+.brand .new-bot:hover:not(:disabled) { background: var(--accent-hover); color: var(--accent-ink); }
+.brand .new-bot:active:not(:disabled) { background: var(--accent-pressed); }
 .server {
   padding-left: var(--s-2); font-size: var(--text-xs); color: var(--muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
-/* Search, below the Home's views */
+/* Search, under the header when opened */
 .side-find { display: grid; gap: var(--s-2); }
+.side-find[hidden] { display: none; }
+.brand .find-btn { flex: none; }
 .side .bot-search { background: var(--surface); }
 
 /* The list */
@@ -115,7 +120,7 @@
   .bot-item .avatar.working svg { animation: avatar-fade 1.6s ease-in-out infinite; }
 }
 
-/* The bottom row: Settings, Connect a device, Websites */
+/* The bottom row: Settings, People, Signed-in websites */
 .side-foot { display: flex; align-items: center; gap: var(--s-1); min-width: 0; }
 .side-foot .gear { position: relative; }
 .side-foot .gear .badge { position: absolute; top: 0; right: -2px; line-height: 0; }
@@ -125,7 +130,7 @@
 .side-foot .foot-btn.end { margin-left: auto; }
 /* No box behind them on hover: the name sliding out (or the text darkening) is enough. */
 .side-foot .foot-btn.btn-quiet:hover:not(:disabled), .side-foot .foot-btn.btn-quiet:active:not(:disabled) { background: transparent; }
-/* Signed-in websites shows only its icon; the name slides out on hover (not on
+/* Buttons that show only their icon; the name slides out on hover (not on
    focus: closing Settings hands focus back to it, which kept it open). */
 .foot-btn.reveal { gap: 0; transition: gap var(--slow) var(--ease); }
 .foot-btn.reveal:hover { gap: var(--s-1); }
@@ -152,10 +157,46 @@
 .home-item:active { background: var(--pressed); }
 .home-item[aria-current="true"] { background: var(--selected); }
 .home-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.home-icon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-md); color: var(--tint); background: var(--tint-soft); }
-.home-icon svg { width: var(--icon); height: var(--icon); }
+/* Just the icon in its color: no tile behind it. The box keeps the size a
+   bot's avatar has, so names line up. */
+.home-icon { width: 32px; height: 32px; display: grid; place-items: center; color: var(--tint); }
+.home-icon svg { width: 24px; height: 24px; }
 .home-icon[data-home="home-calendar"] { --tint: var(--home-cal); --tint-soft: var(--home-cal-soft); }
 .home-icon[data-home="home-meals"] { --tint: var(--home-meals); --tint-soft: var(--home-meals-soft); }
 .home-icon[data-home="home-groceries"] { --tint: var(--home-groceries); --tint-soft: var(--home-groceries-soft); }
 .home-icon[data-home="home-notes"] { --tint: var(--home-notes); --tint-soft: var(--home-notes-soft); }
 .home-icon { flex: none; }
+
+/* "Your bots", with Explore beside it. */
+.bots-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-2); padding: var(--s-3) var(--s-3) var(--s-1) var(--s-4); flex: none; }
+.side-label { color: var(--faint); font-size: var(--text-xs); font-weight: var(--weight-mid); text-transform: uppercase; letter-spacing: .05em; }
+.explore-btn {
+  flex: none; display: flex; align-items: center; gap: var(--s-3); margin: var(--s-1) var(--s-3) var(--s-2); padding: var(--s-2) var(--s-3);
+  min-height: 56px; border: 0; border-radius: var(--r-lg); cursor: pointer; text-align: left;
+  background: var(--accent-soft); color: var(--accent); font-family: inherit;
+  transition: background var(--fast) var(--ease);
+}
+.explore-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
+.explore-icon svg { width: 20px; height: 20px; }
+.explore-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.explore-title { font-size: var(--text-md); font-weight: var(--weight-bold); }
+.explore-sub { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.explore-btn > svg { flex: none; width: 18px; height: 18px; transform: rotate(-90deg); }
+.explore-btn:hover { background: color-mix(in srgb, var(--accent) 18%, var(--accent-soft)); }
+.explore-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* People, between Settings and the websites: each person's initial in
+   their color, overlapping, and how many there are. */
+.side-foot #deviceBtn .btn-icon { width: auto; height: auto; }
+.people-stack { display: flex; }
+.mini-face {
+  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--tint, var(--muted)); color: var(--accent-ink);
+  font-size: var(--text-xs); font-weight: var(--weight-bold); line-height: 1;
+  box-shadow: 0 0 0 2px var(--side);
+}
+.mini-face + .mini-face { margin-left: -6px; }
+#deviceBtn .count { margin-left: var(--s-1); line-height: 0; }
+
+/* A cloud home's plan, under the home's name. */
+.side-head .plan { margin-top: 0; font-weight: 600; color: var(--muted); }

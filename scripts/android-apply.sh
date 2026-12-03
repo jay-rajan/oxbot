@@ -13,8 +13,8 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 gen="$root/app/src-tauri/gen/android/app/src/main"
 manifest="$gen/AndroidManifest.xml"
-# The app id stays dev.oxbot.gate, from before the rename: a new id would be
-# a different app, and phones would lose their pairing and chat copy.
+# The code's package stays dev.oxbot.gate, from before the rename; the app
+# id families install is ai.laughtr.oxbot (build.gradle.kts), as on iPhone.
 activity="$gen/java/dev/oxbot/gate/MainActivity.kt"
 ours="$root/app/src-tauri/android/MainActivity.kt"
 mode=${1:-apply}

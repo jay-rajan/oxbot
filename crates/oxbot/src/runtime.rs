@@ -42,6 +42,46 @@ pub struct ServerOptions {
     /// or its old name `OXBOT_GATE_PORT`, or 7879). `None` leaves the door
     /// out: `OXBOT_DEVICE_PORT=off`.
     pub device_port: Option<u16>,
+    /// Devices reach this home over the internet (a cloud home), not over
+    /// the Mac's network; `None`: the networks listed in Settings → devices.
+    pub device_cloud: Option<crate::door::CloudAccess>,
+    /// The service that keeps a cloud home's devices list (its accounts
+    /// service); used only with `device_cloud`.
+    pub device_registry: Option<Arc<dyn crate::door::DeviceRegistry>>,
+    /// Where bots' programs run; `None`: the Mac's sandbox. A home on
+    /// another system brings its own, held to the same rules.
+    pub sandbox: Option<Arc<dyn oxbot_core::ProgramSandbox>>,
+    /// Where the household's model key is kept; `None`: the Keychain (a
+    /// test copy's key file, or test mode's stand-in).
+    pub secrets: Option<Arc<dyn oxbot_llm::SecretStore>>,
+    /// Where model requests go instead of `OpenRouter`, with a key its
+    /// owner keeps current; `None`: `OpenRouter` with the kept key.
+    pub model_service: Option<ModelService>,
+    /// Where Explore's ready-made bots come from; `None`: the public repo.
+    pub catalog: Option<Arc<dyn crate::ready_bots::CatalogSource>>,
+}
+
+/// A model service speaking `OpenRouter`'s API somewhere else, and the key
+/// for it. Whoever made it keeps the key current (`KeyCell::set`).
+#[derive(Clone)]
+pub struct ModelService {
+    /// Where requests go.
+    pub endpoint: oxbot_llm::Endpoint,
+    /// The key sent with them.
+    pub key: oxbot_llm::KeyCell,
+    /// Where the household's AI allowance and use are read (Settings →
+    /// Usage, and pacing), in place of the service's `GET /key`: a cloud
+    /// home asks accounts, which answers in shares, not dollars.
+    pub usage: Option<Arc<dyn oxbot_core::Account>>,
+}
+
+impl std::fmt::Debug for ModelService {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModelService")
+            .field("endpoint", &self.endpoint)
+            .field("usage", &self.usage.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl ServerOptions {
@@ -58,6 +98,12 @@ impl ServerOptions {
             app: None,
             notifier: None,
             device_port: device_port(device_port_setting().as_deref()),
+            device_cloud: None,
+            device_registry: None,
+            sandbox: None,
+            secrets: None,
+            model_service: None,
+            catalog: None,
         }
     }
 }
@@ -96,6 +142,9 @@ pub struct RunningServer {
     pub home: Home,
     /// The device door, if this server has one.
     pub door: Option<Arc<crate::door::Door>>,
+    /// Notify it to read the ready-made bots again now (e.g. on waking:
+    /// a timer doesn't count time asleep).
+    pub ready_bots_now: Arc<tokio::sync::Notify>,
     home_computer_key: String,
     stop: oneshot::Sender<()>,
     task: JoinHandle<std::io::Result<()>>,
@@ -178,14 +227,32 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
     // clients through `openrouter.key_cell()`. It is read in the background
     // once the server runs (below).
     let openrouter = Arc::new(
-        crate::openrouter_auth::OpenRouter::new(
-            crate::openrouter_auth::endpoint(e2e).context("OXBOT_OPENROUTER_URL isn't usable")?,
-            crate::keychain::secret_store(home.root(), e2e),
-            format!("oxbot on {computer_name}"),
-            !e2e,
-        )
+        {
+            let (endpoint, key) = match options.model_service.clone() {
+                Some(service) => (service.endpoint, service.key),
+                None => (
+                    crate::openrouter_auth::endpoint(e2e)
+                        .context("OXBOT_OPENROUTER_URL isn't usable")?,
+                    oxbot_llm::KeyCell::loading(),
+                ),
+            };
+            crate::openrouter_auth::OpenRouter::with_key(
+                endpoint,
+                key,
+                options
+                    .secrets
+                    .clone()
+                    .unwrap_or_else(|| crate::keychain::secret_store(home.root(), e2e)),
+                format!("oxbot on {computer_name}"),
+                !e2e,
+            )
+        }
         .context("couldn't set up the OpenRouter client")?,
     );
+    let usage = options.model_service.as_ref().and_then(|s| s.usage.clone());
+    if let Some(source) = &usage {
+        openrouter.read_usage_from(Arc::clone(source));
+    }
     let helper = mac_helper();
     // Small scripts run on oxbot's own Node.js (never one with libraries
     // elsewhere on the Mac, which their sandbox can't reach).
@@ -213,10 +280,15 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
         plan_first: !e2e,
         // Codex bots' tools, routing and meter (oxbot-loop), with the
         // household's key.
-        openrouter: Some(oxbot_core::LoopParts::openrouter(
-            openrouter.client(),
-            openrouter.key_cell(),
-        )),
+        openrouter: Some({
+            let mut parts =
+                oxbot_core::LoopParts::openrouter(openrouter.client(), openrouter.key_cell());
+            parts.sandbox.clone_from(&options.sandbox);
+            if usage.is_some() {
+                parts.account.clone_from(&usage);
+            }
+            parts
+        }),
         // Codex bots: their requests reach OpenRouter's Responses API
         // through oxbot's relay, on the same client and key.
         codex: Some(oxbot_core::CodexParts {
@@ -227,6 +299,7 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
         }),
         // Practice runs and test cases' files.
         data_dir: home.root().to_path_buf(),
+        ai_from_service: options.model_service.is_some(),
         ..HubConfig::new(home.bots_dir())
     };
     let hub = Hub::new(bots, store, config);
@@ -239,6 +312,16 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
     let door_dir =
         crate::door::folder(home.root()).context("couldn't use the device door's folder")?;
     let door = options.device_port.map(|port| {
+        if let Some(cloud) = options.device_cloud.clone() {
+            return crate::door::Door::in_cloud(
+                door_dir.clone(),
+                port,
+                computer_name.clone(),
+                Arc::clone(&hub),
+                cloud,
+                options.device_registry.clone(),
+            );
+        }
         // Tests have no real network: they get a fixed one to allow.
         let probe = if e2e {
             crate::door::network::fixed_probe("e2e-network", "Test network")
@@ -246,7 +329,7 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
             crate::door::network::mac_probe()
         };
         crate::door::Door::new(
-            door_dir,
+            door_dir.clone(),
             port,
             computer_name.clone(),
             Arc::clone(&hub),
@@ -290,6 +373,8 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
     state.refresh_setup().await;
     load_key(&state);
     refresh_models_now_and_then(&state);
+    let ready_bots_now = Arc::new(tokio::sync::Notify::new());
+    refresh_ready_bots_now_and_then(&state, options.catalog.clone(), Arc::clone(&ready_bots_now));
     crate::notify::start(&state);
     // The door opens when the Mac is on an allowed network and a device is
     // paired, and keeps checking.
@@ -306,6 +391,7 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
         hub,
         home,
         door,
+        ready_bots_now,
         home_computer_key,
         stop,
         task,
@@ -365,6 +451,37 @@ fn refresh_models_now_and_then(state: &AppState) {
                 tracing::warn!(why, "model list not refreshed");
             }
             wait = MODELS_EVERY;
+        }
+    });
+}
+
+/// Downloads Explore's ready-made bots at start, then every
+/// [`crate::ready_bots::EVERY`], and tells open Explores. Not in this
+/// crate's tests, which never reach the network.
+fn refresh_ready_bots_now_and_then(
+    state: &AppState,
+    source: Option<Arc<dyn crate::ready_bots::CatalogSource>>,
+    now: Arc<tokio::sync::Notify>,
+) {
+    if cfg!(test) {
+        return;
+    }
+    let state = state.clone();
+    tokio::spawn(async move {
+        let http = crate::ready_bots::client();
+        loop {
+            match crate::ready_bots::refresh(&http, &state.data_dir, source.as_deref()).await {
+                Ok(count) => {
+                    tracing::info!(count, "ready-made bots up to date");
+                    // Made for each viewer on the way out.
+                    state.hub.announce(oxbot_protocol::ServerMsg::ReadyBots { bots: Vec::new() });
+                }
+                Err(err) => tracing::warn!(%err, "ready-made bots not refreshed"),
+            }
+            tokio::select! {
+                () = tokio::time::sleep(crate::ready_bots::EVERY) => {}
+                () = now.notified() => {}
+            }
         }
     });
 }

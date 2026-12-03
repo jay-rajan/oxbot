@@ -4,8 +4,9 @@
 // sits right above the message box; other bots waiting for an answer get one
 // line above them (Waiting), with Open to go there.
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FLAT, panFrom, pinchFrom, toggleAt, toPage, type View } from "./zoom";
 import { useApp, useSel } from "../../app/context";
-import { Banner, Button, type ButtonKind, Card, Checkbox, Field, Input, Select, TextArea } from "../../components/ui";
+import { Banner, Button, type ButtonKind, Card, Checkbox, cx, Field, Input, Select, TextArea, vars } from "../../components/ui";
 import type { Answer, ClientMsg, ScheduleEdit, SignInInput } from "../../net/protocol";
 import {
   type CardApproval,
@@ -20,6 +21,7 @@ import {
   splitCards,
 } from "../../state/cards";
 import { local } from "../../state/store";
+import { useBackCloses } from "../../web/back";
 import { expose, exposeFn } from "../../web/testBridge";
 import "./cards.css";
 
@@ -52,66 +54,265 @@ function CheckIn({ who, steps, seconds, onGo, onStop }: { who: string; steps: st
 
 /** How often the sign-in picture refreshes, in ms. */
 const FRAME_MS = 500;
+/** Two taps this close together are a double tap (zoom), in ms. */
+const DOUBLE_MS = 280;
+/** Screens this narrow (a phone) open the sign-in full screen. */
+const PHONE = "(max-width: 700px)";
 
 /** The sign-in page, live from the home computer: tap it, type into it.
- * Works on any device; the home computer does the browsing. */
+ * Works on any device; the home computer does the browsing. On a phone the
+ * picture is small, so a double tap zooms in on that spot (drag to move,
+ * double tap again to zoom out); a single tap clicks there. */
 function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | undefined; send: (m: ClientMsg) => void }) {
   const [text, setText] = useState("");
+  const [view, setView] = useState<View>(FLAT);
+  const [dragging, setDragging] = useState(false);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  const box = useRef<HTMLDivElement>(null);
+  const press = useRef<{ x: number; y: number; start: View; moved: boolean } | null>(null);
+  const lastTap = useRef<{ t: number; x: number; y: number } | null>(null);
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The desktop site first (sites' full sign-in pages, zoomable); "Phone
+  // site" asks for the page at a phone's width, its mobile layout.
+  const [desktop, setDesktop] = useState(true);
+  // On a phone, the whole screen for the page, the typing box and keys (a
+  // card is small); Exit full screen goes back to the card in the chat.
+  const [full, setFull] = useState(() => !!window.matchMedia?.(PHONE).matches);
+  // The phone's Back leaves full screen for the card in the chat (Full
+  // screen and Start again are there), not the chat itself.
+  useBackCloses(full, () => setFull(false));
+  // After a tap, typing or a key: where the tap was (a dot that fades), and
+  // "Loading…" until the page's next picture comes.
+  const [busy, setBusy] = useState(false);
+  const [dot, setDot] = useState<{ x: number; y: number; n: number } | null>(null);
+  const busySince = useRef("");
+  useEffect(() => {
+    if (busy && frame?.image && frame.image !== busySince.current) setBusy(false);
+  }, [busy, frame?.image]);
+  useEffect(() => {
+    if (!busy) return;
+    const t = setTimeout(() => setBusy(false), 8000);
+    return () => clearTimeout(t);
+  }, [busy]);
+  // Fingers on the picture now (pointer id → where), for a pinch.
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ start: View; from: number; fx: number; fy: number } | null>(null);
+  useEffect(() => {
+    send({ type: "sign_in_input", id, input: { kind: "view", desktop } });
+    setView(FLAT);
+  }, [id, desktop, send]);
   useEffect(() => {
     const ask = () => {
       if (!document.hidden) send({ type: "sign_in_frame", id });
     };
     ask();
     const tick = setInterval(ask, FRAME_MS);
-    return () => clearInterval(tick);
+    return () => {
+      clearInterval(tick);
+      if (pending.current) clearTimeout(pending.current);
+    };
   }, [id, send]);
-  const input = (input: SignInInput) => send({ type: "sign_in_input", id, input });
-  const tap = (e: React.MouseEvent<HTMLImageElement>) => {
-    if (!frame) return;
-    const box = e.currentTarget.getBoundingClientRect();
-    input({
-      kind: "tap",
-      x: Math.round(((e.clientX - box.left) / box.width) * frame.width),
-      y: Math.round(((e.clientY - box.top) / box.height) * frame.height),
-    });
+  const input = (input: SignInInput) => {
+    if (input.kind !== "view") {
+      busySince.current = frame?.image ?? "";
+      setBusy(true);
+    }
+    send({ type: "sign_in_input", id, input });
   };
-  const type = () => {
+  const where = (e: React.PointerEvent) => {
+    const r = box.current!.getBoundingClientRect();
+    return { px: e.clientX - r.left, py: e.clientY - r.top, w: r.width, h: r.height };
+  };
+  // Two fingers: how far apart, and the middle (in box pixels).
+  const spread = () => {
+    const [a = { x: 0, y: 0 }, b = a] = [...fingers.current.values()];
+    const r = box.current!.getBoundingClientRect();
+    return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2 - r.left, my: (a.y + b.y) / 2 - r.top, w: r.width, h: r.height };
+  };
+  const down = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!frame || !box.current) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.current.size === 2) {
+      // A pinch: no tap, no drag, and a pending tap is called off.
+      press.current = null;
+      if (pending.current) clearTimeout(pending.current);
+      pending.current = null;
+      lastTap.current = null;
+      const g = spread();
+      pinch.current = { start: viewRef.current, from: g.d, fx: g.mx, fy: g.my };
+      return;
+    }
+    if (fingers.current.size > 2) return;
+    press.current = { x: e.clientX, y: e.clientY, start: viewRef.current, moved: false };
+  };
+  const lift = (e: React.PointerEvent<HTMLDivElement>) => {
+    fingers.current.delete(e.pointerId);
+    if (pinch.current) {
+      // The rest of a pinch isn't a tap or a drag.
+      if (fingers.current.size < 2) pinch.current = null;
+      press.current = null;
+      return true;
+    }
+    return false;
+  };
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pn = pinch.current;
+    if (pn && fingers.current.size === 2) {
+      const g = spread();
+      setDragging(true);
+      setView(pinchFrom(pn.start, pn.from, pn.fx, pn.fy, g.d, g.mx, g.my, g.w, g.h));
+      return;
+    }
+    const p = press.current;
+    if (!p || !box.current) return;
+    const dx = e.clientX - p.x;
+    const dy = e.clientY - p.y;
+    if (!p.moved && Math.hypot(dx, dy) < 8) return;
+    p.moved = true;
+    if (p.start.s > 1) {
+      setDragging(true);
+      const { w, h } = where(e);
+      setView(panFrom(p.start, dx, dy, w, h));
+    }
+  };
+  const up = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (lift(e)) {
+      setDragging(false);
+      return;
+    }
+    const p = press.current;
+    press.current = null;
+    setDragging(false);
+    if (!p || p.moved || !frame || !box.current) return;
+    const { px, py, w, h } = where(e);
+    const now = Date.now();
+    const last = lastTap.current;
+    if (last && now - last.t < DOUBLE_MS && Math.hypot(px - last.x, py - last.y) < 40) {
+      // A double tap: zoom, and the first tap doesn't click.
+      if (pending.current) clearTimeout(pending.current);
+      pending.current = null;
+      lastTap.current = null;
+      setView(toggleAt(viewRef.current, px, py, w, h));
+      return;
+    }
+    lastTap.current = { t: now, x: px, y: py };
+    setDot((d) => ({ x: px, y: py, n: (d?.n ?? 0) + 1 }));
+    const at = toPage(viewRef.current, px, py, w, h, frame.width, frame.height);
+    pending.current = setTimeout(() => {
+      pending.current = null;
+      input({ kind: "tap", ...at });
+    }, DOUBLE_MS);
+  };
+  const typeOnly = () => {
     if (!text) return;
     input({ kind: "text", text });
     setText("");
   };
+  // Types what's in the box (if anything), then presses Enter.
+  const sendText = () => {
+    if (text) input({ kind: "text", text });
+    input({ kind: "key", key: "Enter" });
+    setText("");
+  };
+  const zoomed = view.s > 1;
   return (
-    <div className="signin-view">
+    <div className={cx("signin-view", full && "full")}>
       {frame ? (
         <>
-          <div className="where">{frame.url}</div>
-          <img className="signin-page" alt="The sign-in page" src={`data:image/jpeg;base64,${frame.image}`} onClick={tap} />
+          <div className="signin-top">
+            <div className="where">{frame.url}</div>
+            <button type="button" className="signin-site" onClick={() => setFull((f) => !f)}>
+              {full ? "Exit full screen" : "Full screen"}
+            </button>
+          </div>
+          <div
+            ref={box}
+            className={`signin-box${zoomed ? " zoomed" : ""}`}
+            style={frame.width > 0 && frame.height > 0 ? vars({ ratio: frame.width / frame.height }) : undefined}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={(e) => {
+              lift(e);
+              press.current = null;
+              setDragging(false);
+            }}
+          >
+            <img
+              className={`signin-page${dragging ? " dragging" : ""}`}
+              alt="The sign-in page"
+              draggable={false}
+              src={`data:image/jpeg;base64,${frame.image}`}
+              // The page's own shape, not the picture's: a browser on a
+              // virtual screen may send a narrow (phone-width) page as a
+              // window-sized picture, which would show stretched.
+              style={{
+                ...vars({ zx: `${view.x}px`, zy: `${view.y}px`, zs: view.s }),
+                ...(frame.width > 0 && frame.height > 0 ? { aspectRatio: `${frame.width} / ${frame.height}` } : {}),
+              }}
+            />
+            {dot ? <span key={dot.n} className="signin-dot" style={{ left: dot.x, top: dot.y }} /> : null}
+            {busy ? <span className="signin-busy">Loading…</span> : null}
+          </div>
+          <div className="signin-hint">
+            <span>{zoomed ? "Drag to move · double-tap to zoom out" : "Tap to click · double-tap to zoom in"}</span>
+            <button type="button" className="signin-site" onClick={() => setDesktop((d) => !d)}>
+              {desktop ? "Phone site" : "Desktop site"}
+            </button>
+            <button
+              type="button"
+              className="signin-site signin-again"
+              title="Closes any pop-ups and loads the site's sign-in page again"
+              onClick={() => {
+                setView(FLAT);
+                input({ kind: "restart" });
+              }}
+            >
+              Start again
+            </button>
+          </div>
         </>
       ) : (
-        <div className="where">Opening the sign-in page…</div>
+        <div className="signin-opening" role="status">
+          <span className="signin-spin" aria-hidden="true" />
+          Opening a sign-in window…
+        </div>
       )}
-      <div className="signin-keys">
+      <div className="signin-type">
         <Input
           id={`signin-text-${id}`}
           value={text}
           placeholder="Tap a field above, then type here"
           autoComplete="off"
+          enterKeyHint="send"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
-              if (text) type();
-              else input({ kind: "key", key: "Enter" });
+              sendText();
             }
           }}
         />
-        <Btn label="Type" kind="secondary" onClick={type} />
-        <Btn label="Enter" kind="secondary" onClick={() => input({ kind: "key", key: "Enter" })} />
-        <Btn label="Tab" kind="secondary" onClick={() => input({ kind: "key", key: "Tab" })} />
-        <Btn label="⌫" kind="secondary" onClick={() => input({ kind: "key", key: "Backspace" })} />
-        <Btn label="▲" kind="secondary" onClick={() => input({ kind: "scroll", dy: -400 })} />
-        <Btn label="▼" kind="secondary" onClick={() => input({ kind: "scroll", dy: 400 })} />
+        <Btn label="Send" kind="primary" onClick={sendText} />
       </div>
+      <div className="signin-keys">
+        <Btn label="Type only" kind="quiet" onClick={typeOnly} />
+        <Btn label="Tab" kind="quiet" onClick={() => input({ kind: "key", key: "Tab" })} />
+        <Btn label="⌫" kind="quiet" onClick={() => input({ kind: "key", key: "Backspace" })} />
+        <Btn label="▲" kind="quiet" onClick={() => input({ kind: "scroll", dy: -400 })} />
+        <Btn label="▼" kind="quiet" onClick={() => input({ kind: "scroll", dy: 400 })} />
+      </div>
+      {/* Full screen covers the card: its answers are here too, always in
+          sight at the bottom. */}
+      {full ? (
+        <div className="signin-done btn-row">
+          <Btn label="I'm signed in" kind="primary" onClick={() => send({ type: "sign_in_done", id })} />
+          <Btn label="Cancel" kind="secondary" onClick={() => send({ type: "cancel_sign_in", id })} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -188,7 +389,7 @@ export function Cards() {
       <Card className="signin" key={`s:${s.id}`} title={`${botName(s.bot)} needs you to sign in to ${s.site}${s.before ? ` before ${s.before}` : ""}`}>
         <div className="where">
           {s.window_open
-            ? `Sign in to ${s.site} below (or in the window on the home computer), then press I'm signed in. Bots never see your password.`
+            ? `Opening a sign-in window for ${s.site} here in the chat. Sign in, then press I'm signed in. Bots never see your password.`
             : `${s.why ? `${s.why}. ` : ""}You type your password yourself, from this device. Every bot then stays signed in.`}
         </div>
         {s.window_open ? <SignInView id={s.id} frame={cards.signInFrames[s.id]} send={send} /> : null}
@@ -358,6 +559,21 @@ export function Cards() {
           onGo={() => answer(a.id, "allow_once")}
           onStop={() => answer(a.id, "deny")}
         />
+      );
+    }
+    if (a.kind === "kid_message") {
+      // A kid's message waiting for an administrator: why, and the message
+      // (and its files) word for word. Allow sends it to the bot.
+      return (
+        <Card tone="warn" className="kid-message" key={key} title={`${a.action} ${who}`}>
+          <div className="where">{`Why it waits: ${a.target}.`}</div>
+          {a.detail ? <pre>{a.detail}</pre> : null}
+          <div className="btn-row btns">
+            <Btn label="Allow" kind="primary" onClick={() => answer(a.id, "allow_once")} />
+            <Btn label="Don't" kind="secondary" cls="deny" onClick={() => answer(a.id, "deny")} />
+          </div>
+          <div className="hint">Allow sends it to the bot as it was written. Don't drops it, and their chat says a parent said no.</div>
+        </Card>
       );
     }
     if (a.kind === "home_area") {

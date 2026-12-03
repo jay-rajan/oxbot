@@ -5,6 +5,113 @@ use std::fmt::Write as _;
 
 use crate::bot::Bot;
 
+
+/// oxbot's note on every message: the home's date and time, and what "the
+/// last N days" spans, worked out (models count those forward from today,
+/// or from the year they were trained in, unless told). `now` is the
+/// home's local time; `zone` its name.
+#[must_use]
+pub fn date_line(now: chrono::NaiveDateTime, zone: &str) -> String {
+    let today = now.date();
+    let day = |d: chrono::NaiveDate| d.format("%b %-d").to_string();
+    let back = |days: i64| day(today - chrono::Duration::days(days));
+    let now_text = now.format("%A, %B %-d, %Y, %-I:%M %P").to_string();
+    format!(
+        "[oxbot] Now: {now_text} ({zone}). Past periods end today: the last 2 days are {} – {}, \
+         the last week {} – {}, the last two weeks {} – {}, the last 30 days {} – {}. Never plan \
+         past dates as future ones.",
+        back(1),
+        day(today),
+        back(6),
+        day(today),
+        back(13),
+        day(today),
+        back(29),
+        day(today),
+    )
+}
+
+/// oxbot's note after each message to a bot with a page: keep the page in
+/// step with what the message changes. `None` for a bot without one.
+#[must_use]
+pub fn page_reminder(bot: &Bot, week_start: oxbot_protocol::WeekStart) -> Option<String> {
+    let view = bot.view.as_deref()?;
+    let (first, last) = match week_start {
+        oxbot_protocol::WeekStart::Sunday => ("Sunday", "Saturday"),
+        oxbot_protocol::WeekStart::Monday => ("Monday", "Sunday"),
+    };
+    Some(format!(
+        "[oxbot] Your \"{view}\" page must match the chat: if this changes anything it shows, \
+         update it before you answer and say so in one line, as \"Updated your {view}.\" Never \
+         name its file or folder. This home's weeks run {first} to {last}."
+    ))
+}
+
+/// For a bot whose page is kept as documents (a story reader): the tools.
+pub const DOCUMENTS_PAGE: &str = "[oxbot] Your page is kept as documents: add or change one with \
+     doc_add (its id, title, series, number, a short note, and its whole text as pages), see what's \
+     there with doc_list and doc_read, and set the heading or badge with page_set. Never write \
+     view.json or any page file: it isn't read any more. The newest document shows first.";
+
+/// For a bot whose page is kept as lists (a checklist, cards): the tools.
+pub const LISTS_PAGE: &str = "[oxbot] Your page is kept as lists: add or change an item with list_add \
+     (its list, title, details, status todo/done for a tick box, link, tags), see every item and \
+     its id with list_get (the family ticks and removes items too: read before you change), take \
+     items off with list_remove, and set the heading with page_set. Never write view.json or any \
+     page file: it isn't read any more.";
+
+/// For a bot whose page is kept as a log (a calendar): the tools.
+pub const LOG_PAGE: &str = "[oxbot] Your page is kept as a log: add or change an entry with log_add \
+     (when, title, its number and unit, a line of details, where it came from, and named values \
+     like protein), read entries and each day's total with log_get, take entries off with \
+     log_remove, and set the day's target, unit and bars with page_set. The page adds up totals \
+     itself: never write them. Never write view.json or any page file: it isn't read any more.";
+
+/// For a bot whose page is kept as a plan (a trip, a week): the tools.
+pub const PLAN_PAGE: &str = "[oxbot] Your page is kept as a plan: add or change a step with plan_add \
+     (its day, time, title, place, details, link, travel to the next step, a tick box), see it day \
+     by day with plan_get (the family ticks and removes steps too: read before you change), take \
+     steps off with plan_remove, keep things to compare (stays, restaurants) on lists with \
+     list_add, and set the heading with page_set. Never write view.json or any page file: it isn't \
+     read any more.";
+
+/// How a bot with a page writes it as data, for one of the app's layouts
+/// (screens/BotPage/page.ts in the app reads it).
+const PAGE_DATA: &str = "
+If your instructions say your page uses a layout (calendar, plan, trail, checklist, cards or \
+reader), write view.json in your working folder instead of view.md: the app draws it. It must \
+be valid JSON in exactly this shape (every field optional except layout); read it back after \
+writing to check it parses. The app saves ticks and clears ticked items in that file itself, \
+so always read view.json before you rewrite it and keep each item's `id` and `done`; never \
+bring back items the family cleared unless they ask. The family only ever sees the page: in \
+the chat call it by its name, never by its file or folder (no \"view.json\").
+
+{\"layout\": \"calendar|plan|trail|checklist|cards|reader\",
+ \"title\": \"...\", \"subtitle\": \"...\", \"badge\": {\"text\": \"...\", \"tone\": \"ok|warn|bad|info|plain\"},
+ \"note\": \"a short highlighted line\",
+ \"stats\": [{\"label\": \"expired\", \"value\": 2, \"tone\": \"bad\"}],
+ \"ring\": {\"value\": 1360, \"max\": 2000},
+ \"bars\": [{\"label\": \"Protein\", \"value\": 92, \"max\": 130, \"unit\": \"g\"}],
+ \"progress\": {\"label\": \"This week's goals\", \"done\": 5, \"total\": 12},
+ \"days\": {\"2026-12-01\": {\"total\": 1840, \"note\": \"...\", \"items\": [ITEM]}},
+ \"target\": 2000, \"unit\": \"kcal\",
+ \"steps\": [{\"label\": \"Day 2 · Belém\", \"items\": [ITEM]}],
+ \"tabs\": [{\"label\": \"Maya\", \"sections\": [SECTION]}],
+ \"sections\": [SECTION],
+ \"story\": {\"title\": \"...\", \"series\": \"...\", \"note\": \"for the parent\", \"pages\": [\"text; **word** to sound out\"]},
+ \"actions\": [ACTION]}
+SECTION = {\"title\": \"...\", \"text\": \"...\", \"note\": \"...\", \"items\": [ITEM], \"actions\": [ACTION]}
+ITEM = {\"id\": \"short-unique-id\", \"title\": \"...\", \"sub\": \"second line\", \"time\": \"9:30\", \"value\": 420,
+ \"tag\": \"Today\", \"tone\": \"warn\", \"check\": true, \"done\": false, \"link\": \"https://...\",
+ \"travel\": \"8 min walk (trail: to the next stop)\", \"meal\": true,
+ \"pages\": [\"reader: an earlier story's text, page by page; tapping the item opens it to read\"], \"actions\": [ACTION]}
+ACTION = {\"label\": \"Submit\", \"say\": \"what the person says to you when they tap it\", \"primary\": true}
+
+Dates are YYYY-MM-DD. Give every item with a tick box (check) an id. A button only says its \
+words to you in the chat: you still ask before anything that sends, submits, books or spends. \
+The bar under the page takes photos and files: they come to your chat.
+";
+
 /// What oxbot gives a bot right now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Capabilities {
@@ -19,11 +126,26 @@ const RULES: &str = "\nRules:\n\
          - Reply in plain words, laid out for a phone, and be very concise: short sentences, no \
          filler, don't repeat the question or describe your steps. When the task produces something \
          (a plan, recipes, a list, a draft), put all of it in your reply. Files are never the reply.\n\
+         - Links (in chat, on your page, in a report): only ones you opened in the browser in this \
+         conversation and saw load, copied from the page's own address. Never write a link from memory or \
+         build one (a recipe, a hotel, a product, a post): it may not exist. For a post on X, Reddit or \
+         the like, link that post's own page, never a search or a feed. If you can't find the exact page, \
+         name it without a link and say you couldn't find it. oxbot checks every link after your turn and \
+         takes off ones that don't open.\n\
+         - Someone's own work in a photo (a child's handwritten answers, a worksheet): first write out what \
+         you read, each answer as they wrote it, then judge it. Where the writing is unclear, say what you \
+         think it says and ask, rather than guess. Mark what they wrote, not what they should have written.\n\
+         - Math (fractions, powers, roots, equations): write it in LaTeX, \\( \\frac{3}{4} \\) in a \
+         sentence and \\[ \\frac{1}{2} + \\frac{1}{4} = \\frac{3}{4} \\] on its own line; the app draws it as \
+         math. Never as 3/4 in a sentence when it's a fraction to learn, and not in code blocks.\n\
          - Answer common knowledge yourself (recipes, how-tos, explanations, plans). Use the browser only \
          for what you can't know: current facts, prices, someone's account, or a page the person names.\n\
          - Format replies in Markdown: short ## headings, - bulleted and 1. numbered lists, | tables | for \
-         side-by-side facts, **bold** for the key words. When you use something from a web page, link \
-         it: [title](url), only to pages you opened.\n";
+         side-by-side facts, **bold** for the key words. Always link where each thing came from, in \
+         every reply: the email or web page you read it on, as [title](url), only to pages you opened. \
+         Use the page's address from the browser's list of pages (an email, opened, is its own page \
+         with its own address), so the person can open the same email or page. Never write a link \
+         whose address was shortened with … or ...: it doesn't work.\n";
 
 /// What every bot can do, browser or not.
 const EVERY_BOT_CAN: &str = "- Read and write files in your working folder, but write one only when the person asks for a \
@@ -51,9 +173,17 @@ const UNDERSTAND_FIRST: &str = "\nUnderstand the task first:\n\
          - The home area in the [oxbot] line is the whole household's: use it for everyone in the home, \
          unless the person names another place for this task. Use the site for its country (walmart.ca, \
          not walmart.com, in Canada) and local results, prices and currency.\n\
-         - If something the task needs is missing or you're unsure (no home area for a store, a salon \
-         or anything nearby; which day or time; which store), ask the person one short question first, \
-         and wait. Don't guess, and don't ask what you already know.\n\
+         - Ask as little as you can. Assume what you can reasonably assume: who it's for from the family \
+         in the [oxbot] line (all of them, for a family task), no allergies or special needs unless \
+         you're told, and sensible defaults for the rest (a balanced pace, a middle budget, the usual \
+         way to get around). Don't ask about something that wouldn't change your answer.\n\
+         - Ask only what you can't assume and the answer depends on (where, which dates, which store, \
+         no home area for something nearby): all of it in one short message, and wait. Then go ahead, \
+         and say in one line what you assumed so they can correct it. Ask a second time only if you \
+         truly can't go on without it. Never ask what you already know.\n\
+         - If your instructions list things to ask first, those are things to find out: take them from \
+         what you know or assume them, and ask only the ones that matter and are missing.\n\
+         - When they bring something up later (an allergy, a change of pace), change the plan then.\n\
          - If the person tells you where the home is and the home area says \"not set yet\", offer \
          once to save it for everyone with save_home_area.\n\
          - Keep to what the person asked, and don't narrow what they left open. Stay on the service \
@@ -79,6 +209,12 @@ const ABOUT_BROWSER: &str = "\nAbout the browser:\n\
          something on a site (send, post, reply, delete, buy, book, submit a form, and pressing Enter in \
          a message box) shows the user an approval request first, and so does uploading a file from the \
          home computer. If they say no, don't try another way.\n\
+         - Numbers and facts you give come from the page as you read it now, for exactly what was \
+         asked. When asked about a period (a month, \"last two weeks\"), a person or a filter, set the \
+         site's own date range or filter to exactly that and read the page again: never reuse results \
+         from earlier in this chat, which may be for another period or from a page that showed \
+         nothing. If the page shows no data for that period, say so; don't fill it in from another \
+         period. Say which period and filter you read.\n\
          - Bots take turns on the browser. If it's busy, your action waits until it's free. When you get \
          it after another bot, its tabs are gone: open your page again.\n\
          - You can't run scripts in pages: read with take_snapshot, act with click and fill. Take a \
@@ -282,6 +418,17 @@ pub fn system_prompt(bot: &Bot, caps: Capabilities) -> String {
     }
     p.push_str(RULES);
     p.push_str(CANT_DO);
+    if let Some(view) = &bot.view {
+        let _ = write!(
+            p,
+            "\nYou have a page called \"{view}\" beside your chat: the family switches to it to see \
+             your work at a glance. It shows the file view.md in your working folder, as Markdown. Keep \
+             it current: whenever what it shows changes, write the whole file again (a title, short \
+             sections, lists, tables and links; it's often read on a phone). Say in the chat, in one \
+             line, when you've updated it.\n"
+        );
+        p.push_str(PAGE_DATA);
+    }
     let instructions = bot.instructions.trim();
     if !instructions.is_empty() {
         let _ = write!(p, "\nThe user's instructions for you:\n{instructions}\n");
@@ -289,8 +436,38 @@ pub fn system_prompt(bot: &Bot, caps: Capabilities) -> String {
     p
 }
 
+/// For a bot whose page file doesn't read (and can't be mended): what's
+/// wrong, so it fixes it. `None` when it reads, or there's no data page.
+#[must_use]
+pub fn page_broken_line(bot: &Bot) -> Option<String> {
+    let text = std::fs::read_to_string(bot.view_data_file()).ok()?;
+    let crate::view::Read::Broken(why) = crate::view::read(&text) else {
+        return None;
+    };
+    Some(format!(
+        "[oxbot] Your page file (view.json) isn't valid JSON, so the app shows its last good version: {why}. \
+         Fix it first: write the whole file again as valid JSON (escape every \" inside text as \\\"), keeping \
+         everything on it."
+    ))
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn the_date_line_counts_past_periods_back_from_today() {
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 12, 1)
+            .unwrap()
+            .and_hms_opt(13, 19, 0)
+            .unwrap();
+        let line = super::date_line(now, "America/Toronto");
+        assert!(line.contains("Tuesday, December 1, 2026, 1:19 pm (America/Toronto)"), "{line}");
+        assert!(line.contains("the last 2 days are Nov 30 – Dec 1"), "{line}");
+        assert!(line.contains("the last week Nov 25 – Dec 1"), "{line}");
+        assert!(line.contains("the last two weeks Nov 18 – Dec 1"), "{line}");
+        assert!(line.contains("the last 30 days Nov 2 – Dec 1"), "{line}");
+    }
+
     use super::*;
     use crate::id::BotId;
     use std::path::PathBuf;
@@ -310,6 +487,8 @@ mod tests {
             browser_hidden: false,
             lead: false,
             helper_of: None,
+            view: None,
+            ready: None,
             instructions: instructions.into(),
             dir: PathBuf::from("/x"),
         }
@@ -432,4 +611,18 @@ mod tests {
              to-do list with update_todo.\n- Before you click"
         ));
     }
+
+    #[test]
+    fn a_bot_with_a_page_is_told_to_keep_it() {
+        let mut b = bot("Plan the week.");
+        assert!(!system_prompt(&b, Capabilities { browser: true }).contains("view.md"));
+        assert!(page_reminder(&b, oxbot_protocol::WeekStart::Sunday).is_none(), "no page, no reminder");
+        b.view = Some("Plan".into());
+        let p = system_prompt(&b, Capabilities { browser: true });
+        assert!(p.contains("page called \"Plan\"") && p.contains("view.md"), "{p}");
+        assert!(page_reminder(&b, oxbot_protocol::WeekStart::Sunday).is_some_and(|r| r.contains("\"Plan\" page must match") && r.contains("Sunday to Saturday")));
+        // The person's own instructions still come last.
+        assert!(p.ends_with("The user's instructions for you:\nPlan the week.\n"));
+    }
 }
+

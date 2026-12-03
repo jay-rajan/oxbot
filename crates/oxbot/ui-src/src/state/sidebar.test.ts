@@ -28,6 +28,8 @@ function bot(id: string, more: Partial<BotInfo> = {}): BotInfo {
     long_context: false,
     lead: false,
     helper_of: null,
+    view: null,
+    page_kind: null,
     sharing: "everyone",
     members: [],
     ...more,

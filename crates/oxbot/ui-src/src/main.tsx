@@ -5,11 +5,15 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { type App as AppApi, AppContext } from "./app/context";
+import { Held } from "./net/held";
 import { connect, socketUrl } from "./net/socket";
+import { sendWhenAwake } from "./screens/Chat/actions";
 import { createStore, local } from "./state/store";
+import { keepCached, loadCache } from "./state/cache";
 import { deviceBridge, sessionStore, takeKey } from "./web/address";
 import { LOGO } from "./components/brand";
 import { enableTestBridge, expose, exposeFn } from "./web/testBridge";
+import { fitToVisible } from "./web/viewport";
 import "./theme/tokens.css";
 import "./theme/base.css";
 import "./components/ui/index";
@@ -20,29 +24,66 @@ const as = new URLSearchParams(location.search).get("as");
 const url = socketUrl({ host: location.host, secure: location.protocol === "https:", key, as });
 const device = deviceBridge(window);
 
-const store = createStore();
+fitToVisible();
+
+/** How long in the background before it hangs up. */
+const PARK_AFTER_MS = 30_000;
+
+// The phone app opens on the family's data as last seen, and keeps it as
+// the home sends changes (state/cache.ts).
+const store = createStore((device && loadCache(globalThis.localStorage)) || undefined);
+if (device) keepCached(store, globalThis.localStorage);
 const socket = connect({
-  open: () => (device ? device.socket() : new WebSocket(url)),
+  // The phone app wakes a sleeping home computer as it opens, and as it
+  // comes back on screen (below), so the home is up by the time you've
+  // read and typed. A few cents a family a month, for a quick app.
+  open: (wake) => (device ? device.socket({ wake }) : new WebSocket(url)),
   phone: Boolean(device),
+  wakeFirst: Boolean(device),
   // A phone in the background can't reach the network anyway: wait until
   // it's opened again (visibilitychange below) instead of draining battery.
   holdRetries: () => Boolean(device) && document.hidden,
 });
 window.addEventListener("online", () => socket.reconnectNow());
+// In the background a while, it hangs up: a connection nobody looks at
+// would keep a cloud home awake (an Android phone, a forgotten tab). Not
+// while a change is still on its way.
+let parkTimer: ReturnType<typeof setTimeout> | undefined;
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) socket.reconnectNow();
+  clearTimeout(parkTimer);
+  if (!document.hidden) {
+    if (device) socket.wake();
+    else socket.reconnectNow();
+    return;
+  }
+  parkTimer = setTimeout(() => {
+    if (document.hidden && held.changes() === 0 && store.getState().connection.status === "open") socket.park();
+  }, PARK_AFTER_MS);
 });
+// On a phone, what's sent while the home computer sleeps or starts.
+const held = new Held();
+let heldWas = store.getState().connection.status;
 socket.onStatus((status) => {
+  const was = heldWas;
+  heldWas = status;
   store.dispatch({ kind: "status", status });
   if (status === "open") {
     socket.send({ type: "list_bots" });
     socket.send({ type: "list_engines" });
+    const changes = held.changes();
+    for (const msg of held.take()) socket.send(msg);
+    store.dispatch(local("connection/held", { n: 0 }));
+    if (changes > 0) app.toast(changes === 1 ? "Your change is saved." : "Your changes are saved.");
+  } else if ((status === "closed" || status === "asleep") && (was === "waking" || was === "connecting") && held.changes() > 0) {
+    app.toast(`Couldn't reach ${device?.homeComputer || "the home computer"} yet. Your changes are kept and saved once it's up.`, true);
   }
 });
 socket.onMessage((msg) => {
   // The server restarted (e.g. dev mode rebuilt it): reload to get its page.
+  // Not in the phone app: its page is its own, and the hello it shows from
+  // its copy is often from before the home computer last started.
   const known = store.getState().connection.startedMs;
-  if (msg.type === "hello" && known !== null && msg.started_ms !== known) {
+  if (!device && msg.type === "hello" && known !== null && msg.started_ms !== known) {
     location.reload();
     return;
   }
@@ -53,13 +94,30 @@ socket.onMessage((msg) => {
 
 const app: AppApi = {
   store,
-  send: (msg) => socket.send(msg),
+  send: (msg) => {
+    if (!device || store.getState().connection.status === "open") return socket.send(msg);
+    const hold = held.hold(msg);
+    if (hold === null) return false;
+    if (hold === "change") {
+      store.dispatch(local("connection/held", { n: held.changes() }));
+      socket.wake();
+    }
+    return true;
+  },
+  wake: () => socket.wake(),
   dispatch: (action) => store.dispatch(action),
   toast: (text, error = false) => store.dispatch(local("ui/toast", { text, error })),
   hasKey: key !== "" || as !== null,
   key,
   phone: device ? { ...(device.homeComputer ? { homeComputer: device.homeComputer } : {}), ...(device.person ? { person: device.person } : {}) } : null,
 };
+// A message sent while the home computer slept goes once it's connected.
+let lastStatus = store.getState().connection.status;
+store.subscribe(() => {
+  const was = lastStatus;
+  lastStatus = store.getState().connection.status;
+  sendWhenAwake(app, was);
+});
 exposeFn("send", app.send as never);
 exposeFn("toast", app.toast as never);
 

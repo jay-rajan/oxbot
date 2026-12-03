@@ -94,6 +94,9 @@ test("native options reject inherited synthetic identity and do not weaken TLS",
     options.firefoxUserPrefs["browser.sessionstore.resume_from_crash"],
     false,
   );
+  // The browser makes no sound.
+  assert.equal(options.firefoxUserPrefs["media.volume_scale"], "0.0");
+  assert.equal(options.firefoxUserPrefs["media.autoplay.default"], 1);
 });
 
 test(
@@ -130,6 +133,38 @@ test("a full font bundle cannot slip into the reduced native package", async (t)
   });
   await assert.rejects(
     verifyBundle(root, { platform: "darwin", arch: "arm64" }),
+    /Unexpected full font bundle/,
+  );
+});
+
+test("a bundle naming its own paths is checked there, without Camoufox's fonts", async (t) => {
+  const root = await temporary(t);
+  await mkdir(resolve(root, "browser/addons/UBO"), { recursive: true });
+  await writeFile(resolve(root, "browser/addons/UBO/manifest.json"), "{}");
+  const executable = resolve(root, "browser/camoufox");
+  await writeFile(executable, "browser");
+  await writeFile(
+    resolve(root, "bundle.json"),
+    JSON.stringify({
+      schema: 1,
+      configuration: "native",
+      platform: "darwin",
+      arch: "x64",
+      executable: "browser/camoufox",
+      executableSha256: await sha256(executable),
+      fontsPath: "browser/fonts",
+      addonsPath: "browser/addons",
+    }),
+  );
+  const found = await verifyBundle(root, { platform: "darwin", arch: "x64" });
+  assert.equal(found.addon, resolve(root, "browser/addons/UBO"));
+  await assert.rejects(
+    verifyBundle(root, { platform: "darwin", arch: "arm64" }),
+    /platform\/architecture/,
+  );
+  await mkdir(resolve(root, "browser/fonts"));
+  await assert.rejects(
+    verifyBundle(root, { platform: "darwin", arch: "x64" }),
     /Unexpected full font bundle/,
   );
 });

@@ -1,15 +1,20 @@
 // A native <dialog>, opened as a modal while `open` is true. Escape (or the
-// browser closing it) calls onClose. Children are drawn only while open, so
-// each opening starts from the current state.
+// browser closing it) calls onClose. Children are drawn only while open (and
+// while it animates away), so each opening starts from the current state.
+// It rises in and, closing, slides or fades out before it's gone.
 //
 // Inside, a DialogForm (or DialogFrame) lays it out: a header with the
 // title and a close button, a body that scrolls, and a footer that stays
 // in view with the buttons.
-import { type FormEvent, forwardRef, type ReactNode, useEffect, useRef } from "react";
+import { type FormEvent, forwardRef, type ReactNode, useEffect, useRef, useState } from "react";
 import { cx } from "./cx";
 import { IconButton } from "./Button";
 import { CloseIcon } from "./icons";
+import { useBackCloses } from "../../web/back";
 import "./dialog.css";
+
+/** The longest a closing dialog waits for its way out to finish. */
+const CLOSE_MAX_MS = 500;
 
 export function Dialog({
   id,
@@ -30,22 +35,56 @@ export function Dialog({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [closing, setClosing] = useState(false);
+  // The phone's Back closes it, not the app.
+  useBackCloses(open, onClose);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
+    if (open) {
+      setClosing(false);
+      if (!d.open) d.showModal();
+      return;
+    }
+    if (!d.open) return;
+    // Closing: its way out plays first (instant with reduced motion).
+    setClosing(true);
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      setClosing(false);
+      d.close();
+    };
+    const ended = (ev: AnimationEvent) => {
+      if (ev.target === d) finish();
+    };
+    d.addEventListener("animationend", ended);
+    const timer = setTimeout(finish, CLOSE_MAX_MS);
+    return () => {
+      d.removeEventListener("animationend", ended);
+      clearTimeout(timer);
+    };
   }, [open]);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
     const closed = () => onClose();
+    // Escape closes it the same animated way.
+    const cancel = (ev: Event) => {
+      ev.preventDefault();
+      onClose();
+    };
     d.addEventListener("close", closed);
-    return () => d.removeEventListener("close", closed);
+    d.addEventListener("cancel", cancel);
+    return () => {
+      d.removeEventListener("close", closed);
+      d.removeEventListener("cancel", cancel);
+    };
   }, [onClose]);
   return (
-    <dialog id={id} ref={ref} className={cx("dlg", `dlg-${size}`, className)} aria-labelledby={labelledBy}>
-      {open ? children : null}
+    <dialog id={id} ref={ref} className={cx("dlg", `dlg-${size}`, closing && "closing", className)} aria-labelledby={labelledBy}>
+      {open || closing ? children : null}
     </dialog>
   );
 }

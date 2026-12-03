@@ -181,3 +181,295 @@ test(
     await assert.rejects(adapter.tool("save_file", { url: "file:///etc/hosts" }, workspace), /Only web addresses/);
   },
 );
+
+test(
+  "\"I'm signed in\" right after submitting lets the site finish signing in",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-test-"));
+    // A site whose login takes two seconds, then sets its cookie and
+    // redirects, as real sites do.
+    const server = createServer((req, res) => {
+      if (req.method === "POST" && req.url === "/login") {
+        setTimeout(() => {
+          res.writeHead(303, {
+            "Set-Cookie": "session=signed-in; Max-Age=31536000; Path=/; HttpOnly",
+            Location: "/home",
+          });
+          res.end();
+        }, 2000);
+        return;
+      }
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(
+        req.url === "/home"
+          ? "<!doctype html><title>Home</title><p>Welcome back</p>"
+          : `<!doctype html><title>Sign in</title><form method="post" action="/login"><input name="email" autofocus><button>Sign in</button></form>`,
+      );
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({
+      bundle,
+      profile: resolve(root, "profile"),
+      headless: true,
+    });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    await adapter.admin("open_window", { url: origin + "/signin" });
+    await adapter.admin("signin_input", { input: { kind: "text", text: "me@example.com" } });
+    await adapter.admin("signin_input", { input: { kind: "key", key: "Enter" } });
+    // The person presses "I'm signed in" at once, mid-login.
+    await adapter.admin("close_window");
+    const cookies = await adapter.admin("cookies");
+    assert.ok(
+      JSON.stringify(cookies).includes("signed-in"),
+      "the sign-in cookie was kept",
+    );
+  },
+);
+
+test(
+  "a sign-in page switches between phone width and the desktop site",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-view-"));
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end("<!doctype html><title>Sign in</title><input>");
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({
+      bundle,
+      profile: resolve(root, "profile"),
+      headless: true,
+    });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    await adapter.admin("open_window", { url: `http://127.0.0.1:${server.address().port}/` });
+    const before = (await adapter.admin("signin_frame")).width;
+    assert.ok(before > 390, `the desktop page is wider than a phone (${before})`);
+    // A desktop view first changes nothing (a Mac's own window).
+    await adapter.admin("signin_input", { input: { kind: "view", desktop: true } });
+    assert.equal((await adapter.admin("signin_frame")).width, before);
+    await adapter.admin("signin_input", { input: { kind: "view", desktop: false } });
+    assert.equal((await adapter.admin("signin_frame")).width, 390);
+    // Twice is the same as once: desktop still goes back to the real size.
+    await adapter.admin("signin_input", { input: { kind: "view", desktop: false } });
+    await adapter.admin("signin_input", { input: { kind: "view", desktop: true } });
+    assert.equal((await adapter.admin("signin_frame")).width, before);
+    await adapter.admin("signin_input", { input: { kind: "view", desktop: false } });
+    assert.equal((await adapter.admin("signin_frame")).width, 390);
+  },
+);
+
+test(
+  "the sign-in's last address is kept after a redirect and after the window closes",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-url-"));
+    const server = createServer((req, res) => {
+      if (req.url === "/start") {
+        res.writeHead(302, { Location: "/mail/u/0/" });
+        res.end();
+        return;
+      }
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end("<!doctype html><title>Inbox</title><p>Inbox</p>");
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({
+      bundle,
+      profile: resolve(root, "profile"),
+      headless: true,
+    });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    assert.equal(await adapter.admin("signin_last_url"), null, "nothing before a sign-in");
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    await adapter.admin("open_window", { url: `${origin}/start` });
+    assert.equal(await adapter.admin("signin_last_url"), `${origin}/mail/u/0/`);
+    await adapter.admin("close_window");
+    assert.equal(await adapter.admin("signin_last_url"), `${origin}/mail/u/0/`, "still known once closed");
+  },
+);
+
+test(
+  "start again closes the sign-in's pop-ups and loads its first page afresh",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-again-"));
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(
+        req.url === "/popup"
+          ? "<!doctype html><title>Pop-up</title><p>blank</p>"
+          : req.url === "/next"
+            ? "<!doctype html><title>Next</title><p>next</p>"
+            : `<!doctype html><title>Sign in</title><a id=g href="/popup" target="_blank">Google</a>`,
+      );
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({
+      bundle,
+      profile: resolve(root, "profile"),
+      headless: true,
+    });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    await adapter.admin("open_window", { url: `${origin}/signin` });
+    const first = adapter.signInPage();
+    await first.goto(`${origin}/next`);
+    // A pop-up from the sign-in becomes the page shown.
+    const opened = first.context().waitForEvent("page");
+    await first.evaluate((u) => window.open(u, "_blank"), `${origin}/popup`);
+    const popup = await opened;
+    await popup.waitForLoadState("domcontentloaded");
+    if (!adapter.signInPages.includes(popup)) adapter.signInPages.push(popup);
+    assert.equal((await adapter.admin("signin_frame")).url, `${origin}/popup`);
+    await adapter.admin("signin_input", { input: { kind: "restart" } });
+    assert.ok(popup.isClosed(), "the pop-up closed");
+    const frame = await adapter.admin("signin_frame");
+    assert.equal(frame.url, `${origin}/signin`, "back on the sign-in page");
+  },
+);
+
+test(
+  "a bot's page as a picture: a JPEG with its address and title, nothing for a blank page",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-page-shot-"));
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end("<!doctype html><title>Progress report</title><h1>October</h1>");
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({
+      bundle,
+      profile: resolve(root, "profile"),
+      headless: true,
+    });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const workspace = resolve(root, "work");
+    await mkdir(resolve(workspace, "downloads"), { recursive: true });
+    await adapter.admin("downloads", { dir: resolve(workspace, "downloads") });
+    assert.equal(await adapter.admin("page_shot"), null, "a blank page gives none");
+    const url = `http://127.0.0.1:${server.address().port}/report`;
+    await adapter.tool("navigate_page", { url }, workspace);
+    const shot = await adapter.admin("page_shot");
+    assert.equal(shot.url, url);
+    assert.equal(shot.title, "Progress report");
+    const jpeg = Buffer.from(shot.image, "base64");
+    assert.equal(jpeg.subarray(0, 3).toString("hex"), "ffd8ff", "a JPEG");
+    assert.ok(jpeg.length < 400_000, `small enough for chat (${jpeg.length} bytes)`);
+  },
+);
+
+test(
+  "a page that changes mid-step: a read is tried again, an action isn't repeated",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-page-changed-"));
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end("<!doctype html><title>Dashboard</title><button>Go</button>");
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({ bundle, profile: resolve(root, "profile"), headless: true });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const workspace = resolve(root, "work");
+    await mkdir(resolve(workspace, "downloads"), { recursive: true });
+    await adapter.admin("downloads", { dir: resolve(workspace, "downloads") });
+    await adapter.tool("navigate_page", { url: `http://127.0.0.1:${server.address().port}/` }, workspace);
+    // The page changes under the next step, once.
+    const real = adapter.runTool.bind(adapter);
+    let calls = 0;
+    adapter.runTool = async (name, args) => {
+      calls += 1;
+      if (calls === 1) throw new Error("page.evaluate: Execution context was destroyed, most likely because of a navigation");
+      return real(name, args);
+    };
+    const snapshot = await adapter.tool("take_snapshot", {}, workspace);
+    assert.match(snapshot.text ?? String(snapshot), /Go/, "the snapshot was taken again");
+    assert.equal(calls, 2);
+    calls = 0;
+    const clicked = await adapter.tool("click", { uid: "1_1" }, workspace);
+    assert.equal(calls, 1, "the click isn't made twice");
+    assert.match(String(clicked), /take a fresh snapshot/);
+    // Anything else still fails as it did.
+    adapter.runTool = async () => {
+      throw new Error("Something else broke");
+    };
+    await assert.rejects(adapter.tool("take_snapshot", {}, workspace), /Something else broke/);
+  },
+);
+
+test(
+  "opening the sign-in window twice keeps one sign-in page",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-twice-"));
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end("<!doctype html><title>Sign in</title><input>");
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({
+      bundle,
+      profile: resolve(root, "profile"),
+      headless: true,
+    });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    await adapter.admin("open_window", { url: origin + "/signin" });
+    await adapter.admin("open_window", { url: origin + "/signin" });
+    assert.equal(adapter.signInPages.length, 1);
+    await adapter.admin("close_window");
+  },
+);

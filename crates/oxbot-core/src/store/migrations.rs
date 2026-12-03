@@ -596,7 +596,88 @@ pub(super) const MIGRATIONS: &[Step] = &[
         "ALTER TABLE people ADD COLUMN admin INTEGER NOT NULL DEFAULT 0;
         UPDATE people SET admin = 1 WHERE owner = 1;",
     ),
-    // 36: bot notes: short facts a bot saved with `remember`, sent with
+    // 36: bots' data, kept as rows instead of one page file (see
+    // store::bot_data): four types every bot shares, each row tagged with
+    // its bot, and how each bot's page shows them. `extra` (JSON) holds
+    // what a type doesn't have a column for yet.
+    Step::Sql(
+        "CREATE TABLE IF NOT EXISTS bot_pages (
+            bot        TEXT PRIMARY KEY,
+            kind       TEXT NOT NULL,             -- documents | list | log | plan
+            layout     TEXT NOT NULL,             -- how it shows: reader, calendar, ...
+            title      TEXT NOT NULL DEFAULT '',
+            subtitle   TEXT NOT NULL DEFAULT '',
+            target     REAL,                      -- e.g. 1900 (a day's goal)
+            unit       TEXT NOT NULL DEFAULT '',  -- e.g. kcal
+            extra      TEXT NOT NULL DEFAULT '{}',
+            updated_ms INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS documents (
+            bot        TEXT NOT NULL,
+            id         TEXT NOT NULL,
+            collection TEXT NOT NULL DEFAULT '',  -- a series, e.g. Pip and the Lantern Moon
+            number     INTEGER,                   -- its episode
+            title      TEXT NOT NULL,
+            note       TEXT NOT NULL DEFAULT '',
+            body       TEXT NOT NULL DEFAULT '',  -- pages, separated by a line of ---
+            day        TEXT,                      -- YYYY-MM-DD
+            extra      TEXT NOT NULL DEFAULT '{}',
+            created_ms INTEGER NOT NULL,
+            updated_ms INTEGER NOT NULL,
+            PRIMARY KEY (bot, id)
+        );
+        CREATE TABLE IF NOT EXISTS list_items (
+            bot        TEXT NOT NULL,
+            id         TEXT NOT NULL,
+            list       TEXT NOT NULL DEFAULT '',  -- e.g. Watch list
+            title      TEXT NOT NULL,
+            details    TEXT NOT NULL DEFAULT '',
+            status     TEXT NOT NULL DEFAULT '',  -- '', todo, done, waiting, ...
+            due        TEXT,
+            link       TEXT NOT NULL DEFAULT '',
+            tags       TEXT NOT NULL DEFAULT '',
+            position   INTEGER NOT NULL DEFAULT 0,
+            extra      TEXT NOT NULL DEFAULT '{}',
+            created_ms INTEGER NOT NULL,
+            updated_ms INTEGER NOT NULL,
+            PRIMARY KEY (bot, id)
+        );
+        CREATE TABLE IF NOT EXISTS log_entries (
+            bot        TEXT NOT NULL,
+            id         TEXT NOT NULL,
+            at         TEXT NOT NULL,             -- YYYY-MM-DD or YYYY-MM-DDTHH:MM
+            title      TEXT NOT NULL,
+            amount     REAL,
+            unit       TEXT NOT NULL DEFAULT '',
+            details    TEXT NOT NULL DEFAULT '',
+            link       TEXT NOT NULL DEFAULT '',
+            source     TEXT NOT NULL DEFAULT '',
+            extra      TEXT NOT NULL DEFAULT '{}',
+            created_ms INTEGER NOT NULL,
+            updated_ms INTEGER NOT NULL,
+            PRIMARY KEY (bot, id)
+        );
+        CREATE INDEX IF NOT EXISTS log_entries_at ON log_entries (bot, at);
+        CREATE TABLE IF NOT EXISTS plan_steps (
+            bot        TEXT NOT NULL,
+            id         TEXT NOT NULL,
+            plan       TEXT NOT NULL DEFAULT '',  -- e.g. Japan trip
+            day        TEXT NOT NULL,             -- YYYY-MM-DD or a label (Day 3)
+            time       TEXT NOT NULL DEFAULT '',
+            title      TEXT NOT NULL,
+            place      TEXT NOT NULL DEFAULT '',
+            details    TEXT NOT NULL DEFAULT '',
+            link       TEXT NOT NULL DEFAULT '',
+            travel     TEXT NOT NULL DEFAULT '',  -- getting to the next step
+            done       INTEGER,                   -- NULL: no tick box
+            position   INTEGER NOT NULL DEFAULT 0,
+            extra      TEXT NOT NULL DEFAULT '{}',
+            created_ms INTEGER NOT NULL,
+            updated_ms INTEGER NOT NULL,
+            PRIMARY KEY (bot, id)
+        );",
+    ),
+    // 37: bot notes: short facts a bot saved with `remember`, sent with
     // every request it makes.
     Step::Sql(
         "CREATE TABLE IF NOT EXISTS bot_notes (
@@ -608,7 +689,7 @@ pub(super) const MIGRATIONS: &[Step] = &[
             added_ms INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS bot_notes_bot ON bot_notes (bot);",
     ),
-    // 37: when a bot's session last saved what it learned to its notes
+    // 38: when a bot's session last saved what it learned to its notes
     // before going quiet (see `hub::fresh`).
     Step::Rust(sessions_wrapped_up),
 ];

@@ -3,10 +3,10 @@
 //! changes state.
 
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use oxbot_browser::{Browser, BrowserSpec, BrowserStatus};
-use oxbot_protocol::{BrowserState, ServerMsg};
+use oxbot_protocol::{BrowserState, EventKind, ServerMsg};
 use tokio::sync::Mutex;
 
 use super::{Hub, HubError, Runtime, Shared, lock};
@@ -311,6 +311,61 @@ impl Hub {
         let dir = self.run_bot(bot.as_str())?.work_dir().join("downloads");
         shared.browser.set_downloads(&dir).await;
         Ok(())
+    }
+
+    /// After a turn in which `bot` used the browser (it still holds it)
+    /// and ended on a page behind the family's sign-in (a school's report,
+    /// an account): a picture of that page in its chat, so the person sees
+    /// what the answer was read from, which they can't simply click
+    /// through to. None for a public page (its link says enough), for a
+    /// turn that saved a report (it cites its pages), or a blank page.
+    /// Five seconds at most.
+    pub(super) async fn page_shot(&self, bot: &BotId) {
+        if self.reported_this_turn(bot) {
+            return;
+        }
+        let shared = self
+            .runtimes
+            .lock()
+            .await
+            .get(bot)
+            .filter(|r| r.lease.is_some())
+            .and_then(|r| r.browser.clone());
+        let Some(shared) = shared else {
+            return;
+        };
+        let shot = tokio::time::timeout(Duration::from_secs(5), shared.browser.page_shot()).await;
+        let Ok(Some(shot)) = shot else {
+            return;
+        };
+        let signed_in = match oxbot_browser::web_host(&shot.url) {
+            Some(host) => self.signed_in_to(&shared, &oxbot_browser::site_of(&host)).await,
+            None => false,
+        };
+        if signed_in
+            && let Err(err) = self.record(
+                bot,
+                EventKind::PageShot {
+                    url: shot.url,
+                    title: shot.title,
+                    image: shot.image,
+                },
+            )
+        {
+            tracing::warn!(%bot, %err, "couldn't keep the page's picture");
+        }
+    }
+
+    /// Whether `bot` saved a report since the family's last message.
+    fn reported_this_turn(&self, bot: &BotId) -> bool {
+        let Ok(page) = self.store.history_page(bot, None, 200) else {
+            return false;
+        };
+        page.events
+            .iter()
+            .rev()
+            .take_while(|e| !matches!(e.kind, EventKind::UserMessage { .. }))
+            .any(|e| matches!(e.kind, EventKind::Report { .. }))
     }
 
     /// Lets go of the browser if `runtime` holds it.

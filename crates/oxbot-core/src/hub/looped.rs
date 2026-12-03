@@ -36,6 +36,8 @@ pub struct LoopParts {
     pub browser: Option<Arc<dyn BrowserFactory>>,
     /// Free model requests a minute, household-wide.
     pub free_per_minute: usize,
+    /// Where bots' programs run; `None`: the Mac's sandbox.
+    pub sandbox: Option<Arc<dyn oxbot_loop::tools::program::ProgramSandbox>>,
 }
 
 impl LoopParts {
@@ -52,6 +54,7 @@ impl LoopParts {
             account,
             browser: None,
             free_per_minute: oxbot_loop::pacer::FREE_PER_MINUTE,
+            sandbox: None,
         }
     }
 }
@@ -147,6 +150,9 @@ pub(super) fn build_engine(
     // about, as the element book does.
     setup.strictness = Arc::new(super::elements::strictness);
     setup.key.clone_from(&parts.key);
+    if let Some(sandbox) = &parts.sandbox {
+        setup.sandbox = Arc::clone(sandbox);
+    }
     let engine = Arc::new(LoopEngine::new(setup));
     if parts.account.is_some() {
         engine.pacer().refresh_soon();
@@ -178,9 +184,11 @@ impl UsageGuard for HubGuard {
             } else {
                 bot.loop_settings
                     .daily_requests
-                    .unwrap_or(prefs.bot_daily_requests)
+                    .or(prefs.bot_daily_requests)
             };
-            if read(store.bot_requests(&day, q.bot)) >= cap {
+            if let Some(cap) = cap
+                && read(store.bot_requests(&day, q.bot)) >= cap
+            {
                 return Err(LimitHit(format!(
                     "{} has used its {cap} AI questions for today. It can go on tomorrow.",
                     bot.name
@@ -467,16 +475,17 @@ impl Hub {
             let cap = if b.is_central() {
                 prefs.bot_daily_requests
             } else {
-                b.loop_settings
-                    .daily_requests
-                    .unwrap_or(prefs.bot_daily_requests)
+                b.loop_settings.daily_requests.or(prefs.bot_daily_requests)
             };
-            let used = self.store.bot_requests(&day, bot.as_str()).unwrap_or(0);
-            out.push(window(
-                format!("openrouter_bot_daily:{bot}"),
-                share(f64::from(used), f64::from(cap)),
-                midnight,
-            ));
+            // No cap: nothing to fill up.
+            if let Some(cap) = cap {
+                let used = self.store.bot_requests(&day, bot.as_str()).unwrap_or(0);
+                out.push(window(
+                    format!("openrouter_bot_daily:{bot}"),
+                    share(f64::from(used), f64::from(cap)),
+                    midnight,
+                ));
+            }
         }
         out
     }

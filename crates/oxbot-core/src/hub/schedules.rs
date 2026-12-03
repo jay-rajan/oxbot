@@ -47,7 +47,7 @@ use crate::bot::{Bot, Viewer};
 use crate::engine::text::data_block;
 use crate::id::{BotId, PersonId};
 use crate::policy;
-use crate::schedule::{self, MAX_PER_PERSON, MIN_GAP_MS, Rule};
+use crate::schedule::{self, DAY_AIM, MAX_PER_BOT, MAX_PER_PERSON, MIN_GAP_MS, Rule};
 use crate::store::{NewSchedule, ScheduleRecord, now_ms};
 use crate::tools;
 
@@ -551,11 +551,15 @@ impl Hub {
         };
         let ask = policy::Ask {
             // A kid's schedule is a parent's to approve.
-            answerer: self.answerer_for(&proposal.person),
-            detail: Some(format!(
-                "First run: {}",
-                schedule::when(proposal.next, &*zone)
-            )),
+            // A kid's goes to the administrators (see `open_card`).
+            answerer: Some(proposal.person.clone()),
+            detail: Some(match self.busy_day_note(&proposal.rule) {
+                Some(busy) => format!(
+                    "First run: {}. {busy}",
+                    schedule::when(proposal.next, &*zone)
+                ),
+                None => format!("First run: {}", schedule::when(proposal.next, &*zone)),
+            }),
             private: proposal.target.private,
             schedule: Some(Box::new(draft.clone())),
             ..policy::Ask::new(
@@ -630,6 +634,9 @@ impl Hub {
         if self.schedules_of(&person) >= MAX_PER_PERSON {
             return Err(too_many());
         }
+        if self.schedules_in(&target.id) >= MAX_PER_BOT {
+            return Err(too_many_in(&target.name));
+        }
         Ok(Proposal {
             person,
             me,
@@ -663,7 +670,7 @@ impl Hub {
             tz: zone.name(),
             next_run_ms: Some(next),
         };
-        match self.store.add_schedule(&new, MAX_PER_PERSON) {
+        match self.store.add_schedule(&new, MAX_PER_PERSON, MAX_PER_BOT) {
             Ok(Some(made)) => {
                 tracing::info!(schedule = made.id, bot = %new.bot, person = %new.person, "made a schedule");
                 self.announce_schedules();
@@ -682,6 +689,9 @@ impl Hub {
                     ),
                 )
             }
+            Ok(None) if self.schedules_in(&new.bot) >= MAX_PER_BOT => {
+                (false, too_many_in(&proposal.target.name))
+            }
             Ok(None) => (false, too_many()),
             Err(err) => (false, format!("Couldn't save the schedule: {err}")),
         }
@@ -692,6 +702,36 @@ impl Hub {
         self.store
             .schedules()
             .map_or(0, |all| all.iter().filter(|s| &s.person == person).count())
+    }
+
+    /// How many schedules `bot` has (everyone's).
+    fn schedules_in(&self, bot: &BotId) -> usize {
+        self.store
+            .schedules()
+            .map_or(0, |all| all.iter().filter(|s| &s.bot == bot).count())
+    }
+
+    /// When adding `rule` makes a day busier than [`DAY_AIM`] runs across
+    /// the home, a line saying so (for its card and the bot).
+    fn busy_day_note(&self, rule: &Rule) -> Option<String> {
+        let mut rules: Vec<Rule> = self
+            .store
+            .schedules()
+            .unwrap_or_default()
+            .iter()
+            .filter(|s| !s.paused)
+            .filter_map(|s| Rule::parse(&s.rule).ok())
+            .collect();
+        rules.push(*rule);
+        let zone = &*self.config.zone;
+        let (day, runs) = schedule::busiest_day(&rules, self.schedule_now(), zone)?;
+        (runs > DAY_AIM).then(|| {
+            format!(
+                "This makes {runs} scheduled runs on {}, more than the {DAY_AIM} a day oxbot \
+                 aims for: some may run late.",
+                day.format("%A, %B %-d")
+            )
+        })
     }
 
     /// The schedule `id`, if it's `asker`'s and this bot's to touch (the
@@ -1006,6 +1046,15 @@ fn sentence(text: &str) -> String {
     }
 }
 
+/// What a bot hears when the bot it runs in has as many schedules as
+/// oxbot keeps for one.
+fn too_many_in(bot: &str) -> String {
+    format!(
+        "Not scheduled: {bot} has {MAX_PER_BOT} schedules, the most oxbot keeps for one bot. Ask \
+         them to delete or change one first (bot settings → Schedules)."
+    )
+}
+
 /// What a bot hears when its person has as many schedules as oxbot keeps.
 fn too_many() -> String {
     format!(
@@ -1068,6 +1117,7 @@ mod tests {
                     next_run_ms: Some(next),
                 },
                 MAX_PER_PERSON,
+                99,
             )
             .unwrap()
             .unwrap()
@@ -1254,6 +1304,46 @@ mod tests {
         // Jay's own runs on.
         let own = add(&hub, "bank", &jay, hub.schedule_now() + 60_000);
         assert!(!hub.store.schedule(own.id).unwrap().unwrap().paused);
+    }
+
+    #[tokio::test]
+    async fn a_bot_keeps_four_and_a_busy_day_is_noted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (hub, jay, sam) = hub(tmp.path()).await;
+        let recipes = BotId::new("recipes").unwrap();
+        let later = hub.schedule_now() + 3_600_000;
+        let args = serde_json::json!({"task": "prep", "rule": {"kind": "daily", "time": "07:00"}});
+        let jay_v = Viewer::person(jay.clone(), "Jay", false);
+        for who in [&jay, &jay, &sam] {
+            add(&hub, "recipes", who, later);
+        }
+        // Three in Recipes: a fourth is fine, a fifth isn't, whoever asks.
+        assert!(hub.propose_schedule(&recipes, &jay_v, &args).is_ok());
+        add(&hub, "recipes", &sam, later);
+        let refused = hub.propose_schedule(&recipes, &jay_v, &args).err().unwrap();
+        assert!(refused.contains("Recipes has 4 schedules"), "{refused}");
+        // Ten daily runs across the home is the aim; an eleventh is noted.
+        let rule = Rule::from_tool(&args["rule"]).unwrap().0;
+        for _ in 0..5 {
+            add(&hub, "bank", &jay, later);
+        }
+        assert_eq!(hub.busy_day_note(&rule), None);
+        add(&hub, "bank", &jay, later);
+        let note = hub.busy_day_note(&rule).unwrap();
+        assert!(note.starts_with("This makes 11 scheduled runs on"), "{note}");
+    }
+
+    #[tokio::test]
+    async fn the_next_run_skips_paused_schedules() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (hub, jay, _) = hub(tmp.path()).await;
+        assert_eq!(hub.next_scheduled_run(), None);
+        let now = hub.schedule_now();
+        let soon = add(&hub, "recipes", &jay, now + 60_000);
+        add(&hub, "bank", &jay, now + 3_600_000);
+        assert_eq!(hub.next_scheduled_run(), Some(now + 60_000));
+        hub.store.set_schedule_paused(soon.id, true, soon.next_run_ms).unwrap();
+        assert_eq!(hub.next_scheduled_run(), Some(now + 3_600_000));
     }
 
     #[tokio::test]

@@ -264,6 +264,7 @@ async fn take(
     };
     let made = readable(found, &final_path, &shown, size, tools, saved).await?;
     Ok(Attachment {
+        thumb: None,
         id: id.to_owned(),
         name: shown,
         size,

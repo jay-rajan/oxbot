@@ -32,6 +32,17 @@ pub const NO_PRACTICE_RUNS: &str = "Practice runs aren't available with oxbot's 
 pub const NO_SEALED_READS: &str =
     "Script reads aren't available with oxbot's browser yet; read the page snapshot instead.";
 
+/// A picture of the page a bot is on (see [`Browser::page_shot`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageShot {
+    /// A `data:image/jpeg;base64,…` URL.
+    pub image: String,
+    /// The page's address.
+    pub url: String,
+    /// Its title.
+    pub title: String,
+}
+
 /// A picture of the sign-in page (see [`Browser::sign_in_frame`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignInFrame {
@@ -284,7 +295,7 @@ impl Browser {
     /// Sends downloads to `dir` from now on (the folder of the bot using the
     /// browser). The bot's tool may only touch files in `dir`'s parent.
     pub async fn set_downloads(&self, dir: &Path) {
-        if let Err(err) = self.native.call("downloads", json!({ "dir": dir })).await {
+        if let Err(err) = self.native.set_downloads(dir).await {
             tracing::warn!(browser = self.label, %err, "couldn't set the downloads folder");
         }
     }
@@ -297,6 +308,19 @@ impl Browser {
             .await
             .ok()
             .and_then(|v| v.as_str().map(|s| format!("data:image/png;base64,{s}")))
+    }
+
+    /// The page the browser's bot is on, as it looks now: a JPEG `data:`
+    /// URL, its address and title. `None` for a blank or internal page, or
+    /// if no picture could be taken.
+    pub async fn page_shot(&self) -> Option<PageShot> {
+        let v = self.native.call("page_shot", json!({})).await.ok()?;
+        let image = v["image"].as_str().filter(|s| !s.is_empty())?;
+        Some(PageShot {
+            image: format!("data:image/jpeg;base64,{image}"),
+            url: v["url"].as_str().unwrap_or_default().to_owned(),
+            title: v["title"].as_str().unwrap_or_default().to_owned(),
+        })
     }
 
     /// Runs `expression` in the page at `page_url` (or the one used last)
@@ -449,6 +473,15 @@ impl Browser {
             height: size("height"),
             url: v["url"].as_str().unwrap_or_default().to_owned(),
         })
+    }
+
+    /// Where the last sign-in page ended up (its address when the window
+    /// closed, or the last it went to): signing in at `gmail.com` ends on
+    /// `mail.google.com`, whose site holds the sign-in. `None` if no
+    /// sign-in has opened or the browser doesn't say.
+    pub async fn sign_in_last_url(&self) -> Option<String> {
+        let v = self.native.call("signin_last_url", json!({})).await.ok()?;
+        v.as_str().filter(|u| !u.is_empty()).map(str::to_owned)
     }
 
     /// The person's tap, typing, key or scroll on the sign-in page
@@ -670,36 +703,67 @@ done
     }
 
     #[tokio::test]
-    async fn a_hidden_browser_comes_forward_for_a_sign_in_and_hides_again() {
+    async fn a_stuck_browser_starts_over_to_open_the_sign_in() {
         let tmp = tempfile::tempdir().unwrap();
         let tool = stand_in(tmp.path());
+        // This browser's first run never answers "open_window", as one stuck
+        // on a page that stopped responding; its next run does.
+        std::fs::write(
+            tool.bundle.join("service.mjs"),
+            r#"echo "$6" >> "$(dirname "$0")/starts"
+runs=$(wc -l < "$(dirname "$0")/starts")
+echo '{"event":"ready"}'
+while read -r line; do
+  case "$line" in *'"shutdown"'*) exit 0;; esac
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+  case "$line" in *'"open_window"'*) [ "$runs" -eq 1 ] && continue;; esac
+  [ -n "$id" ] && echo "{\"id\":$id,\"result\":true}"
+done
+"#,
+        )
+        .unwrap();
         let starts = || std::fs::read_to_string(tool.bundle.join("starts")).unwrap_or_default();
         let mut config = ToolsConfig::in_home(tmp.path());
         config.camoufox = Some(tool.clone());
         let browser = Browser::new(&Tools::new(config), spec(tmp.path())).unwrap();
         browser.set_hidden(true);
         browser.ensure_running().await.unwrap();
-        assert!(!browser.use_mode().await.unwrap(), "already hidden");
-        assert_eq!(starts(), "true\n");
-        // A sign-in (or robot check) brings it forward as a window.
+        browser
+            .open_window("https://example.test/login")
+            .await
+            .expect("opened on the second try");
+        assert_eq!(starts().lines().count(), 2, "started over once");
+        assert_eq!(*browser.status().borrow(), BrowserStatus::SigningIn);
+        browser.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_sign_in_brings_the_browser_forward_without_starting_it_over() {
+        let tmp = tempfile::tempdir().unwrap();
+        let tool = stand_in(tmp.path());
+        let starts = || std::fs::read_to_string(tool.bundle.join("starts")).unwrap_or_default();
+        let mut config = ToolsConfig::in_home(tmp.path());
+        config.camoufox = Some(tool.clone());
+        let browser = Browser::new(&Tools::new(config), spec(tmp.path())).unwrap();
+        // "Hidden" is a minimized window: the browser has one either way.
+        browser.set_hidden(true);
+        browser.ensure_running().await.unwrap();
+        assert!(!browser.use_mode().await.unwrap(), "already running");
+        assert_eq!(starts(), "false\n");
+        // A sign-in (or robot check) brings that window forward...
         browser
             .open_window("https://example.test/login")
             .await
             .unwrap();
-        assert_eq!(starts(), "true\nfalse\n");
         assert_eq!(*browser.status().borrow(), BrowserStatus::SigningIn);
-        // Never hidden away mid sign-in.
         assert!(!browser.use_mode().await.unwrap());
+        // ...and "I'm signed in" minimizes it again: the bot's pages stay.
         browser.close_window().await;
-        // The next turn hides it again; the run it replaced doesn't mark it off.
-        assert!(browser.use_mode().await.unwrap());
-        assert_eq!(starts(), "true\nfalse\ntrue\n");
-        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        assert_eq!(*browser.status().borrow(), BrowserStatus::Ready);
-        // A bot that browses with a window gets one.
+        assert!(!browser.use_mode().await.unwrap());
         browser.set_hidden(false);
-        assert!(browser.use_mode().await.unwrap());
-        assert_eq!(starts(), "true\nfalse\ntrue\nfalse\n");
+        assert!(!browser.use_mode().await.unwrap());
+        assert_eq!(starts(), "false\n", "never started over");
+        assert_eq!(*browser.status().borrow(), BrowserStatus::Ready);
         browser.shutdown().await;
         assert_eq!(*browser.status().borrow(), BrowserStatus::Off);
     }
