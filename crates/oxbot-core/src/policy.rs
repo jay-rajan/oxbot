@@ -495,6 +495,8 @@ fn decide_oxbot_tool(tool: &str, input: &Value) -> Option<Verdict> {
     // tools only find, show and file the family's own notes.
     // The schedule tools ask the person themselves, on a card that shows
     // the schedule (see `Hub::schedule_task`): none is made without it.
+    // A bot's page tools (documents, lists, logs, plans) change only its
+    // own page; oxbot gives them only to the bots that keep one.
     if runs
         .iter()
         .chain(LOOP_CONTEXT_TOOLS.iter())
@@ -502,6 +504,10 @@ fn decide_oxbot_tool(tool: &str, input: &Value) -> Option<Verdict> {
         .chain(tools::CALENDAR_TOOLS.iter())
         .chain(tools::NOTES_TOOLS.iter())
         .chain(tools::MEALS_TOOLS.iter())
+        .chain(tools::DOC_TOOLS.iter())
+        .chain(tools::LIST_TOOLS.iter())
+        .chain(tools::LOG_TOOLS.iter())
+        .chain(tools::PLAN_TOOLS.iter())
         .any(|t| tool == tools::full_name(t))
     {
         return Some(Verdict::Allow);
@@ -2336,6 +2342,21 @@ mod tests {
                 let verdict = decide(&spec.name, &json!({}), ctx(), |_| None);
                 assert!(matches!(verdict, Verdict::Allow), "{name}: {verdict:?}");
             }
+        }
+    }
+
+    #[test]
+    fn a_bots_page_tools_run_without_asking() {
+        // A Calorie Tracker's log_add was refused here once: each tool
+        // that keeps a bot's page must run.
+        for tool in tools::DOC_TOOLS
+            .iter()
+            .chain(tools::LIST_TOOLS)
+            .chain(tools::LOG_TOOLS)
+            .chain(tools::PLAN_TOOLS)
+        {
+            let verdict = decide(&tools::full_name(tool), &json!({}), ctx(), |_| None);
+            assert!(matches!(verdict, Verdict::Allow), "{tool}: {verdict:?}");
         }
     }
 
