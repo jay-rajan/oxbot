@@ -478,9 +478,10 @@ impl Hub {
         mode: GateMode,
         page_url: Option<&str>,
     ) -> Result<Option<Decision>, HubError> {
-        if request.tool != crate::tools::full_name(policy::PAGE_STEPS_TOOL)
-            || mode != GateMode::Live
-        {
+        let several = [policy::PAGE_STEPS_TOOL, policy::BROWSE_TOOL]
+            .iter()
+            .any(|t| request.tool == crate::tools::full_name(t));
+        if !several || mode != GateMode::Live {
             return Ok(None);
         }
         let Some(no) = self.steps_not_allowed(page_url) else {

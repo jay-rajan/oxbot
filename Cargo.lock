@@ -3309,6 +3309,7 @@ dependencies = [
  "psl",
  "pulldown-cmark",
  "quick-xml",
+ "reqwest",
  "rusqlite",
  "rustls",
  "serde",

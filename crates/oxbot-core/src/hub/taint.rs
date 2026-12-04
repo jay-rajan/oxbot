@@ -95,6 +95,7 @@ pub(super) fn untrusted_tool(name: &str, page: Option<&(String, String)>) -> Opt
                     | "read_pages"
                     | "read_document"
                     | "page_steps"
+                    | "browse"
             )
         });
     if page_tool || name.starts_with(&format!("mcp__{MCP_SERVER_NAME}__")) {

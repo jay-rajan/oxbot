@@ -75,6 +75,8 @@ bytes.workspace = true
 rustls.workspace = true
 futures-util.workspace = true
 tokio-util.workspace = true
+# The navigator's live test calls the browser's endpoint and Vertex.
+reqwest.workspace = true
 
 [lints]
 workspace = true

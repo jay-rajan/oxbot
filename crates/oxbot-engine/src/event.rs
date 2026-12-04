@@ -237,6 +237,8 @@ pub enum CallKind {
     Judge,
     /// A question about one stored web page (`ask_page`).
     PageQuestion,
+    /// A step of the browsing helper (`browse`): one move on a page.
+    Navigate,
 }
 
 impl CallKind {
@@ -249,6 +251,7 @@ impl CallKind {
             Self::Reflection => "reflection",
             Self::Judge => "judge",
             Self::PageQuestion => "page_question",
+            Self::Navigate => "navigate",
         }
     }
 }

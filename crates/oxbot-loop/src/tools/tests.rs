@@ -59,6 +59,7 @@ fn order_is_fixed_and_side_effects_known() {
             "mcp__oxbot__query_rows",
             "mcp__oxbot__read_pages",
             "mcp__oxbot__page_steps",
+            "mcp__oxbot__browse",
             "mcp__oxbot__read_document",
         ]
     );
@@ -70,6 +71,9 @@ fn order_is_fixed_and_side_effects_known() {
     );
     assert!(!r.get("mcp__oxbot__read_pages").unwrap().side_effect);
     assert!(r.get("mcp__oxbot__page_steps").unwrap().side_effect);
+    // The browsing helper clicks through pages: it changes things too.
+    assert_eq!(r.get("mcp__oxbot__browse").unwrap().kind, ToolKind::Drive);
+    assert!(r.get("mcp__oxbot__browse").unwrap().side_effect);
     assert!(!r.get("mcp__oxbot__read_document").unwrap().side_effect);
     // Small scripts, for every bot: oxbot runs them, after the person's yes.
     assert_eq!(

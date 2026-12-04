@@ -34,7 +34,7 @@ use crate::gate::{GateCheck, Gated};
 
 /// How one step ended.
 #[derive(Debug)]
-enum StepDone {
+pub(crate) enum StepDone {
     /// It ran.
     Ran,
     /// The browser tool said it failed.
@@ -59,17 +59,32 @@ async fn step(
     tool: &str,
     args: Value,
 ) -> StepDone {
+    step_text(gate, env, parent, n, tool, args).await.0
+}
+
+/// [`step`], with what the browser tool said (empty if it didn't run).
+pub(crate) async fn step_text(
+    gate: &GateCheck,
+    env: &ToolEnv<'_>,
+    parent: &str,
+    n: usize,
+    tool: &str,
+    args: Value,
+) -> (StepDone, String) {
     let Some(browser) = env.browser else {
-        return StepDone::Failed("This bot has no browser right now.".to_owned());
+        return (
+            StepDone::Failed("This bot has no browser right now.".to_owned()),
+            String::new(),
+        );
     };
     let name = format!("{BROWSER_PREFIX}{tool}");
     let id = format!("{parent}~{n}");
     match gate.check_quiet(&name, &args, &id, env.cancel).await {
-        None => return StepDone::Stopped,
+        None => return (StepDone::Stopped, String::new()),
         Some(Gated::Run(_)) => {}
-        Some(Gated::Denied(why)) => return StepDone::Denied(why),
-        Some(Gated::WouldAsk(what)) => return StepDone::WouldAsk(what),
-        Some(Gated::Simulated(text)) => return StepDone::Simulated(text),
+        Some(Gated::Denied(why)) => return (StepDone::Denied(why), String::new()),
+        Some(Gated::WouldAsk(what)) => return (StepDone::WouldAsk(what), String::new()),
+        Some(Gated::Simulated(text)) => return (StepDone::Simulated(text), String::new()),
     }
     let _ = env
         .events
@@ -84,7 +99,7 @@ async fn step(
         .await;
     let out = tokio::select! {
         r = browser.call(tool, args) => r,
-        () = env.cancel.cancelled() => return StepDone::Stopped,
+        () = env.cancel.cancelled() => return (StepDone::Stopped, String::new()),
     };
     let (text, failed) = match out {
         Ok(out) => (out.text, out.is_error),
@@ -102,15 +117,15 @@ async fn step(
         })
         .await;
     if failed {
-        StepDone::Failed(super::short_error(&text))
+        (StepDone::Failed(super::short_error(&text)), text)
     } else {
-        StepDone::Ran
+        (StepDone::Ran, text)
     }
 }
 
 /// The selected tab's id, asking the browser tool for its pages when the
 /// session doesn't know it yet (the browser tool needs it for every step).
-async fn page_id(gate: &GateCheck, env: &ToolEnv<'_>, parent: &str) -> Option<u32> {
+pub(crate) async fn page_id(gate: &GateCheck, env: &ToolEnv<'_>, parent: &str) -> Option<u32> {
     let known = env
         .pages
         .lock()
@@ -127,7 +142,7 @@ async fn page_id(gate: &GateCheck, env: &ToolEnv<'_>, parent: &str) -> Option<u3
 }
 
 /// The selected tab's address, as last known.
-fn current_url(env: &ToolEnv<'_>) -> Option<String> {
+pub(crate) fn current_url(env: &ToolEnv<'_>) -> Option<String> {
     env.pages
         .lock()
         .unwrap_or_else(PoisonError::into_inner)

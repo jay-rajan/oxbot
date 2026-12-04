@@ -392,16 +392,24 @@ impl ToolService {
         }
         if kind == ToolKind::Drive {
             debug_assert_eq!(permit.tool_use_id(), call.id);
-            let outcome = if call.name == crate::tools::read_pages::READ_PAGES {
-                crate::tools::drive::read_pages(call, &self.gate, &env).await
-            } else if call.name == crate::tools::gdocs::READ_DOCUMENT {
-                crate::tools::drive::read_document(call, &self.gate, &env).await
-            } else {
-                crate::tools::drive::page_steps(call, &self.gate, &env).await
-            };
-            return Ok(Dispatched::Ran(outcome));
+            return Ok(Dispatched::Ran(self.drive(call, ctx, &env).await));
         }
         Ok(Dispatched::Ran(self.tools.run(call, permit, &env).await))
+    }
+
+    /// The tools that drive the browser themselves: `read_pages`,
+    /// `read_document`, `browse` and `page_steps`.
+    async fn drive(&self, call: &ToolCall, ctx: &CallCtx<'_>, env: &ToolEnv<'_>) -> ToolOutcome {
+        if call.name == crate::tools::read_pages::READ_PAGES {
+            crate::tools::drive::read_pages(call, &self.gate, env).await
+        } else if call.name == crate::tools::gdocs::READ_DOCUMENT {
+            crate::tools::drive::read_document(call, &self.gate, env).await
+        } else if call.name == crate::tools::browse::BROWSE {
+            let helper = self.helper(ctx);
+            crate::tools::browse::browse(call, &self.gate, env, &helper).await
+        } else {
+            crate::tools::drive::page_steps(call, &self.gate, env).await
+        }
     }
 
     /// A caller for helper requests within the turn (`ask_page`): the

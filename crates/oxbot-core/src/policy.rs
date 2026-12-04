@@ -342,7 +342,7 @@ pub const ASK_USER_TOOL: &str = "ask_user";
 /// to-do list and progress notes, stored results read back, and the page
 /// tools over stored snapshots. They change nothing outside oxbot, so they
 /// run; the gate still sees every call.
-pub const LOOP_CONTEXT_TOOLS: [&str; 11] = [
+pub const LOOP_CONTEXT_TOOLS: [&str; 12] = [
     "update_todo",
     "note_progress",
     "read_result",
@@ -354,6 +354,7 @@ pub const LOOP_CONTEXT_TOOLS: [&str; 11] = [
     READ_PAGES_TOOL,
     PAGE_STEPS_TOOL,
     READ_DOCUMENT_TOOL,
+    BROWSE_TOOL,
 ];
 
 /// `read_pages`: several pages read with the bot's script, on sealed
@@ -366,6 +367,10 @@ pub const READ_DOCUMENT_TOOL: &str = "read_document";
 /// `page_steps`: several steps on the page at once, each asked of the gate
 /// as itself. Not on websites with fine-grained control (the hub checks).
 pub const PAGE_STEPS_TOOL: &str = "page_steps";
+/// `browse`: the browsing helper drives the browser for the bot, each move
+/// asked of the gate as itself; like `page_steps`, not on websites with
+/// fine-grained control (the hub checks).
+pub const BROWSE_TOOL: &str = "browse";
 /// `run_program`: a small script oxbot runs in the bot's folder, in
 /// macOS's sandbox (its folder only, no internet): a card first.
 pub const RUN_PROGRAM_TOOL: &str = "run_program";

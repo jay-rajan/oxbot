@@ -9,6 +9,7 @@
 //! result is stored and shown in part. Stored results are read back by
 //! handle (`r12`) with `read_result` and the page tools.
 
+pub mod browse;
 pub mod browser;
 pub mod control;
 pub(crate) mod drive;
@@ -255,6 +256,11 @@ impl ToolRegistry {
             });
             entries.push(ToolEntry {
                 spec: steps::spec(),
+                kind: ToolKind::Drive,
+                side_effect: true,
+            });
+            entries.push(ToolEntry {
+                spec: browse::spec(),
                 kind: ToolKind::Drive,
                 side_effect: true,
             });
