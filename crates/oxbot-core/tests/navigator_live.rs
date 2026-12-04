@@ -299,6 +299,7 @@ async fn navigator_models_on_real_websites() {
                     start: Some(task.start.to_owned()),
                     report: Some(task.report.to_owned()),
                     steps: 15,
+                    ..Brief::default()
                 };
                 let started = Instant::now();
                 let (done, url) = run_standalone(&brief, native, &caller, &work).await;

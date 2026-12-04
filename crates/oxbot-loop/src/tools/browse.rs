@@ -35,6 +35,8 @@ pub const BROWSE: &str = "mcp__oxbot__browse";
 /// How the helper's requests start: the Router sends them to the
 /// navigator model.
 pub const NAVIGATOR_MARK: &str = "[oxbot] Navigator";
+/// How a retry's requests start: the Router sends them to a stronger model.
+pub const NAVIGATOR_RETRY_MARK: &str = "[oxbot] Navigator retry";
 /// The most of the current page a step sees.
 pub const PAGE_TOKENS: u64 = 3_500;
 /// Steps when the brief names none, and the most it may.
@@ -99,7 +101,7 @@ pub fn spec() -> ToolSpec {
 }
 
 /// A brief, read from `browse`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Brief {
     /// What to find or do.
     pub goal: String,
@@ -109,6 +111,8 @@ pub struct Brief {
     pub report: Option<String>,
     /// Most moves.
     pub steps: usize,
+    /// A retry's: the moves of the first try, which didn't finish.
+    pub earlier: Vec<String>,
 }
 
 /// Reads `browse`'s arguments.
@@ -143,6 +147,7 @@ pub fn parse_brief(args: &Value) -> Result<Brief, String> {
         start,
         report: text("report"),
         steps,
+        earlier: Vec::new(),
     })
 }
 
@@ -374,6 +379,10 @@ pub struct Run {
     pub log: Vec<String>,
     /// Model requests made.
     pub requests: u32,
+    /// It didn't finish in a way a stronger model may do better (out of
+    /// moves, stuck, no usable moves): never one that needs the person, was
+    /// refused or was stopped.
+    pub retryable: bool,
 }
 
 impl Run {
@@ -420,6 +429,13 @@ fn step_prompt(
     if let Some(r) = &brief.report {
         let _ = writeln!(p, "Report: {r}");
     }
+    if !brief.earlier.is_empty() {
+        let _ = writeln!(
+            p,
+            "A first try didn't finish. Its moves: {}. Don't repeat what didn't work; try another way.",
+            brief.earlier.join("; ")
+        );
+    }
     if log.is_empty() {
         p.push_str("Your moves so far: none.\n");
     } else {
@@ -442,6 +458,10 @@ fn step_prompt(
 
 /// Runs `brief` with `helper` choosing the moves. Pure of the session: the
 /// caller turns the run into the bot's answer.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one loop: read the page, ask for a move, make it, each case in turn"
+)]
 pub(crate) async fn run(
     brief: &Brief,
     parent: &str,
@@ -493,10 +513,11 @@ pub(crate) async fn run(
         }
         let prompt = step_prompt(brief, &run.log, &finds, &url, &page);
         run.requests += 1;
-        let m = match ask_move(helper, prompt, &mut bad).await {
+        let m = match ask_move(helper, prompt, !brief.earlier.is_empty(), &mut bad).await {
             Ok(Some(m)) => m,
             Ok(None) => continue,
-            Err(why) => {
+            Err((why, retryable)) => {
+                run.retryable = retryable;
                 run.stopped = Some(why);
                 return run;
             }
@@ -508,6 +529,7 @@ pub(crate) async fn run(
                 return run;
             }
             Move::Stuck(why) => {
+                run.retryable = true;
                 run.log.push(line);
                 run.stopped = Some(if why.is_empty() {
                     "it was stuck".to_owned()
@@ -544,6 +566,7 @@ pub(crate) async fn run(
             },
         }
     }
+    run.retryable = true;
     run.stopped = Some(format!(
         "it used all {} of its moves before reaching the goal; give it a narrower brief or more steps",
         brief.steps
@@ -574,22 +597,35 @@ async fn look(
     Ok((text, url, trimmed, page))
 }
 
-/// Asks `helper` for the next move: `None` for a reply that isn't one
-/// (counted in `bad`); why the run ends when it can't go on.
+/// Asks `helper` for the next move (a retry's instructions say so, for
+/// the Router): `None` for a reply that isn't one (counted in `bad`); why
+/// the run ends when it can't go on, and whether a retry may do better.
 async fn ask_move(
     helper: &dyn ModelCaller,
     prompt: String,
+    retry: bool,
     bad: &mut usize,
-) -> Result<Option<Move>, String> {
-    let messages = vec![Message::system(NAVIGATE_V1), Message::user(prompt)];
+) -> Result<Option<Move>, (String, bool)> {
+    let system = if retry {
+        format!(
+            "{NAVIGATOR_RETRY_MARK}.{}",
+            &NAVIGATE_V1[NAVIGATOR_MARK.len() + 1..]
+        )
+    } else {
+        NAVIGATE_V1.to_owned()
+    };
+    let messages = vec![Message::system(system), Message::user(prompt)];
     let reply = match helper.call(CallKind::Navigate, messages, MOVE_TOKENS).await {
         Ok(reply) => reply,
-        Err(err) if err.kind == ErrorKind::Cancelled => return Err("it was stopped".to_owned()),
+        Err(err) if err.kind == ErrorKind::Cancelled => {
+            return Err(("it was stopped".to_owned(), false));
+        }
         Err(err) => {
-            return Err(format!(
+            let why = format!(
                 "its model didn't answer ({})",
                 err.message.chars().take(160).collect::<String>()
-            ));
+            );
+            return Err((why, false));
         }
     };
     match parse_move(&reply) {
@@ -600,7 +636,7 @@ async fn ask_move(
         Err(why) => {
             *bad += 1;
             if *bad > BAD_REPLIES {
-                Err(format!("its model didn't answer with a move ({why})"))
+                Err((format!("its model didn't answer with a move ({why})"), true))
             } else {
                 Ok(None)
             }
@@ -687,7 +723,29 @@ pub(crate) async fn browse(
     if env.browser.is_none() {
         return ToolOutcome::note("[tool error] This bot has no browser right now.", true);
     }
-    let run = run(&brief, &call.id, gate, env, helper).await;
+    let mut done = run(&brief, &call.id, gate, env, helper).await;
+    if done.retryable {
+        // Once more on a stronger model (the Router reads the mark), told
+        // what the first try did.
+        let again = Brief {
+            earlier: done.log.clone(),
+            ..brief.clone()
+        };
+        let second = run(&again, &format!("{}r", call.id), gate, env, helper).await;
+        tracing::info!(
+            finished = second.report.is_some(),
+            "the browsing helper's retry ran"
+        );
+        let mut log = std::mem::take(&mut done.log);
+        log.push("(tried again on a stronger model)".to_owned());
+        log.extend(second.log);
+        done = Run {
+            log,
+            requests: done.requests + second.requests,
+            ..second
+        };
+    }
+    let run = done;
     let url = current_url(env).unwrap_or_default();
     tracing::info!(
         moves = run.log.len(),
@@ -834,6 +892,28 @@ mod tests {
         assert_eq!(
             move_key(&Move::Click("a_1".into()), a),
             move_key(&Move::Click("b_7".into()), b)
+        );
+    }
+
+    #[test]
+    fn a_retry_is_marked_for_the_router_and_told_the_first_try() {
+        let retry = format!(
+            "{NAVIGATOR_RETRY_MARK}.{}",
+            &NAVIGATE_V1[NAVIGATOR_MARK.len() + 1..]
+        );
+        assert!(
+            retry.starts_with("[oxbot] Navigator retry. You drive a web browser"),
+            "{retry}"
+        );
+        let brief = Brief {
+            goal: "Find the hours".into(),
+            earlier: vec!["click 1_2 (link \"Hours\")".into()],
+            ..Brief::default()
+        };
+        let p = step_prompt(&brief, &[], &[], "https://x.example/", "");
+        assert!(
+            p.contains("A first try didn't finish. Its moves: click 1_2 (link \"Hours\")."),
+            "{p}"
         );
     }
 
