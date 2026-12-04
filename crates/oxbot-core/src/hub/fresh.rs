@@ -539,6 +539,48 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_old_session_ending_late_leaves_the_new_one_alone() {
+        // After a wrap-up the old session closes and a fresh one starts at
+        // once; the old one's end, coming after, crashed the home (Dec 4).
+        use oxbot_engine::Resume;
+        let tmp = tempfile::tempdir().unwrap();
+        let hub = hub(tmp.path());
+        let shop = BotId::new("shop").unwrap();
+        let fake = || {
+            let (tx, _rx) = tokio::sync::mpsc::unbounded_channel();
+            super::super::session::new_runtime(
+                Box::new(FakeSession(tx)),
+                None,
+                &Resume::New("s2".into()),
+                None,
+                std::collections::BTreeMap::new(),
+            )
+        };
+        let old = fake();
+        let (events, rx) = tokio::sync::mpsc::channel(4);
+        let pump = tokio::spawn(Arc::clone(&hub).pump(shop.clone(), old.run_id, rx));
+        hub.runtimes.lock().await.insert(shop.clone(), old);
+        hub.stop_session(&shop).await;
+        let new = fake();
+        let new_id = new.run_id;
+        hub.runtimes.lock().await.insert(shop.clone(), new);
+        drop(events);
+        pump.await.unwrap();
+        assert_eq!(
+            hub.runtimes.lock().await.get(&shop).map(|r| r.run_id),
+            Some(new_id),
+            "the new session stays"
+        );
+
+        // Its own end still clears it.
+        let (events, rx) = tokio::sync::mpsc::channel(4);
+        let pump = tokio::spawn(Arc::clone(&hub).pump(shop.clone(), new_id, rx));
+        drop(events);
+        pump.await.unwrap();
+        assert!(!hub.runtimes.lock().await.contains_key(&shop));
+    }
+
+    #[tokio::test]
     async fn before_the_home_sleeps_open_conversations_wrap_up_and_close() {
         use oxbot_engine::{EngineEvent, Resume};
         let tmp = tempfile::tempdir().unwrap();

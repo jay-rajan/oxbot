@@ -215,8 +215,8 @@ impl Hub {
                 kind,
             )?;
         }
-        tokio::spawn(Arc::clone(self).pump(bot.id.clone(), events));
         let mut runtime = new_runtime(session, browser, &resume, taint, visited);
+        tokio::spawn(Arc::clone(self).pump(bot.id.clone(), runtime.run_id, events));
         runtime.engine = kind;
         runtime.gate_mode = gate_mode;
         Ok(runtime)
@@ -351,7 +351,7 @@ impl Hub {
 
     /// Turns one bot's engine events into stored events until its session
     /// ends.
-    async fn pump(self: Arc<Self>, bot: BotId, mut events: mpsc::Receiver<EngineEvent>) {
+    pub(super) async fn pump(self: Arc<Self>, bot: BotId, run_id: u64, mut events: mpsc::Receiver<EngineEvent>) {
         let mut started = false;
         while let Some(event) = events.recv().await {
             if let Err(err) = self.handle(&bot, event, &mut started).await {
@@ -359,10 +359,18 @@ impl Hub {
             }
         }
 
-        // The session ended (its engine stopped it).
+        // The session ended (its engine stopped it). A newer session may
+        // already have taken its place (a fresh start after a wrap-up): that
+        // one is left alone.
+        let removed = {
+            let mut runtimes = self.runtimes.lock().await;
+            if runtimes.get(&bot).is_some_and(|r| r.run_id != run_id) {
+                return;
+            }
+            runtimes.remove(&bot)
+        };
         self.deny_open_approvals(&bot);
         self.cancel_sign_ins(&bot);
-        let removed = self.runtimes.lock().await.remove(&bot);
         let was_busy = removed.is_some_and(|mut r| {
             Self::release_browser(&bot, &mut r);
             r.busy
@@ -616,7 +624,9 @@ pub(super) fn new_runtime(
     taint: Option<String>,
     visited: BTreeMap<String, Visit>,
 ) -> Runtime {
+    static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let mut runtime = Runtime {
+        run_id: RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         page_before: None,
         page_check: false,
         session,

@@ -686,7 +686,12 @@ impl Hub {
         };
         let mut runtimes = self.runtimes.lock().await;
         let Some(runtime) = runtimes.get_mut(&bot.id) else {
-            unreachable!("inserted above, and only this call may touch the bot meanwhile");
+            // Its session closed meanwhile: say so, never crash the home.
+            drop(runtimes);
+            tracing::warn!(bot = %bot.id, "its session closed before the message reached it");
+            let why = "The bot's AI helper stopped before your message reached it. Please send it again.";
+            self.turn_failed(&bot.id, why)?;
+            return Err(HubError::EngineNotReady(why.to_owned()));
         };
         if let Err(err) = runtime.session.send(turn).await {
             runtimes.remove(&bot.id);

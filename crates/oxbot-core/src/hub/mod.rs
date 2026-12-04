@@ -252,6 +252,8 @@ pub enum HubError {
 
 /// A bot's running engine session, and what oxbot knows about its turn.
 struct Runtime {
+    /// This session's number: an old session's end never removes a newer one.
+    run_id: u64,
     session: Box<dyn Session>,
     /// The engine running it.
     engine: EngineKind,
