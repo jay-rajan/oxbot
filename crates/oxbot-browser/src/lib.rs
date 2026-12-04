@@ -18,6 +18,7 @@ pub mod docfetch;
 pub mod linkcheck;
 mod element;
 pub mod netguard;
+pub mod opened;
 pub mod sealed;
 pub mod trial;
 pub mod visits;

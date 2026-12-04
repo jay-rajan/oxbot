@@ -107,15 +107,18 @@ impl Hub {
             .map(|r| r.origin.clone())
             .unwrap_or_default();
         let asker = self.person_viewer(origin.asker());
-        // A link goes on the page only once it opens: checked now, before
-        // the family sees the plan, not after the turn.
+        // A link goes on the page only once the bot has opened it in its
+        // browser and it opens: checked now, before the family sees the
+        // plan, not after the turn.
         let page_tool = [
             tools::CALENDAR_TOOLS, tools::LIST_TOOLS, tools::LOG_TOOLS, tools::PLAN_TOOLS, tools::DOC_TOOLS,
             tools::MEALS_TOOLS,
         ]
         .iter()
         .any(|set| set.contains(&tool));
-        if page_tool && let Some(why) = super::links::refuse_broken(&text("link")).await {
+        if page_tool
+            && let Some(why) = self.refuse_new_links(bot, args).await
+        {
             return (false, why);
         }
         match tool {

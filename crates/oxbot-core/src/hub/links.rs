@@ -160,7 +160,73 @@ pub(super) async fn refuse_broken(link: &str) -> Option<String> {
     ))
 }
 
+/// Every web address in a tool call's arguments: its `link`s and any in
+/// its text.
+fn links_in_args(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::String(text) => {
+            for url in urls_in(text) {
+                if !out.contains(&url) {
+                    out.push(url);
+                }
+            }
+        }
+        Value::Object(map) => map.values().for_each(|x| links_in_args(x, out)),
+        Value::Array(list) => list.iter().for_each(|x| links_in_args(x, out)),
+        _ => {}
+    }
+}
+
+/// Why a new link can't go on `bot`'s page: its browser never landed on
+/// it. None when it did.
+fn refuse_unopened(bot: &BotId, link: &str) -> Option<String> {
+    (!oxbot_browser::opened::was_opened(bot.as_str(), link)).then(|| {
+        format!(
+            "Not saved: {link} wasn't opened in your browser, or it opened with an error (\"Oops\", \
+             \"something went wrong\", \"not found\"). Open it, check it's the right page (not an error, \
+             a sign-in wall or a home page), and save it with the address the browser shows; or find another \
+             page that works; or save the item without a link."
+        )
+    })
+}
+
 impl Hub {
+    /// Why a page tool's call can't be saved as it is: a link in it that
+    /// isn't on the page yet was never opened in `bot`'s browser, or
+    /// surely doesn't open. Links already on the page pass (they were
+    /// checked when they went on).
+    pub(super) async fn refuse_new_links(&self, bot: &BotId, args: &Value) -> Option<String> {
+        if super::trials::is_trial(bot) {
+            return None;
+        }
+        let mut links = Vec::new();
+        links_in_args(args, &mut links);
+        if links.is_empty() {
+            return None;
+        }
+        let mut on_page = Vec::new();
+        if let Some(view) = self
+            .bot(bot.as_str())
+            .ok()
+            .and_then(|b| std::fs::read_to_string(b.view_data_file()).ok())
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        {
+            page_links(&view, &mut on_page);
+            let mut in_text = Vec::new();
+            links_in_args(&view, &mut in_text);
+            on_page.extend(in_text);
+        }
+        for link in links.iter().filter(|l| !on_page.contains(l)) {
+            if let Some(why) = refuse_unopened(bot, link) {
+                return Some(why);
+            }
+            if let Some(why) = refuse_broken(link).await {
+                return Some(why);
+            }
+        }
+        None
+    }
+
     /// After `bot`'s turn: checks the links in its replies this turn and on
     /// its page, in the background. Practice runs aren't checked.
     pub(super) fn check_links(self: &Arc<Self>, bot: &BotId, origin: ChainOrigin) {
@@ -306,6 +372,23 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_link_the_bot_never_opened_is_refused() {
+        let bot = BotId::new("study-planner-links-test").unwrap();
+        let args = json!({"day": "Dec 8", "title": "Fractions practice", "link": "https://www.khanacademy.org/math/made-up-unit"});
+        let mut links = Vec::new();
+        links_in_args(&args, &mut links);
+        assert_eq!(links, vec!["https://www.khanacademy.org/math/made-up-unit"]);
+        let why = refuse_unopened(&bot, &links[0]).unwrap();
+        assert!(why.contains("wasn't opened in your browser"), "{why}");
+        oxbot_browser::opened::note_landed(bot.as_str(), "https://khanacademy.org/math/made-up-unit/");
+        assert!(refuse_unopened(&bot, &links[0]).is_none());
+        // Links in an item's text count too.
+        let mut links = Vec::new();
+        links_in_args(&json!({"details": "Watch https://youtu.be/abc then do 10 questions."}), &mut links);
+        assert_eq!(links, vec!["https://youtu.be/abc"]);
+    }
 
     #[tokio::test]
     async fn a_link_that_doesnt_open_is_refused_before_it_reaches_the_page() {

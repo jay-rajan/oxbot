@@ -117,6 +117,9 @@ const namedAs = (snapshotName, names) => {
     return (want.length >= 12 && have.includes(head(want))) || (have.length >= 12 && want.includes(head(have)));
   });
 };
+// What a page that loaded but failed says.
+const ERROR_PAGE =
+  /\boops\b|something went wrong|(an|there (is|was) an?) error|error occurred|page not found|page (isn't|is not|is no longer) available|no longer available|(page|content) (doesn't|does not|could not be|couldn't be) (exist|found)|\b404\b/i;
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export class Adapter {
@@ -212,7 +215,15 @@ export class Adapter {
     page.on("requestfinished", (request) => loading.delete(request));
     page.on("requestfailed", (request) => loading.delete(request));
     page.on("framenavigated", (frame) => {
-      if (frame === page.mainFrame()) this.invalidate(page);
+      if (frame !== page.mainFrame()) return;
+      this.invalidate(page);
+      // Where the tab landed (after redirects, or an in-app move): a bot
+      // may put a link on its page only once it has opened it.
+      if (!this.paused && !this.closing) {
+        const url = frame.url().slice(0, 2000);
+        this.onEvent({ event: "net", kind: "landed", tab: String(id), url });
+        void this.checkLanded(page, id, url);
+      }
     });
     page.on("close", () => {
       this.invalidate(page);
@@ -277,6 +288,24 @@ export class Adapter {
         `${id}: ${clean(await page.title().catch(() => ""))} (${clean(page.url())})${id === this.active ? " [selected]" : ""}`,
       );
     return `## Pages\n${rows.join("\n")}`;
+  }
+  // A page that loaded but shows an error ("Oops, there is an error",
+  // "Something went wrong", "Page not found") isn't one a bot may link:
+  // once it settles, its title, headings and opening text are read.
+  async checkLanded(page, id, url) {
+    await this.settle(page);
+    if (page.isClosed() || page.url().slice(0, 2000) !== url) return;
+    const shown = await page
+      .evaluate(() =>
+        [
+          document.title,
+          ...Array.from(document.querySelectorAll("h1, h2, [role=alert]"), (e) => e.innerText),
+          (document.body?.innerText ?? "").slice(0, 400),
+        ].join("\n"),
+      )
+      .catch(() => "");
+    if (ERROR_PAGE.test(shown))
+      this.onEvent({ event: "net", kind: "error_page", tab: String(id), url });
   }
   // After a click or a key press, waits for the page to settle: its
   // network quiet, then its content unchanged for 3/4 of a second (a
