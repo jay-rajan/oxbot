@@ -238,7 +238,10 @@ impl Hub {
     }
 
     /// Tells those who see `bot` what its turn used (the chat's footer).
+    /// With the AI from oxbot's service, the model stays unnamed: which
+    /// one answered is the service's business, not the family's.
     pub fn announce_meter(&self, bot: &BotId, model: &str, requests: u32, cost_usd: f64) {
+        let model = if self.config.ai_from_service { "AI" } else { model };
         self.announce(ServerMsg::Meter {
             bot: bot.to_string(),
             model: model.to_owned(),
