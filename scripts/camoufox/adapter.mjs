@@ -111,6 +111,8 @@ const namedAs = (snapshotName, names) => {
     const have = looseName(raw);
     if (!have) return false;
     if (have === want) return true;
+    // A page may run cells' text together ("SuMoTu" for "Su Mo Tu").
+    if (have.replace(/ /g, "") === want.replace(/ /g, "")) return true;
     const head = (text) => text.slice(0, 30);
     return (want.length >= 12 && have.includes(head(want))) || (have.length >= 12 && want.includes(head(have)));
   });

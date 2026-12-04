@@ -420,11 +420,11 @@ impl Hub {
                         };
                         let same_kind = same_role(label_role, &role);
                         // The snapshot gave it no name (a list's cell, as in
-                        // Gmail), the page shows the same kind of element and
-                        // names it: judged by the page's name, like any other.
+                        // Gmail; a calendar's row of days), the page shows the
+                        // same kind of element and names it: judged by the
+                        // page's name, like any other (a change word still asks).
                         if shown
                             && same_kind
-                            && READ_ROLES.contains(&role.as_str())
                             && label_name.trim().is_empty()
                             && !name.trim().is_empty()
                         {
@@ -837,8 +837,12 @@ fn same_role(snapshot: &str, live: &str) -> bool {
 /// to [`MAX_NAME`] characters) is the element's own name.
 fn same_name(label: &str, name: &str) -> bool {
     let words = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    // The page's text may run cells together ("SuMoTu" for "Su Mo Tu").
+    let bare = |t: &str| t.chars().filter(|c| !c.is_whitespace()).collect::<String>();
     let (label, name) = (words(label), words(name));
-    label == name || (label.chars().count() >= MAX_NAME && name.starts_with(&label))
+    label == name
+        || (!label.is_empty() && bare(&label) == bare(&name))
+        || (label.chars().count() >= MAX_NAME && name.starts_with(&label))
 }
 
 /// Names longer than this may be cut in a label.
@@ -886,5 +890,13 @@ mod checkbox_tests {
         assert!(hint.contains("uid=u1"), "{hint}");
         assert!(row_for_checkbox(&labels["u3"], "u3", &labels).is_none());
         assert!(row_for_checkbox(&labels["u1"], "u1", &labels).is_none());
+    }
+
+    #[test]
+    fn a_name_the_page_runs_together_is_the_same_name() {
+        assert!(same_name("Su Mo Tu We Th Fr Sa", "SuMoTuWeThFrSa"));
+        assert!(same_name("Skills  practised", "Skills practised"));
+        assert!(!same_name("Delete", "Download"));
+        assert!(!same_name("", "Anything"), "no name isn't any name");
     }
 }
