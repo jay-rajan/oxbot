@@ -44,6 +44,8 @@ function splitKey(body) {
     const c = body[i];
     if (quote) {
       if (c === "\\" && quote === '"') i++;
+      // YAML writes an apostrophe inside single quotes as two: I''m.
+      else if (quote === "'" && c === "'" && body[i + 1] === "'") i++;
       else if (c === quote) quote = null;
     } else if (c === '"' || (c === "'" && i === 0)) quote = c;
     else if (c === "[") depth++;

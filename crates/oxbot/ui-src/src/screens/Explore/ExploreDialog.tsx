@@ -1,12 +1,13 @@
 // Explore: ready-made bots from the home computer, by shelf. Tapping one
 // shows what it does, what it uses and what it asks first; the person can
-// change its name and instructions, then add it (made as New bot does,
+// change its name, then add it (made as New bot does; its instructions are
+// oxbot's and never shown,
 // shared with the family; its settings can change who sees it). One the
 // family already has says what it's called now, opens it, offers the
 // ready-made bot's update when it changed, and can be added again.
 import { type FormEvent, useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { BackIcon, Button, Dialog, DialogForm, DialogFrame, Field, IconButton, Input, TextArea } from "../../components/ui";
+import { BackIcon, Button, Dialog, DialogForm, DialogFrame, Field, IconButton, Input } from "../../components/ui";
 import type { ReadyBot } from "../../net/protocol";
 import { local } from "../../state/store";
 import { PREMIUM_BOTS, premiumNote } from "../Chat/actions";
@@ -148,7 +149,6 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
   const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const locked = aiOff && !bot.manual;
   const [name, setName] = useState(bot.name);
-  const [instructions, setInstructions] = useState(bot.instructions);
   const add = (ev: FormEvent) => {
     ev.preventDefault();
     if (locked) {
@@ -156,7 +156,9 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
       return;
     }
     const n = name.trim() || bot.name;
-    send({ type: "create_bot", name: n, instructions: instructions.trim() || bot.instructions, private: false, engine: null, models: [], view: bot.view, ready: bot.key });
+    // It knows its job already (oxbot's, never shown); its own
+    // instructions start empty, for the family to add to in Bot settings.
+    send({ type: "create_bot", name: n, instructions: "", private: false, engine: null, models: [], view: bot.view, ready: bot.key });
     toast(`${n} is in your bots.`);
     onAdded();
   };
@@ -212,7 +214,7 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
                       size="sm"
                       onClick={() => {
                         send({ type: "update_ready_bot", bot: a.bot });
-                        toast(`${a.name} has the new instructions.`);
+                        toast(`${a.name} is up to date.`);
                       }}
                     >
                       Update
@@ -225,7 +227,7 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
               </li>
             ))}
           </ul>
-          {added.some((a) => a.update) ? <p className="explore-note">Update gives it this bot's latest instructions and page. Its name stays; any changes you made to its instructions are replaced.</p> : null}
+          {added.some((a) => a.update) ? <p className="explore-note">Update brings it this bot's latest know-how and page. Its name, notes and chat stay; any instructions you wrote are kept in its folder.</p> : null}
         </section>
       ) : null}
       <Field label="Name">
@@ -266,10 +268,9 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
           ))}
         </ul>
       </section>
-      <details className="explore-part explore-instr">
-        <summary>Instructions (you can change them)</summary>
-        <TextArea id="exInstr" rows={12} value={instructions} onChange={(e) => setInstructions(e.target.value)} />
-      </details>
+      <p className="explore-note" id="exYours">
+        Once it's added, tell it anything it should know as you chat, or add your own instructions in its Bot settings.
+      </p>
     </DialogForm>
   );
 }

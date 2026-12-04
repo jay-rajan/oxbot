@@ -1,6 +1,8 @@
-// Settings → Memory: what bots remember about each person, as a list to add
-// to and take from. Bots get the asker's list with each task, never their
-// name. Administrators see everyone's list; anyone else, their own.
+// Settings → Memory: the family's memory (every bot gets it with every
+// request; bots add to it too), then what bots remember about each person,
+// as lists to add to and take from. Bots get the asker's list with each
+// task, never their name. Administrators see everyone's list and change the
+// family's; anyone else sees the family's and their own.
 import { type FormEvent, useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, CloseIcon, IconButton, Input, Section, vars } from "../../components/ui";
@@ -13,6 +15,12 @@ export function MemoryTab({ hidden }: { hidden: boolean }) {
   const shown = admin ? people : people.filter((p) => p.name === you);
   return (
     <div id="setMemory" className="settings-pane" role="tabpanel" hidden={hidden}>
+      {hidden ? null : (
+        <Section className="memory-section" title="Whole family">
+          <p className="note-text">Every bot knows these, like "Arjun is allergic to peanuts" or "We shop at Costco". Bots add to it when you tell them something every bot should know.</p>
+          <FamilyList admin={admin} />
+        </Section>
+      )}
       <p className="note-text">Things bots should keep in mind when someone asks them for help, like "Vegetarian" or "Speaks Malayalam". Bots see the list of whoever is asking, never their name.</p>
       {hidden ? null : shown.map((p) => (
         <Section
@@ -69,6 +77,53 @@ function MemoryList({ person }: { person: string }) {
           Add
         </Button>
       </form>
+    </div>
+  );
+}
+
+function FamilyList({ admin }: { admin: boolean }) {
+  const { send } = useApp();
+  const items = useSel((s) => s.home.familyMemory);
+  const [text, setText] = useState("");
+  useEffect(() => {
+    send({ type: "get_family_memory" });
+  }, [send]);
+  const add = (ev: FormEvent) => {
+    ev.preventDefault();
+    const t = text.trim();
+    if (!t) return;
+    send({ type: "add_family_fact", text: t });
+    setText("");
+  };
+  return (
+    <div className="memory" data-person="family">
+      {items?.length ? (
+        <ul className="memory-list">
+          {items.map((m) => (
+            <li key={m.id}>
+              <span>
+                {m.text}
+                {m.from ? <span className="field-hint"> · from {m.from}</span> : null}
+              </span>
+              {admin ? (
+                <IconButton label={`Forget: ${m.text}`} className="memory-x" onClick={() => send({ type: "remove_family_fact", id: m.id })}>
+                  <CloseIcon />
+                </IconButton>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : items ? (
+        <p className="field-hint">Nothing yet.</p>
+      ) : null}
+      {admin ? (
+        <form className="add-site" onSubmit={add}>
+          <Input value={text} onChange={(e) => setText(e.target.value)} placeholder="Something every bot should know" aria-label="Something every bot should know" autoComplete="off" maxLength={200} />
+          <Button type="submit" disabled={!text.trim()}>
+            Add
+          </Button>
+        </form>
+      ) : null}
     </div>
   );
 }

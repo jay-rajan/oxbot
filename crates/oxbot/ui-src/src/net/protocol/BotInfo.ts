@@ -109,6 +109,12 @@ view: string | null,
  */
 page_kind: string | null, 
 /**
+ * Added from Explore: it knows its job already (oxbot's instructions,
+ * never sent), and [`BotInfo::instructions`] are only what the family
+ * added on top.
+ */
+ready_made: boolean, 
+/**
  * Who it's shared with ([`BotInfo::private`] is anything but
  * everyone).
  */

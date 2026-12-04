@@ -75,6 +75,46 @@ const requestBytes = (request) => {
   const body = request.postDataBuffer();
   return bytes + Math.min(body ? body.length : 0, MAX_POST_DATA);
 };
+// The names an element goes by now, read from the element itself: its
+// label, its shown text and all its text. (Asking the browser for the
+// element's own aria snapshot would reset the page's element ids, and the
+// click that follows would find nothing.)
+const liveNames = (locator) =>
+  locator
+    .evaluate((e) => {
+      const byIds = (e.getAttribute("aria-labelledby") || "")
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent || "")
+        .join(" ");
+      return [
+        e.getAttribute("aria-label") || "",
+        byIds,
+        e.innerText || "",
+        Array.from(e.labels || [], (label) => label.textContent || "").join(" "),
+        e.textContent || "",
+        e.getAttribute("title") || "",
+        e.getAttribute("alt") || "",
+        e.getAttribute("placeholder") || "",
+      ];
+    }, undefined, { timeout: 1000 })
+    .catch(() => null);
+// Spacing, quotes and case set aside.
+const looseName = (text) =>
+  String(text ?? "").toLowerCase().replace(/[\s"'\u2018\u2019\u201c\u201d\u2026]+/g, " ").trim();
+// Whether an element still goes by the name the snapshot gave it: the
+// same, or (for long run-together names, like an email row's subject and
+// preview) one holding the start of the other.
+const namedAs = (snapshotName, names) => {
+  const want = looseName(snapshotName);
+  if (!want) return true;
+  return names.some((raw) => {
+    const have = looseName(raw);
+    if (!have) return false;
+    if (have === want) return true;
+    const head = (text) => text.slice(0, 30);
+    return (want.length >= 12 && have.includes(head(want))) || (have.length >= 12 && want.includes(head(have)));
+  });
+};
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export class Adapter {
@@ -312,13 +352,14 @@ export class Adapter {
     const entry = this.refs.get(uid);
     if (!entry || entry.page !== this.page())
       throw new Error("Stale element uid; take a fresh snapshot");
-    const locator = entry.page.locator(`aria-ref=${entry.ref}`);
-    const expected = entry.page.getByRole(entry.role, {
-      name: entry.name,
-      exact: true,
-    });
-    const checked = locator.and(expected);
+    // Asked of this element itself, the same way the snapshot named it:
+    // looking it up by role and exact name fails on sites whose names hold
+    // quotes or long run-together text (every Gmail row).
+    const checked = entry.page.locator(`aria-ref=${entry.ref}`);
     if ((await checked.count()) !== 1)
+      throw new Error("The element changed; take a fresh snapshot");
+    const names = await liveNames(checked);
+    if (names && !namedAs(entry.name, names))
       throw new Error("The element changed; take a fresh snapshot");
     if (!entry.interactive && !anyRole)
       throw new Error("Use an interactive element from a fresh snapshot");
@@ -863,11 +904,21 @@ export class Adapter {
         const entry = this.refs.get(params.uid);
         if (!entry || entry.page.isClosed() || entry.page !== this.page())
           return { live: false };
-        const shown = await entry.page
-          .locator(`aria-ref=${entry.ref}`)
-          .and(entry.page.getByRole(entry.role, { name: entry.name, exact: true }))
-          .count();
-        return { live: true, role: entry.role, name: entry.name, shown: shown === 1 };
+        // Asked of this element itself (not looked up by name, which a
+        // page's quotes and run-together text break): whether it's
+        // visible, and the role and name the browser gives it now.
+        const loc = entry.page.locator(`aria-ref=${entry.ref}`);
+        if ((await loc.count().catch(() => 0)) !== 1)
+          return { live: true, role: entry.role, name: entry.name ?? "", shown: false };
+        const visible = await loc.isVisible().catch(() => false);
+        // The element is the one the snapshot named (its id is tied to it);
+        // its name is checked against what it shows now.
+        const names = (await liveNames(loc)) ?? [];
+        let name;
+        if (entry.name) name = namedAs(entry.name, names) ? entry.name : (names.find((n) => n.trim()) ?? "").replace(/\s+/g, " ").trim().slice(0, 160);
+        // No name of its own (a list's cell, as in Gmail): its label or text.
+        else name = (names[0] || names[2] || names[3] || "").replace(/\s+/g, " ").trim().slice(0, 160);
+        return { live: true, role: entry.role, name, shown: visible };
       }
       case "count_named":
         return this.page(params.page_url)

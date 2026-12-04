@@ -613,6 +613,8 @@ impl Hub {
         let running = self.runtimes.lock().await.contains_key(&bot.id);
         // Quiet for a long time: a new conversation (see `fresh`).
         let fresh = self.fresh_start(bot, running).await;
+        // A fresh start closed the old conversation, if one was open.
+        let running = running && self.runtimes.lock().await.contains_key(&bot.id);
         if !running {
             // Started outside the lock: the first start can take a while.
             let runtime = match self.start_session(bot, user_seq, fresh.is_some()).await {
@@ -668,11 +670,19 @@ impl Hub {
             ));
         }
         message.push_str(&self.turn_notes(bot, origin.asker()));
+        // Photos the AI may see go with the words (a smaller copy when
+        // oxbot made one), so the model sees them without opening a file.
+        let images = files
+            .iter()
+            .filter(|f| !f.private && f.kind == oxbot_protocol::AttachmentKind::Image)
+            .map(|f| bot.work_dir().join(f.readable.as_deref().unwrap_or(&f.path)))
+            .collect();
         let turn = TurnInput {
             text: message,
             user_seq,
             person: origin.asker().map(ToString::to_string),
             origin: serde_json::to_value(&origin).unwrap_or_default(),
+            images,
         };
         let mut runtimes = self.runtimes.lock().await;
         let Some(runtime) = runtimes.get_mut(&bot.id) else {

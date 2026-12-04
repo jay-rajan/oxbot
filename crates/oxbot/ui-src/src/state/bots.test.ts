@@ -29,6 +29,7 @@ function bot(id: string, name = id): BotInfo {
     helper_of: null,
     view: null,
     page_kind: null,
+    ready_made: false,
     sharing: "everyone",
     members: [],
   };

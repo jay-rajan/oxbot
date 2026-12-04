@@ -1782,7 +1782,10 @@ async fn handle(
         | ClientMsg::GetProfile
         | ClientMsg::GetMemory { .. }
         | ClientMsg::AddMemory { .. }
-        | ClientMsg::RemoveMemory { .. } => handle_own(msg, state, &viewer).await,
+        | ClientMsg::RemoveMemory { .. }
+        | ClientMsg::GetFamilyMemory
+        | ClientMsg::AddFamilyFact { .. }
+        | ClientMsg::RemoveFamilyFact { .. } => handle_own(msg, state, &viewer).await,
         other => handle_sign_ins(other, state, &viewer).await,
     }
 }
@@ -1856,6 +1859,14 @@ fn memory(
     }
 }
 
+/// The family's memory, or why not.
+fn family(items: Result<Vec<oxbot_protocol::FamilyFactInfo>, oxbot_core::hub::HubError>) -> Vec<ServerMsg> {
+    match items {
+        Ok(items) => vec![ServerMsg::FamilyMemory { items }],
+        Err(e) => reply(Err(e)),
+    }
+}
+
 fn quiet(
     done: Result<(), oxbot_core::hub::HubError>,
 ) -> Result<ServerMsg, oxbot_core::hub::HubError> {
@@ -1878,6 +1889,9 @@ async fn handle_own(msg: ClientMsg, state: &AppState, viewer: &Viewer) -> Vec<Se
         ClientMsg::RemoveMemory { person, id } => {
             memory(state.hub.remove_memory(viewer, &person, id), person)
         }
+        ClientMsg::GetFamilyMemory => family(state.hub.family_memory()),
+        ClientMsg::AddFamilyFact { text } => family(state.hub.add_family_fact(viewer, &text)),
+        ClientMsg::RemoveFamilyFact { id } => family(state.hub.remove_family_fact(viewer, id)),
         ClientMsg::GetProfile => match state.hub.profile_for(viewer) {
             Ok(Some(view)) => vec![ServerMsg::Profile(view)],
             Ok(None) => Vec::new(),
@@ -2605,6 +2619,17 @@ async fn create_bot(
     else {
         return Vec::new();
     };
+    // From Explore: the ready-made bot's own instructions stay in the
+    // catalog; the bot keeps only what the family added (an older app sends
+    // the catalog's text, which isn't theirs).
+    let builtin = ready
+        .as_deref()
+        .and_then(|key| state.hub.ready_bots().into_iter().find(|r| r.key == key))
+        .map(|r| r.instructions);
+    let instructions = match &builtin {
+        Some(b) if b.trim() == instructions.trim() => String::new(),
+        _ => instructions,
+    };
     let (name, instructions) = (name.as_str(), instructions.as_str());
     let viewer = client.viewer.clone();
     let error = |e: &dyn std::fmt::Display| {
@@ -2622,7 +2647,8 @@ async fn create_bot(
     if models.is_empty()
         && let Some((catalog, _)) = state.catalog()
     {
-        models = oxbot_core::model_lists::models_for_new_bot(&catalog, name, instructions);
+        let what = builtin.as_deref().unwrap_or(instructions);
+        models = oxbot_core::model_lists::models_for_new_bot(&catalog, name, what);
     }
     let wanted = engine.map(from_wire);
     if let Some(kind) = wanted
@@ -2674,8 +2700,9 @@ async fn create_bot(
         Ok(list) => list.into_iter().find(|b| b.id == info.id).unwrap_or(info),
         Err(_) => info,
     };
-    // A bot made with a description starts right away, as its maker.
-    if !instructions.trim().is_empty() {
+    // A bot made with a description, or from Explore, starts right away,
+    // as its maker.
+    if !instructions.trim().is_empty() || builtin.is_some() {
         tokio::spawn(send_as(
             Arc::clone(&state.hub),
             Outgoing {
@@ -2988,6 +3015,8 @@ fn forward(msg: ServerMsg, client: &mut Client) -> Option<ServerMsg> {
         | ServerMsg::ReadyBots { .. }
         // Only ever an answer to the client that asked.
         | ServerMsg::BotView { .. }
+        // Everyone in the home sees the family's memory.
+        | ServerMsg::FamilyMemory { .. }
         | ServerMsg::Error { .. } => Some(msg),
     }
 }

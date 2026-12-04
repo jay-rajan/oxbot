@@ -44,7 +44,7 @@ use oxbot_llm::{ChatModel, KeyCell};
 pub use budget::TokenBudget;
 pub use check::{
     CHECK_AFTER_CALLS, MAX_NAMED, MAX_SOURCES, SourcePage, add_source, answer_after_check,
-    has_link, link_line, needs_links, note as check_note, pages_in_result, with_sources,
+    has_link, is_list_page, link_line, needs_links, note as check_note, pages_in_result, skimmed_list, with_sources, OPEN_EACH, announces_instead, DO_IT_NOW,
     wrap_up_note,
 };
 pub use meter::{GuardQuery, LimitHit, NoLimits, UsageGuard};

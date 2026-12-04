@@ -470,16 +470,25 @@ fn refresh_ready_bots_now_and_then(
     tokio::spawn(async move {
         let http = crate::ready_bots::client();
         loop {
+            // A failed read is tried again soon (at start the network may
+            // not be up yet), not an hour later.
+            let mut wait = crate::ready_bots::EVERY;
             match crate::ready_bots::refresh(&http, &state.data_dir, source.as_deref()).await {
                 Ok(count) => {
                     tracing::info!(count, "ready-made bots up to date");
+                    // Bots from Explore that kept a copy of its instructions
+                    // take them from the catalog from now on.
+                    state.hub.split_all_instructions();
                     // Made for each viewer on the way out.
                     state.hub.announce(oxbot_protocol::ServerMsg::ReadyBots { bots: Vec::new() });
                 }
-                Err(err) => tracing::warn!(%err, "ready-made bots not refreshed"),
+                Err(err) => {
+                    tracing::warn!(%err, "ready-made bots not refreshed; trying again in 30 s");
+                    wait = std::time::Duration::from_secs(30);
+                }
             }
             tokio::select! {
-                () = tokio::time::sleep(crate::ready_bots::EVERY) => {}
+                () = tokio::time::sleep(wait) => {}
                 () = now.notified() => {}
             }
         }

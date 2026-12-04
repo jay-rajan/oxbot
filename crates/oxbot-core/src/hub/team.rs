@@ -47,6 +47,7 @@ impl Hub {
             notes: bot.as_str() == crate::bot::HOME_LEADS[2].0,
             meals: bot.as_str() == crate::bot::HOME_LEADS[1].0,
             groceries: bot.as_str() == crate::bot::HOME_LEADS[3].0,
+            add_groceries: self.bot(bot.as_str()).is_ok_and(|b| self.may_add_groceries(&b)),
             documents: self.keeps_documents(&bot),
             lists: matches!(self.page_kind(&bot).as_deref(), Some("list" | "plan")),
             logs: self.page_kind(&bot).as_deref() == Some("log"),
@@ -88,6 +89,7 @@ impl Hub {
         Box::pin(async move { self.run_tool_inner(&bot, &tool, &args).await })
     }
 
+    #[allow(clippy::too_many_lines, reason = "one arm per tool")]
     async fn run_tool_inner(
         self: &Arc<Self>,
         bot: &BotId,
@@ -114,7 +116,10 @@ impl Hub {
             tools::SAVE_HOME_AREA_TOOL => {
                 self.save_home_area_tool(bot, &asker, &text("area")).await
             }
-            tools::REMEMBER_TOOL => self.remember_tool(bot, &asker, &text("note")).await,
+            tools::REMEMBER_TOOL => {
+                let for_family = text("for").eq_ignore_ascii_case("family");
+                self.remember_tool(bot, &asker, &text("note"), for_family).await
+            }
             tools::FORGET_TOOL => self.forget_tool(bot, args.get("number").and_then(Value::as_u64)),
             tools::LIST_BOTS_TOOL => {
                 let (list, others) = self.team(bot, &asker).await;

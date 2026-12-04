@@ -19,6 +19,7 @@ impl Hub {
     pub fn ready_bots_for(&self, viewer: &Viewer) -> Vec<ReadyBot> {
         let mut ready = self.ready_bots();
         self.match_ready(&ready);
+        self.split_all_instructions();
         let visible = self.visible_ids(viewer);
         let bots: Vec<Bot> = self
             .bots
@@ -29,6 +30,8 @@ impl Hub {
             .cloned()
             .collect();
         for r in &mut ready {
+            // Its instructions are oxbot's: never sent to the app.
+            r.instructions.clear();
             r.added = bots
                 .iter()
                 .filter_map(|b| {
@@ -36,7 +39,11 @@ impl Hub {
                     Some(ReadyAdded {
                         bot: b.id.to_string(),
                         name: b.name.clone(),
-                        update: origin.version != r.version
+                        // Its instructions are always the catalog's latest;
+                        // only an older bot that kept its own copy is
+                        // offered the update (which moves it over).
+                        update: !b.own_instructions
+                            && origin.version != r.version
                             && r.version != crate::catalog::OWN
                             && self.may_manage(b.id.as_str(), viewer),
                     })
@@ -92,8 +99,109 @@ impl Hub {
         };
         self.update_bot(id, |b| {
             b.ready = Some(ReadyOrigin { key: r.key, version: r.version });
+            // Just made: its instructions are the family's own.
+            b.own_instructions = true;
         })?;
         Ok(())
+    }
+
+    /// For a bot from Explore: its ready-made bot's instructions, from the
+    /// catalog (`None` for other bots, or when the catalog no longer has
+    /// it).
+    pub(super) fn builtin_job(&self, bot: &Bot) -> Option<String> {
+        let origin = bot.ready.as_ref()?;
+        let r = self.ready_bots().into_iter().find(|r| r.key == origin.key)?;
+        Some(r.instructions)
+    }
+
+    /// What the ready-made bot `bot` came from uses (`web`, `groceries`…);
+    /// `None` for the family's own bots, or one the catalog no longer has.
+    pub(super) fn ready_uses(&self, bot: &Bot) -> Option<Vec<String>> {
+        let origin = bot.ready.as_ref()?;
+        self.ready_bots().into_iter().find(|r| r.key == origin.key).map(|r| r.uses)
+    }
+
+    /// Whether `bot` may add to the family's grocery list: one from Explore
+    /// that uses Groceries, or the family's own (not the Assistants or the
+    /// Home's own bots, which have their own tools).
+    pub(super) fn may_add_groceries(&self, bot: &Bot) -> bool {
+        !bot.is_central()
+            && !crate::bot::is_home_lead(bot.id.as_str())
+            && self.ready_uses(bot).is_none_or(|uses| uses.iter().any(|u| u == "groceries"))
+    }
+
+    /// The catalog's house rules, every bot's base: ready-made bots and the
+    /// family's own alike. Not the Assistant and the lead bots, which have
+    /// their own (`None` for them, or before the catalog is read).
+    pub(super) fn house_rules_for(&self, bot: &Bot) -> Option<String> {
+        if bot.is_central() || crate::bot::is_home_lead(bot.id.as_str()) {
+            return None;
+        }
+        crate::catalog::house_rules(&self.config.data_dir)
+    }
+
+    /// Everything that says what `bot` does: its ready-made bot's
+    /// instructions (if it came from Explore) and its own.
+    pub(super) fn job_text(&self, bot: &Bot) -> String {
+        match self.builtin_job(bot) {
+            Some(builtin) => format!("{builtin}\n\n{}", bot.instructions),
+            None => bot.instructions.clone(),
+        }
+    }
+
+    /// [`Hub::split_instructions`] for every bot from Explore that still
+    /// keeps a copy: after the catalog is read, and when Explore opens.
+    pub fn split_all_instructions(&self) {
+        let ids: Vec<BotId> = self
+            .bots
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .values()
+            .filter(|b| b.ready.is_some() && !b.own_instructions)
+            .map(|b| b.id.clone())
+            .collect();
+        for id in ids {
+            self.split_instructions(&id);
+        }
+    }
+
+    /// Moves a bot added from Explore before its instructions were kept
+    /// apart: its file held a copy of the ready-made bot's instructions,
+    /// which now come from the catalog. Once, when the catalog has its
+    /// ready-made bot: what it had is kept beside it
+    /// (`instructions-before.md`, unless it was the catalog's text word for
+    /// word), and its own instructions start empty.
+    pub(super) fn split_instructions(&self, id: &BotId) {
+        let Ok(bot) = self.bot(id.as_str()) else {
+            return;
+        };
+        let Some(origin) = bot.ready.as_ref().filter(|_| !bot.own_instructions) else {
+            return;
+        };
+        let Some(r) = self.ready_bots().into_iter().find(|r| r.key == origin.key) else {
+            return;
+        };
+        let had = bot.instructions.trim();
+        if !had.is_empty() && had != r.instructions.trim() {
+            let path = bot.dir.join("instructions-before.md");
+            if let Err(err) = std::fs::write(&path, had) {
+                tracing::warn!(bot = %bot.id, %err, "couldn't keep its old instructions; left as they were");
+                return;
+            }
+        }
+        match self.update_bot(id, |b| {
+            b.instructions.clear();
+            b.own_instructions = true;
+        }) {
+            Ok(b) => {
+                if let Err(err) = b.save_instructions() {
+                    tracing::warn!(bot = %bot.id, %err, "couldn't clear its copied instructions");
+                } else {
+                    tracing::info!(bot = %bot.id, ready = %origin.key, "its instructions now come from Explore");
+                }
+            }
+            Err(err) => tracing::warn!(bot = %bot.id, %err, "couldn't move its instructions over"),
+        }
     }
 
     /// Gives bot `id` its ready-made bot's latest instructions and page,
@@ -113,7 +221,7 @@ impl Hub {
                 bot.name
             )));
         };
-        self.set_instructions(id, &r.instructions, viewer).await?;
+        self.split_instructions(&bot.id);
         if let Some(view) = r.view.as_deref() {
             self.set_bot_view(id, view, viewer).await?;
         }
@@ -143,31 +251,71 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn explore_shows_whats_added_and_offers_the_update() {
+    async fn a_bot_from_explore_takes_its_job_from_the_catalog_and_never_shows_it() {
         let tmp = tempfile::tempdir().unwrap();
         let (hub, config) = hub(tmp.path());
         crate::catalog::keep(&config.data_dir, &[("trip-planner".into(), "v1".into(), TRIP.to_owned())]).unwrap();
         let jay = hub.home_computer_viewer("Jay");
-        // One added before oxbot kept track, word for word: matched.
+        // One added before oxbot kept track, word for word: matched, and its
+        // copy of the instructions moved over (nothing to keep: it was the
+        // catalog's).
         let old = hub.create_bot("Our Trips", "Plan the family's trip.", None).await.unwrap();
-        // One added from Explore now.
-        let new = hub.create_bot("Summer", "Plan the family's trip.", None).await.unwrap();
+        // One added before instructions were kept apart, with the family's
+        // own change to its copy.
+        let edited = hub.create_bot("Edited", "Plan the family's trip. We love beaches.", None).await.unwrap();
+        hub.update_bot(&BotId::new(edited.id.clone()).unwrap(), |b| {
+            b.ready = Some(ReadyOrigin { key: "trip-planner".into(), version: "v1".into() });
+        })
+        .unwrap();
+        // One added from Explore now, with nothing of its own yet.
+        let new = hub.create_bot("Summer", "", None).await.unwrap();
         hub.set_ready_origin(&BotId::new(new.id.clone()).unwrap(), "trip-planner").unwrap();
+
         let ready = hub.ready_bots_for(&jay);
+        assert!(ready[0].instructions.is_empty(), "the catalog's instructions never reach the app");
         let mut added: Vec<_> = ready[0].added.iter().map(|a| (a.name.as_str(), a.update)).collect();
         added.sort_unstable();
-        assert_eq!(added, [("Our Trips", false), ("Summer", false)]);
-        assert_eq!(hub.bot(&old.id).unwrap().ready.unwrap().version, "v1", "kept in its file");
+        assert_eq!(added, [("Edited", false), ("Our Trips", false), ("Summer", false)]);
+        for id in [&old.id, &edited.id, &new.id] {
+            let bot = hub.bot(id).unwrap();
+            assert!(bot.own_instructions && bot.instructions.is_empty(), "{id}: {bot:?}");
+        }
+        assert!(!hub.bot(&old.id).unwrap().dir.join("instructions-before.md").exists());
+        let kept = std::fs::read_to_string(hub.bot(&edited.id).unwrap().dir.join("instructions-before.md")).unwrap();
+        assert!(kept.contains("We love beaches."), "the family's change is kept beside it");
+        // The app shows only the family's own.
+        let infos = hub.bots().await.unwrap();
+        let summer = infos.iter().find(|b| b.id == new.id).unwrap();
+        assert!(summer.ready_made && summer.instructions.is_empty());
 
-        // The repo changes: both are offered the update; taking it keeps the name.
+        // The catalog changes: no update to take, the bot just knows it.
         let newer = TRIP.replace("Plan the family's trip.", "Plan the trip; ask once.");
         crate::catalog::keep(&config.data_dir, &[("trip-planner".into(), "v2".into(), newer)]).unwrap();
-        assert!(hub.ready_bots_for(&jay)[0].added.iter().all(|a| a.update));
-        hub.update_ready_bot(&new.id, &jay).await.unwrap();
+        assert!(hub.ready_bots_for(&jay)[0].added.iter().all(|a| !a.update));
         let bot = hub.bot(&new.id).unwrap();
-        assert_eq!((bot.name.as_str(), bot.instructions.trim()), ("Summer", "Plan the trip; ask once."));
-        let after = hub.ready_bots_for(&jay);
-        assert!(after[0].added.iter().any(|a| a.name == "Summer" && !a.update));
-        assert!(after[0].added.iter().any(|a| a.name == "Our Trips" && a.update));
+        assert_eq!(hub.builtin_job(&bot).as_deref(), Some("Plan the trip; ask once."));
+        // The family adds their own on top.
+        hub.set_instructions(&new.id, "We travel with a toddler.", &jay).await.unwrap();
+        assert!(hub.job_text(&hub.bot(&new.id).unwrap()).contains("toddler"));
+    }
+
+    #[tokio::test]
+    async fn every_bot_but_the_assistant_gets_the_house_rules() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (hub, config) = hub(tmp.path());
+        let rules = "+++\nname = \"House rules\"\n+++\n\n## Instructions\n\nSave what lasts with remember.\n";
+        crate::catalog::keep(&config.data_dir, &[
+            ("trip-planner".into(), "v1".into(), TRIP.to_owned()),
+            (crate::catalog::HOUSE_RULES.into(), "r1".into(), rules.to_owned()),
+        ])
+        .unwrap();
+        // Never a bot in Explore.
+        assert!(hub.ready_bots().iter().all(|r| r.key != crate::catalog::HOUSE_RULES));
+        let own = hub.create_bot("Chores", "Keep the chores list.", None).await.unwrap();
+        let own = hub.bot(&own.id).unwrap();
+        assert_eq!(hub.house_rules_for(&own).as_deref(), Some("Save what lasts with remember."));
+        let mut assistant = own.clone();
+        assistant.id = BotId::new("assistant").unwrap();
+        assert!(assistant.is_central() && hub.house_rules_for(&assistant).is_none());
     }
 }

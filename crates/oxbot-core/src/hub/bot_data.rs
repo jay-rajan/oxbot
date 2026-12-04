@@ -14,6 +14,11 @@ use crate::tools;
 /// page check (`checkpoints::page_changed_at`) sees the page was updated.
 pub(super) const TOUCHED: &str = ".page-touched";
 
+/// Why `list_add` refuses a search or list page as an item's link.
+pub(super) const LIST_PAGE_LINK: &str = "Not saved: that link is a search or list page, which shows only a \
+    preview of this item. Open the item itself (click it, not its checkbox), read all of it, and \
+    give the address it opened at as its link.";
+
 impl Hub {
     /// What `bot`'s page keeps as rows (`documents`, `list`, …); `None`:
     /// a page file, or no page.
@@ -32,7 +37,18 @@ impl Hub {
         let id = bot.as_str();
         match tool {
             tools::LIST_ADD_TOOL => {
-                let given = text("id");
+                let mut given = text("id");
+                // The same link on the same list is the same item (an email
+                // found again next week): it's changed, not added twice.
+                let link = text("link");
+                if given.is_empty() && !link.is_empty() {
+                    let list = text("list");
+                    if let Ok(items) = self.store.list_items(id, None)
+                        && let Some(same) = items.iter().find(|i| i.link == link && (list.is_empty() || i.list == list))
+                    {
+                        given.clone_from(&same.id);
+                    }
+                }
                 let old = if given.is_empty() { None } else { self.store.list_item(id, &given).ok().flatten() };
                 let mut item = old.clone().unwrap_or_default();
                 item.id = given;
@@ -52,6 +68,11 @@ impl Hub {
                 }
                 if set("link") {
                     item.link = text("link");
+                    // An item links its own page: a search or a list (an
+                    // inbox, results) shows only previews of it.
+                    if oxbot_loop::is_list_page(&item.link) {
+                        return (false, LIST_PAGE_LINK.to_owned());
+                    }
                 }
                 if set("tags") {
                     item.tags = text("tags");
@@ -891,9 +912,10 @@ impl Hub {
         let Ok(text) = std::fs::read_to_string(bot.view_data_file()) else {
             // No page yet, and its instructions name the reader: it starts
             // on documents, never writing a file.
+            let job = self.job_text(bot);
             let named = [("reader", "documents"), ("checklist", "list"), ("cards", "list"), ("calendar", "log"), ("trail", "plan"), ("plan", "plan")]
                 .into_iter()
-                .find(|(l, _)| bot.instructions.contains(&format!("the {l} layout")));
+                .find(|(l, _)| job.contains(&format!("the {l} layout")));
             if let Some((layout, kind)) = named {
                 let start = crate::store::BotPage {
                     kind: kind.into(),

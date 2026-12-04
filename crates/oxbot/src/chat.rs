@@ -307,6 +307,7 @@ impl View {
             | ServerMsg::BotViewChanged { .. }
             | ServerMsg::Profile(_)
             | ServerMsg::Memory { .. }
+            | ServerMsg::FamilyMemory { .. }
             | ServerMsg::ProfilesChanged => {}
             ServerMsg::Error { message } => println!("   ! {message}"),
         }

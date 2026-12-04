@@ -231,6 +231,100 @@ pub fn needs_links(answer: &str, pages: &[SourcePage]) -> bool {
     answer.trim().chars().count() >= SOURCED_MIN_CHARS || items >= 2
 }
 
+/// Whether `url` only lists things, each behind its own link: search
+/// results, an inbox or a folder, a feed or timeline. What it shows of
+/// each (a subject, a first line) is a preview, never the thing itself.
+#[must_use]
+pub fn is_list_page(url: &str) -> bool {
+    let Some((host, path)) = host_and_path(url) else {
+        return false;
+    };
+    let host = host.trim_start_matches("www.");
+    let fragment = url.split_once('#').map_or("", |(_, f)| f);
+    if host == "mail.google.com" {
+        // A message has an id after its folder or search: #inbox/FMfcg…
+        let parts: Vec<&str> = fragment.split('/').filter(|p| !p.is_empty()).collect();
+        return match parts.first().copied() {
+            None => true,
+            Some("search" | "label") => parts.len() <= 2,
+            Some(_) => parts.len() <= 1,
+        };
+    }
+    let path = path.trim_end_matches('/');
+    if matches!(host, "x.com" | "twitter.com") {
+        return path.is_empty() || ["/home", "/explore", "/search", "/notifications"].iter().any(|p| path.starts_with(p)) || path.starts_with("/i/lists");
+    }
+    if path.ends_with("/search") || path.contains("/search?") || url.contains("/search?") || path == "/results" {
+        return true;
+    }
+    // A search on any site: its words in the address (?q=, ?query=, ?k=).
+    let query = url.split_once('?').map_or("", |(_, q)| q.split('#').next().unwrap_or(""));
+    query.split('&').any(|pair| {
+        let key = pair.split('=').next().unwrap_or("").to_ascii_lowercase();
+        matches!(key.as_str(), "q" | "query" | "search" | "search_query" | "keywords" | "k")
+    })
+}
+
+/// The web links in `text` (Markdown links and bare addresses).
+fn links_in(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    for scheme in ["https://", "http://"] {
+        for (i, _) in text.match_indices(scheme) {
+            let rest = &text[i..];
+            let end = rest
+                .find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '>' | '"'))
+                .unwrap_or(rest.len());
+            out.push(&rest[..end]);
+        }
+    }
+    out
+}
+
+/// Whether `answer` reports several things (two or more list items) and
+/// every link in it goes to a list page ([`is_list_page`]): it was taken
+/// from the previews, without opening each thing.
+#[must_use]
+pub fn skimmed_list(answer: &str) -> bool {
+    let links = links_in(answer);
+    let items = answer
+        .lines()
+        .map(str::trim_start)
+        .filter(|l| l.starts_with("- ") || l.starts_with("* "))
+        .count();
+    items >= 2 && !links.is_empty() && links.iter().all(|l| is_list_page(l))
+}
+
+/// Whether `answer` ends by announcing what it will do next ("I'm ready
+/// to open each one", "I will now…") instead of doing it, without asking
+/// the person anything: a small model's way of stopping early.
+#[must_use]
+pub fn announces_instead(answer: &str) -> bool {
+    let text = answer.trim();
+    if text.is_empty() || text.contains('?') {
+        return false;
+    }
+    let last = text
+        .rsplit(['\n', '.'])
+        .map(str::trim)
+        .find(|s| !s.is_empty())
+        .unwrap_or_default()
+        .to_lowercase();
+    [
+        "i am ready to", "i'm ready to", "i will now", "i'll now", "i will next", "next, i will",
+        "next, i'll", "i am going to", "i'm going to", "let me now", "i will start", "i'll start",
+        "i will begin", "i'll begin", "i will proceed", "i'll proceed",
+    ]
+    .iter()
+    .any(|p| last.starts_with(p) || last.contains(&format!(" {p}")))
+}
+
+/// What a check note says to an answer that announced instead of acting.
+pub const DO_IT_NOW: &str = "You ended by saying what you'll do next instead of doing it. Do it now \
+    (every part of it), then give your whole answer.";
+
+/// What a check note says to an answer that skimmed a list.
+pub const OPEN_EACH: &str = "Your answer comes from a list page (search results, an inbox, a feed):     what a list shows of each item is only a preview. Open each item as a person would (click it,     not its checkbox), read all of it, and answer from the items themselves, linking each one to its     own page.";
+
 /// The line a check note adds for an answer with no links: link each
 /// item, and the pages read (up to [`MAX_SOURCES`]).
 #[must_use]
@@ -515,5 +609,39 @@ mod tests {
         );
         // An empty checked answer keeps the first.
         assert_eq!(answer_after_check("Here it is.", "  "), "Here it is.");
+    }
+}
+
+#[cfg(test)]
+mod list_page_tests {
+    use super::*;
+
+    #[test]
+    fn previews_from_a_list_are_sent_back_and_opened_items_pass() {
+        assert!(is_list_page("https://mail.google.com/mail/u/0/#inbox"));
+        assert!(is_list_page("https://mail.google.com/mail/u/0/#search/(okafor+OR+tait)+newer_than%3A14d"));
+        assert!(!is_list_page("https://mail.google.com/mail/u/0/#inbox/FMfcgzQjhKVXLWrPgQwlnThjwVBQCZsx"));
+        assert!(!is_list_page("https://mail.google.com/mail/u/0/#search/okafor/FMfcgzQj"));
+        assert!(is_list_page("https://x.com/home"));
+        assert!(is_list_page("https://x.com/search?q=ai"));
+        assert!(!is_list_page("https://x.com/karpathy/status/1234567890"));
+        assert!(is_list_page("https://www.google.com/search?q=lisbon"));
+        assert!(!is_list_page("https://www.tdsb.on.ca/News/Article/123"));
+        assert!(is_list_page("https://www.amazon.ca/s?k=lunch+box"));
+        assert!(is_list_page("https://www.youtube.com/results?search_query=fractions"));
+        assert!(is_list_page("https://shop.example/catalog?query=milk&page=2"));
+        assert!(!is_list_page("https://www.youtube.com/watch?v=abc123"));
+        assert!(!is_list_page("https://shop.example/product/42?colour=red"));
+        // The real School Email Watch answer: every item linked the search.
+        let skim = "- **Nov 29:** Pickleball [Greetings](https://mail.google.com/mail/u/0/#search/(okafor)+newer_than%3A14d).\n\
+                    - **Nov 24:** AGM [Tennis](https://mail.google.com/mail/u/0/#search/(okafor)+newer_than%3A14d).";
+        assert!(skimmed_list(skim));
+        assert!(announces_instead("I found 4 threads.\n\nI am ready to open and read each thread in detail."));
+        assert!(!announces_instead("Shall I open each one?"));
+        assert!(!announces_instead("Updated your To do. Coming up: Dec 9 Science fair game."));
+        let read = "- **Dec 9:** Science fair game [Greetings](https://mail.google.com/mail/u/0/#inbox/FMfcgzA).\n\
+                    - **Dec 4:** Field trip [Tomorrow's Field Trip](https://mail.google.com/mail/u/0/#inbox/FMfcgzB).";
+        assert!(!skimmed_list(read));
+        assert!(!skimmed_list("One item from [a search](https://www.google.com/search?q=x)."));
     }
 }

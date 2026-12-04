@@ -162,6 +162,10 @@ pub struct HostTools {
     pub meals: bool,
     /// It's the Home's Groceries bot: the grocery tools.
     pub groceries: bool,
+    /// It may add to the family's grocery list (`add_groceries`, and
+    /// `grocery_list` to look first): a bot from Explore that uses
+    /// Groceries, and the family's own bots.
+    pub add_groceries: bool,
     /// Its page is kept as documents: the document tools.
     pub documents: bool,
     /// Its page is kept as lists: the list tools.
@@ -216,6 +220,10 @@ pub struct TurnInput {
     /// Who started the task chain, as the hub writes it. Engines keep it
     /// and hand it back on resume, never read it.
     pub origin: Value,
+    /// Photos sent with the message that the AI may see, by absolute path
+    /// in the bot's folder: they go to the model with the words, so it
+    /// sees them without opening a file.
+    pub images: Vec<std::path::PathBuf>,
 }
 
 #[cfg(test)]

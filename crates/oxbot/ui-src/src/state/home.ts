@@ -1,6 +1,7 @@
 // The home area: what the server says about the home as a whole, kept as
 // sent (latest wins). Every screen reads it; nothing here is drawn.
 import type {
+  FamilyFactInfo,
   MemoryItem,
   DoorState,
   EnginesView,
@@ -33,6 +34,8 @@ export interface HomeState {
   profilesChanged: number;
   /** What bots should remember about each person this client may see, by name. */
   memory: Record<string, MemoryItem[]>;
+  /** The family's memory (every bot gets it); `null` until it comes. */
+  familyMemory: FamilyFactInfo[] | null;
   /** The home browser's sign-ins. */
   homeSites: SiteInfo[];
   /** This person's own browser's sign-ins (owner only). */
@@ -65,6 +68,7 @@ export const initialHome: HomeState = {
   profile: null,
   profilesChanged: 0,
   memory: {},
+  familyMemory: null,
   homeSites: [],
   mySites: [],
   fineSites: [],
@@ -109,6 +113,8 @@ export function homeReducer(state: HomeState, action: Action): HomeState {
       return { ...state, profile: untagged(msg) };
     case "memory":
       return { ...state, memory: { ...state.memory, [msg.person]: msg.items } };
+    case "family_memory":
+      return { ...state, familyMemory: msg.items };
     case "profiles_changed":
       return { ...state, profilesChanged: state.profilesChanged + 1 };
     case "sites":

@@ -798,6 +798,20 @@ pub enum ClientMsg {
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         id: i64,
     },
+    /// The family's memory: facts every bot gets with every request. The
+    /// answer is [`ServerMsg::FamilyMemory`].
+    GetFamilyMemory,
+    /// Adds a fact to the family's memory (administrators).
+    AddFamilyFact {
+        /// The fact, e.g. `Arjun is allergic to peanuts`.
+        text: String,
+    },
+    /// Removes a fact from the family's memory (administrators).
+    RemoveFamilyFact {
+        /// The fact's id.
+        #[cfg_attr(feature = "ts", ts(type = "number"))]
+        id: i64,
+    },
     /// Home computer only: add someone to the household (up to
     /// [`ProfileView::max_people`]),
     /// or bring back someone removed. The answer is [`ServerMsg::People`].
@@ -1806,6 +1820,12 @@ pub enum ServerMsg {
         /// By day, then breakfast, lunch, dinner.
         meals: Vec<MealInfo>,
     },
+    /// The family's memory: the answer to [`ClientMsg::GetFamilyMemory`],
+    /// and to everyone after each change to it.
+    FamilyMemory {
+        /// Oldest first.
+        items: Vec<FamilyFactInfo>,
+    },
     /// A person's memory: the answer to [`ClientMsg::GetMemory`], and after
     /// each change to it.
     Memory {
@@ -2297,6 +2317,19 @@ pub struct GroceryInput {
     pub aisle: String,
 }
 
+/// One fact in the family's memory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct FamilyFactInfo {
+    /// Its id.
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
+    pub id: i64,
+    /// The fact, e.g. `Arjun is allergic to peanuts`.
+    pub text: String,
+    /// Where it came from: a bot's name, or `None` when a person added it.
+    pub from: Option<String>,
+}
+
 /// One thing bots should remember about a person.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -2677,6 +2710,8 @@ pub enum ApprovalKind {
 pub const MAX_BOT_NOTES: usize = 40;
 /// Maximum characters in one bot note.
 pub const MAX_BOT_NOTE_TEXT: usize = 200;
+/// The most facts in the family's memory.
+pub const MAX_FAMILY_FACTS: usize = 60;
 
 /// One of a bot's notes, as Bot settings shows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3036,6 +3071,11 @@ pub struct BotInfo {
     /// (its data as rows); none: a page file, or no page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_kind: Option<String>,
+    /// Added from Explore: it knows its job already (oxbot's instructions,
+    /// never sent), and [`BotInfo::instructions`] are only what the family
+    /// added on top.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ready_made: bool,
     /// Who it's shared with ([`BotInfo::private`] is anything but
     /// everyone).
     #[serde(default)]

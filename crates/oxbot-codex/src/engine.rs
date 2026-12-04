@@ -47,7 +47,7 @@ use oxbot_engine::{
 };
 use oxbot_llm::{Part, ToolCall};
 use oxbot_loop::budget::TokenBudget;
-use oxbot_loop::context::state::{EntryKind, TodoItem, update_todo};
+use oxbot_loop::context::state::{EntryKind, TodoItem, TodoState, update_todo};
 use oxbot_loop::numbers::{self, Evidence};
 use oxbot_loop::pacer::Lane;
 use oxbot_loop::store::CheckRow;
@@ -57,7 +57,7 @@ use oxbot_loop::tools::page::ASK_PAGE;
 use oxbot_loop::{
     CHECK_AFTER_CALLS, CallCtx, Dispatched, Failures, LoopEngine, MAX_NAMED, OwnTools, RepeatGuard,
     SourcePage, Stop, ToolService, TurnHooks, add_source, answer_after_check, check_note,
-    link_line, needs_links, pages_in_result, with_sources,
+    link_line, needs_links, pages_in_result, skimmed_list, with_sources, OPEN_EACH, announces_instead, DO_IT_NOW,
 };
 use oxbot_relay::{ClientInfo, Relay, TurnStart};
 use serde_json::{Value, json};
@@ -557,6 +557,10 @@ struct Turn {
     /// When oxbot asked Codex to stop the turn.
     stopping_since: Option<Instant>,
     bounced: bool,
+    /// Times it was sent back for its own to-do items still open, and how
+    /// many were open the last time (it goes back only while it gets on).
+    todo_bounces: u32,
+    todo_open_before: usize,
     ungrounded_before: Option<Vec<String>>,
     /// The answer given before the check, kept if the checked one is only a report.
     first_answer: Option<String>,
@@ -646,7 +650,7 @@ impl Turn {
             );
             let first = first_message(&input.text, core.spec.earlier_chat.as_deref(), fresh);
             let busy = supervisor.begin_turn(&core.key).await;
-            let end = match turn.start_codex(&running, &first).await {
+            let end = match turn.start_codex(&running, &first, &input.images).await {
                 Ok(()) => {
                     let channels = Channels {
                         rx: &mut rx,
@@ -741,6 +745,8 @@ impl Turn {
             cancel: cancel.clone(),
             stopping_since: None,
             bounced: false,
+            todo_bounces: 0,
+            todo_open_before: usize::MAX,
             ungrounded_before: None,
             first_answer: None,
             bounced_at: None,
@@ -749,14 +755,17 @@ impl Turn {
         }
     }
 
-    async fn start_codex(&mut self, running: &Running, text: &str) -> Result<(), String> {
+    async fn start_codex(&mut self, running: &Running, text: &str, images: &[std::path::PathBuf]) -> Result<(), String> {
+        // The words, then the person's photos as pictures the model sees.
+        let mut input = vec![json!({"type": "text", "text": text, "text_elements": []})];
+        input.extend(images.iter().map(|p| json!({"type": "localImage", "path": p})));
         let answer = running
             .process
             .request(
                 "turn/start",
                 json!({
                     "threadId": self.thread,
-                    "input": [{"type": "text", "text": text, "text_elements": []}],
+                    "input": input,
                 }),
             )
             .await
@@ -961,6 +970,20 @@ impl Turn {
             }
             "error" if params["willRetry"] == false => {
                 tracing::info!(bot = %core.spec.bot, error = %params["error"]["message"], "Codex reported an error");
+                // The relay refused for the turn's step limit: every request
+                // after it is refused too, so Codex would keep asking for
+                // ever. Stop the turn now: a check-in if it was writing
+                // where it is, else the limit's own message.
+                let msg = params["error"]["message"].as_str().unwrap_or_default();
+                if msg.contains("steps without finishing") && self.stopped_for.is_none() {
+                    let end = if self.calls.lock().await.checking_in {
+                        let text = std::mem::take(&mut self.pending).join("\n\n");
+                        self.check_in(core, text).await
+                    } else {
+                        End::Failed(plain_error(msg))
+                    };
+                    self.stop(running, end).await;
+                }
                 None
             }
             "turn/completed" => {
@@ -1016,6 +1039,44 @@ impl Turn {
             drop(calls);
             return Some(self.check_in(core, text).await);
         }
+        // Its own plan holds it: an answer while items on its to-do list are
+        // still open goes back, to do them (or drop them, saying why). A few
+        // times at most, and only while each round gets some done.
+        let open: Vec<String> = core
+            .todo
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter(|t| matches!(t.state, TodoState::Todo | TodoState::Doing))
+            .map(|t| t.text.clone())
+            .collect();
+        if !open.is_empty()
+            && !calls.refused
+            && self.todo_bounces < MAX_TODO_BOUNCES
+            && open.len() < self.todo_open_before
+            && running.relay.summary().requests < self.max_steps
+        {
+            drop(calls);
+            self.todo_bounces += 1;
+            self.todo_open_before = open.len();
+            let shown: Vec<String> = open.iter().take(8).map(|t| format!("\"{t}\"")).collect();
+            let note = format!(
+                "(oxbot: your to-do list still has {} open: {}{}. Do each now; if one can't be done, mark it \
+                 dropped with why in update_todo. Then give your whole answer again, from everything you did.)",
+                open.len(),
+                shown.join(", "),
+                if open.len() > 8 { ", …" } else { "" },
+            );
+            let _ = core
+                .events
+                .send(EngineEvent::Activity(Activity::Other(CHECKING.to_owned())))
+                .await;
+            self.writing = false;
+            if let Err(why) = self.start_codex(running, &note, &[]).await {
+                return Some(End::Failed(why));
+            }
+            return None;
+        }
         let check = calls.ran >= CHECK_AFTER_CALLS && !calls.refused;
         let missing = if check {
             ungrounded(&calls, core, &self.goal, &text)
@@ -1024,9 +1085,14 @@ impl Turn {
         };
         // Web pages it read: an answer from them must link them.
         let pages = calls.pages.clone();
+        let ran_any = calls.ran > 0;
         drop(calls);
         let unlinked = needs_links(&text, &pages);
-        if (check || unlinked) && !self.bounced {
+        // Items reported from a list's previews: sent back to open each.
+        let skimmed = core.tools.has_browser() && skimmed_list(&text);
+        // Announced the next step instead of taking it: sent back to do it.
+        let announced = ran_any && announces_instead(&text);
+        if (check || unlinked || skimmed || announced) && !self.bounced {
             let steps = running.relay.summary().requests;
             if steps < self.max_steps {
                 self.bounced = true;
@@ -1036,6 +1102,14 @@ impl Turn {
                     note.push(' ');
                     note.push_str(&link_line(&pages));
                 }
+                if skimmed {
+                    note.push(' ');
+                    note.push_str(OPEN_EACH);
+                }
+                if announced {
+                    note.push(' ');
+                    note.push_str(DO_IT_NOW);
+                }
                 self.ungrounded_before = Some(missing);
                 self.first_answer = Some(text);
                 let _ = core
@@ -1043,7 +1117,7 @@ impl Turn {
                     .send(EngineEvent::Activity(Activity::Other(CHECKING.to_owned())))
                     .await;
                 self.writing = false;
-                if let Err(why) = self.start_codex(running, &note).await {
+                if let Err(why) = self.start_codex(running, &note, &[]).await {
                     return Some(End::Failed(why));
                 }
                 return None;
@@ -1825,3 +1899,5 @@ mod tests {
         assert_eq!(read.missing(&claims, MAX_NAMED), ["42"]);
     }
 }
+/// Times a turn goes back for its own to-do items still open.
+const MAX_TODO_BOUNCES: u32 = 3;

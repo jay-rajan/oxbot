@@ -188,6 +188,9 @@ pub struct ToolSet {
     pub meals: bool,
     /// It's the Home's Groceries bot: the grocery tools.
     pub groceries: bool,
+    /// It may add to the grocery list (and read it first), not tick or
+    /// remove anything.
+    pub add_groceries: bool,
     /// Its page is kept as documents: the document tools.
     pub documents: bool,
     /// Its page is kept as lists: the list tools.
@@ -208,6 +211,7 @@ impl From<crate::engine::HostTools> for ToolSet {
             notes: tools.notes,
             meals: tools.meals,
             groceries: tools.groceries,
+            add_groceries: tools.add_groceries,
             documents: tools.documents,
             lists: tools.lists,
             logs: tools.logs,
@@ -231,6 +235,7 @@ impl ToolSet {
             || (self.notes && NOTES_TOOLS.contains(&tool))
             || (self.meals && MEALS_TOOLS.contains(&tool))
             || (self.groceries && GROCERY_TOOLS.contains(&tool))
+            || (self.add_groceries && (tool == ADD_GROCERIES_TOOL || tool == GROCERY_LIST_TOOL))
             || (self.documents && DOC_TOOLS.contains(&tool))
             || (self.lists && LIST_TOOLS.contains(&tool))
             || (self.logs && LOG_TOOLS.contains(&tool))
@@ -338,6 +343,12 @@ fn tools(set: ToolSet) -> Vec<Value> {
             t["name"]
                 .as_str()
                 .is_some_and(|n| GROCERY_TOOLS.contains(&n))
+        }));
+    } else if set.add_groceries {
+        list.extend(meals_schemas().into_iter().filter(|t| {
+            t["name"]
+                .as_str()
+                .is_some_and(|n| n == ADD_GROCERIES_TOOL || n == GROCERY_LIST_TOOL)
         }));
     }
     list.push(home_area_schema());
@@ -692,7 +703,10 @@ fn bot_notes_schemas() -> Vec<Value> {
                 something lasting about your job that you'd otherwise have to find or ask again (\"Walmart \
                 pickup is at the Erin Mills store\", \"the family buys 2% milk\"). Your notes come with every \
                 request, and everyone who uses you can see them. Not for one task's details, and not for \
-                anything private about one person. One fact per note.",
+                anything private about one person. One fact per note. With for: \"family\", it goes to the \
+                family's memory instead, which every bot gets: use that when they tell you something about \
+                the family or someone in it that other bots should know too (an allergy, a diet, a child's \
+                school and grade, where they shop), or say it's for everyone.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -700,6 +714,11 @@ fn bot_notes_schemas() -> Vec<Value> {
                         "type": "string",
                         "maxLength": oxbot_protocol::MAX_BOT_NOTE_TEXT,
                         "description": "The fact, in one line."
+                    },
+                    "for": {
+                        "type": "string",
+                        "enum": ["me", "family"],
+                        "description": "me (the default): your own notes. family: the family's memory, for every bot."
                     }
                 },
                 "required": ["note"]
@@ -998,6 +1017,7 @@ mod tests {
         notes: false,
         meals: false,
         groceries: false,
+        add_groceries: false,
         documents: false,
         lists: false,
         logs: false,
@@ -1011,6 +1031,7 @@ mod tests {
         notes: false,
         meals: false,
         groceries: false,
+        add_groceries: false,
         documents: false,
         lists: false,
         logs: false,
@@ -1024,6 +1045,7 @@ mod tests {
         notes: false,
         meals: false,
         groceries: false,
+        add_groceries: false,
         documents: false,
         lists: false,
         logs: false,
@@ -1037,6 +1059,7 @@ mod tests {
         notes: false,
         meals: false,
         groceries: false,
+        add_groceries: false,
         documents: false,
         lists: false,
         logs: false,

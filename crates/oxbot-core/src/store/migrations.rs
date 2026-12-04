@@ -692,6 +692,16 @@ pub(super) const MIGRATIONS: &[Step] = &[
     // 38: when a bot's session last saved what it learned to its notes
     // before going quiet (see `hub::fresh`).
     Step::Rust(sessions_wrapped_up),
+    // 39: family memory: facts every bot gets with every request, above
+    // its own notes (see `hub::family_memory`).
+    Step::Sql(
+        "CREATE TABLE IF NOT EXISTS family_facts (
+            id INTEGER PRIMARY KEY,
+            text TEXT NOT NULL,
+            from_bot TEXT,
+            person TEXT,
+            added_ms INTEGER NOT NULL);",
+    ),
 ];
 
 /// Migration 29. Skipped if the column is already there (a database

@@ -54,9 +54,23 @@ pub(super) fn page_changed_at(bot: &Bot) -> Option<std::time::SystemTime> {
 }
 
 /// A page check's answer that nothing changed: kept out of the chat.
+/// Some models repeat oxbot's note before their OK; that counts too.
 pub(super) fn nothing_changed(text: &str) -> bool {
-    let t = text.trim().trim_matches(|c: char| c == '*' || c == '.' || c == '!');
+    let t = without_echo(text).trim().trim_matches(|c: char| c == '*' || c == '.' || c == '!');
     t.eq_ignore_ascii_case("ok")
+}
+
+/// `text` without oxbot's own notes a model repeated at its start
+/// (`(oxbot: …)`), so they never show in the chat as the bot's words.
+pub(super) fn without_echo(text: &str) -> &str {
+    let mut t = text.trim_start();
+    while let Some(rest) = t.strip_prefix("(oxbot:") {
+        match rest.find(')') {
+            Some(end) => t = rest[end + 1..].trim_start(),
+            None => break,
+        }
+    }
+    t
 }
 
 impl Hub {

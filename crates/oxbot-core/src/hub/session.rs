@@ -20,7 +20,7 @@ use crate::engine::{
     Resume, Session, SessionSpec, Started, ToolUse,
 };
 use crate::id::BotId;
-use crate::prompt::{Capabilities, system_prompt};
+use crate::prompt::Capabilities;
 use crate::report::Visit;
 use crate::store::{MAX_SESSION_PAGES, SavedSession};
 use crate::tools::{self, SAVE_REPORT_TOOL, SIGN_IN_TOOL, TOOL_SERVER_NAME};
@@ -101,7 +101,22 @@ impl Hub {
         let caps = Capabilities {
             browser: shared.is_some(),
         };
-        let mut prompt = system_prompt(bot, caps);
+        // House rules for every bot, and for one from Explore its job, from
+        // the catalog; a page
+        // still in its file moves into rows first, so the prompt names the
+        // page's tools.
+        self.split_instructions(&bot.id);
+        let bot = &self.bot(bot.id.as_str()).unwrap_or_else(|_| bot.clone());
+        self.import_page(bot);
+        let builtin = self.builtin_job(bot);
+        let rules = self.house_rules_for(bot);
+        let page_kind = self.page_kind(&bot.id);
+        let job = crate::prompt::Job {
+            house_rules: rules.as_deref(),
+            builtin: builtin.as_deref(),
+            page_kind: page_kind.as_deref(),
+        };
+        let mut prompt = crate::prompt::system_prompt_for(bot, caps, job);
         // Codex runs oxbot's tools: oxbot's rules, not Codex's own.
         prompt.push_str(&crate::prompt::codex_rules(caps));
         let resume = if overrides.fresh && !overrides.ephemeral {
@@ -139,8 +154,6 @@ impl Hub {
         }
         // As the prompt says: the Assistant and lead bots get the team
         // tools, a bot given a browser can save reports.
-        // A reader page still in its file moves into rows first.
-        self.import_page(bot);
         let host_tools = HostTools {
             central: bot.is_lead(),
             browser: shared.is_some(),
@@ -149,6 +162,8 @@ impl Hub {
             notes: bot.id.as_str() == crate::bot::HOME_LEADS[2].0,
             meals: bot.id.as_str() == crate::bot::HOME_LEADS[1].0,
             groceries: bot.id.as_str() == crate::bot::HOME_LEADS[3].0,
+            // Explore bots that use Groceries, and the family's own bots.
+            add_groceries: self.may_add_groceries(bot),
             documents: self.keeps_documents(&bot.id),
             lists: matches!(self.page_kind(&bot.id).as_deref(), Some("list" | "plan")),
             logs: self.page_kind(&bot.id).as_deref() == Some("log"),
@@ -163,7 +178,7 @@ impl Hub {
                 .unwrap_or_else(|| bot.dir.join("context")),
             knowledge_dir: overrides.knowledge_dir,
             system_prompt: prompt.clone(),
-            keeps_files: oxbot_loop::tools::files::asks_for_file(&bot.instructions),
+            keeps_files: oxbot_loop::tools::files::asks_for_file(&self.job_text(bot)),
             resume: resume.clone(),
             model: overrides.model.unwrap_or_else(|| model_of(bot)),
             browser: browser_spec,
@@ -392,6 +407,8 @@ impl Hub {
             EngineEvent::Assistant { text, tool_uses } => {
                 let quiet = super::checkpoints::nothing_changed(&text)
                     && self.runtimes.lock().await.get(bot).is_some_and(|r| r.page_check);
+                // oxbot's own notes a model repeated never show as its words.
+                let text = super::checkpoints::without_echo(&text).to_owned();
                 if !text.trim().is_empty() && !quiet {
                     self.record(bot, EventKind::AssistantMessage { text })?;
                 }

@@ -111,10 +111,12 @@ impl Hub {
         bot: &Bot,
         running: bool,
     ) -> Option<Duration> {
-        if running {
+        // By the clock, not by how long the session has been open: a home
+        // that slept with a conversation open wakes with it still there.
+        let quiet = self.fresh_due(&bot.id)?;
+        if running && self.runtimes.lock().await.get(&bot.id).is_some_and(|r| r.busy) {
             return None;
         }
-        let quiet = self.fresh_due(&bot.id)?;
         if self.needs_wrap_up(&bot.id) {
             self.wrap_up_claimed(bot).await;
             self.stop_session(&bot.id).await;
@@ -201,6 +203,7 @@ impl Hub {
                 user_seq: 0,
                 person: None,
                 origin: serde_json::to_value(&origin).unwrap_or_default(),
+                images: Vec::new(),
             };
             runtime.quiet = Some(done);
             runtime.busy = true;
@@ -230,11 +233,53 @@ impl Hub {
         };
         if ok {
             tracing::info!(bot = %bot.id, "saved what it learned before going quiet");
+            // A stronger model moves what every bot should know up to the
+            // family's memory.
+            self.sort_notes_into_family(bot).await;
             if let Err(err) = self.store.set_session_wrapped_up(&bot.id, now_ms()) {
                 tracing::warn!(bot = %bot.id, %err, "couldn't note the wrap-up");
             }
         }
         ok
+    }
+
+    /// Before the home goes to sleep: every bot with a conversation open
+    /// saves what it learned (if it chatted since it last did), and its
+    /// conversation closes, so nothing is lost while the home sleeps and
+    /// the next message after a long gap starts fresh without waiting for
+    /// a wrap-up. Bots working, or waiting on someone, are left as they
+    /// are. How many wrapped up.
+    pub async fn wrap_up_before_sleep(self: &Arc<Self>) -> usize {
+        let waiting: std::collections::HashSet<String> = self
+            .pending_approvals()
+            .into_iter()
+            .map(|a| a.bot)
+            .chain(self.pending_sign_ins().into_iter().map(|r| r.bot))
+            .collect();
+        let open: Vec<BotId> = self
+            .runtimes
+            .lock()
+            .await
+            .iter()
+            .filter(|(id, r)| !r.busy && !waiting.contains(id.as_str()))
+            .map(|(id, _)| id.clone())
+            .collect();
+        let mut wrapped = 0;
+        for id in open {
+            if lock(&self.starting).contains(&id) {
+                continue;
+            }
+            if self.needs_wrap_up(&id) {
+                Arc::clone(self).wrap_up_then_stop(id).await;
+                wrapped += 1;
+            } else {
+                self.stop_session(&id).await;
+            }
+        }
+        if wrapped > 0 {
+            tracing::info!(wrapped, "bots saved what they learned before the home sleeps");
+        }
+        wrapped
     }
 
     /// From the idle sweep: `bot` saves what it learned, then its session
@@ -457,7 +502,7 @@ mod tests {
         // Another tool is refused; remember works and says so in the chat.
         let jay = hub.home_computer_viewer("Jay");
         let (ok, _) = hub
-            .remember_tool(&shop, &jay, "Pickup is at Erin Mills")
+            .remember_tool(&shop, &jay, "Pickup is at Erin Mills", false)
             .await;
         assert!(ok);
         let mut started = true;
@@ -491,5 +536,47 @@ mod tests {
         // Wrapped up, and the idle session stopped.
         assert!(!hub.needs_wrap_up(&shop));
         assert!(!hub.runtimes.lock().await.contains_key(&shop));
+    }
+
+    #[tokio::test]
+    async fn before_the_home_sleeps_open_conversations_wrap_up_and_close() {
+        use oxbot_engine::{EngineEvent, Resume};
+        let tmp = tempfile::tempdir().unwrap();
+        let hub = hub(tmp.path());
+        let shop = BotId::new("shop").unwrap();
+        talked(&hub, 0);
+        let (tx, mut turns) = tokio::sync::mpsc::unbounded_channel();
+        let runtime = super::super::session::new_runtime(
+            Box::new(FakeSession(tx)),
+            None,
+            &Resume::Resume("s1".into()),
+            None,
+            std::collections::BTreeMap::new(),
+        );
+        hub.runtimes.lock().await.insert(shop.clone(), runtime);
+
+        let sleeping = tokio::spawn({
+            let hub = Arc::clone(&hub);
+            async move { hub.wrap_up_before_sleep().await }
+        });
+        // The open conversation gets its quiet turn, though it's only
+        // seconds old (the home sleeps long before the 15-minute idle stop).
+        let turn = turns.recv().await.unwrap();
+        assert!(turn.text.contains("save it now with remember"), "{}", turn.text);
+        let mut started = true;
+        hub.handle(
+            &shop,
+            EngineEvent::TurnDone { ok: true, text: "done".into(), duration_ms: 5 },
+            &mut started,
+        )
+        .await
+        .unwrap();
+        assert_eq!(sleeping.await.unwrap(), 1);
+        // Saved and closed: the next message after a long gap starts fresh
+        // at once, with nothing to wrap up first.
+        assert!(!hub.needs_wrap_up(&shop));
+        assert!(!hub.runtimes.lock().await.contains_key(&shop));
+        // Nothing open, nothing to do.
+        assert_eq!(hub.wrap_up_before_sleep().await, 0);
     }
 }

@@ -502,6 +502,9 @@ fn decide_oxbot_tool(tool: &str, input: &Value) -> Option<Verdict> {
         .chain(LOOP_CONTEXT_TOOLS.iter())
         .chain(SCHEDULE_TOOLS.iter())
         .chain(tools::CALENDAR_TOOLS.iter())
+        // What a bot added to the Calendar itself: read before adding, so
+        // nothing goes in twice.
+        .chain(std::iter::once(&tools::EVENTS_I_ADDED_TOOL))
         .chain(tools::NOTES_TOOLS.iter())
         .chain(tools::MEALS_TOOLS.iter())
         // Bot notes: saved with a line in the chat, removable in Bot
@@ -2346,6 +2349,23 @@ mod tests {
                 assert!(matches!(verdict, Verdict::Allow), "{name}: {verdict:?}");
             }
         }
+    }
+
+    #[test]
+    fn opening_an_email_in_a_list_runs_and_deleting_one_asks() {
+        // Gmail's rows are cells named by their text: opening one only reads.
+        let gmail = Some("https://mail.google.com/mail/u/0/#search/okafor");
+        let open = classify_at(Some("gridcell \"Okafor, Michael 2 Greetings Hello 3B Families: It was a pleasure\""), None, gmail);
+        assert!(matches!(open, Click::Plain | Click::Query), "{open:?}");
+        let delete = classify_at(Some("button \"Delete\""), None, gmail);
+        assert!(!matches!(delete, Click::Plain | Click::Query), "{delete:?}");
+    }
+
+    #[test]
+    fn checking_what_it_added_to_the_calendar_runs_without_asking() {
+        // A School Email Watch's events_i_added was refused here once.
+        let verdict = decide(&tools::full_name(tools::EVENTS_I_ADDED_TOOL), &json!({}), ctx(), |_| None);
+        assert!(matches!(verdict, Verdict::Allow), "{verdict:?}");
     }
 
     #[test]

@@ -32,6 +32,19 @@ describe("md", () => {
     ]);
   });
 
+  it("an address with brackets in it stays one link", () => {
+    const email = "https://mail.google.com/mail/u/0/#search/from%3A(okafor+OR+patel)+newer_than%3A14d/FMfcgzQj";
+    expect(md(`* **Dec 9:** Science fair [Link](${email})`)).toEqual([
+      { tag: "ul", children: [{ tag: "li", children: [{ tag: "strong", children: ["Dec 9:"] }, " Science fair ", { tag: "a", href: email, children: ["Link"] }] }] },
+    ]);
+    expect(md(`(see ${email})`)).toEqual([
+      { tag: "p", children: ["(see ", { tag: "a", href: email, children: [email] }, ")"] },
+    ]);
+    expect(md("https://en.wikipedia.org/wiki/Mercury_(planet).")).toEqual([
+      { tag: "p", children: [{ tag: "a", href: "https://en.wikipedia.org/wiki/Mercury_(planet)", children: ["https://en.wikipedia.org/wiki/Mercury_(planet)"] }, "."] },
+    ]);
+  });
+
   it("no javascript links", () => {
     expect(mdHtml("[x](javascript:alert(1))")).not.toContain("href");
   });

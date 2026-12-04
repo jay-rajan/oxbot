@@ -28,6 +28,7 @@ export type { EnginePrefs } from "./EnginePrefs";
 export type { EnginesView } from "./EnginesView";
 export type { EventInput } from "./EventInput";
 export type { EventRepeat } from "./EventRepeat";
+export type { FamilyFactInfo } from "./FamilyFactInfo";
 export type { FileThumb } from "./FileThumb";
 export type { GroceryInfo } from "./GroceryInfo";
 export type { GroceryInput } from "./GroceryInput";

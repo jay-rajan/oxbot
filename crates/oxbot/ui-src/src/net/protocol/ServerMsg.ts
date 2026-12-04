@@ -13,6 +13,7 @@ import type { ComparePrefs } from "./ComparePrefs";
 import type { DeviceInfo } from "./DeviceInfo";
 import type { DoorState } from "./DoorState";
 import type { EnginesView } from "./EnginesView";
+import type { FamilyFactInfo } from "./FamilyFactInfo";
 import type { GroceryInfo } from "./GroceryInfo";
 import type { HomeEventInfo } from "./HomeEventInfo";
 import type { HomeNoteInfo } from "./HomeNoteInfo";
@@ -384,7 +385,11 @@ to: string,
 /**
  * By day, then breakfast, lunch, dinner.
  */
-meals: Array<MealInfo>, } | { "type": "memory", 
+meals: Array<MealInfo>, } | { "type": "family_memory", 
+/**
+ * Oldest first.
+ */
+items: Array<FamilyFactInfo>, } | { "type": "memory", 
 /**
  * Whose (their name).
  */

@@ -104,6 +104,14 @@ impl Hub {
                     .ok()
                     .flatten()
                     .map(|p| format!("{} · {}", p.kind, p.layout));
+                info.ready_made = b.ready.is_some();
+                // A copy of Explore's instructions not yet moved over is
+                // oxbot's, not the family's: never sent.
+                let instructions = if b.ready.is_some() && !b.own_instructions {
+                    String::new()
+                } else {
+                    b.instructions.clone()
+                };
                 Ok(BotInfo {
                     busy: busy.contains(&b.id),
                     last_seq: seq.last,
@@ -125,7 +133,7 @@ impl Hub {
                     owner: b.owner.as_ref().map(ToString::to_string),
                     id: b.id.to_string(),
                     name: b.name,
-                    instructions: b.instructions,
+                    instructions,
                     ..info
                 })
             })
@@ -296,10 +304,7 @@ impl Hub {
                     oxbot_protocol::ViewEdit::Add { .. } | oxbot_protocol::ViewEdit::AddStep { .. }
                 ) =>
             {
-                let layout = ["plan", "calendar", "checklist", "cards", "trail", "reader"]
-                    .into_iter()
-                    .find(|l| bot.instructions.contains(&format!("the {l} layout (view.json)")))
-                    .unwrap_or("checklist");
+                let layout = crate::catalog::layout_named(&self.job_text(&bot)).unwrap_or("checklist");
                 crate::view::starter(layout, bot.view.as_deref().unwrap_or("List"))
             }
             Err(_) => return Err(HubError::NotAllowed("This page has nothing to tick yet.".into())),

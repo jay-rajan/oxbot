@@ -197,11 +197,22 @@ impl Hub {
             }
             tools::ADD_EVENT_TOOL => {
                 let mut added = Vec::new();
-                let (ok, text) = saved(
-                    self.tool_event(args, &mut added)
-                        .and_then(|f| Ok(self.store.add_event(f, &by)?))
-                        .map(|(e, c)| (c, e, "add")),
-                );
+                let fields = match self.tool_event(args, &mut added) {
+                    Ok(f) => f,
+                    Err(err) => return saved(Err(err)),
+                };
+                // A job that runs every week finds the same email again:
+                // the event it added then is kept, not added twice.
+                if let Some(same) = self.same_event(&fields) {
+                    return (
+                        true,
+                        format!(
+                            "Already on the calendar: \"{}\" on {} (id {}). Not added again; if something about it changed, use change_event with that id.",
+                            same.fields.title, same.fields.starts, same.id
+                        ),
+                    );
+                }
+                let (ok, text) = saved(self.store.add_event(fields, &by).map_err(HubError::from).map(|(e, c)| (c, e, "add")));
                 (ok, with_added(text, &added))
             }
             tools::CHANGE_EVENT_TOOL => {
@@ -231,6 +242,22 @@ impl Hub {
             }
             _ => (false, "unknown tool".to_owned()),
         }
+    }
+
+    /// A live event on the same day as `fields` with the same title, or one
+    /// title holding the other ("Field Trip" and "Class 3B Field Trip").
+    fn same_event(&self, fields: &EventFields) -> Option<HomeEvent> {
+        let day = fields.starts.get(..10)?;
+        let title = same_title(&fields.title);
+        if title.is_empty() {
+            return None;
+        }
+        self.store.events_between(day, day).ok()?.into_iter().find(|e| {
+            let other = same_title(&e.fields.title);
+            e.fields.starts.starts_with(day)
+                && !other.is_empty()
+                && (other == title || (other.len() >= 6 && title.contains(&other)) || (title.len() >= 6 && other.contains(&title)))
+        })
     }
 
     /// `events_i_added`: the family calendar's events `bot` added itself.
@@ -494,6 +521,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_weekly_job_finds_the_same_email_again_and_adds_nothing_twice() {
+        use serde_json::json;
+        let tmp = tempfile::tempdir().unwrap();
+        let hub = plain_hub(tmp.path());
+        let school = BotId::new("school-email-watch").unwrap();
+        let add = |title: &str, starts: &str| hub.calendar_tool(&school, tools::ADD_EVENT_TOOL, &json!({"title": title, "starts": starts}));
+        let (ok, first) = add("Class 3B Field Trip", "2026-12-04T09:00");
+        assert!(ok && first.starts_with("Added"), "{first}");
+        // Next week's run: the same trip, worded a little differently.
+        for (title, starts) in [("Class 3B field trip", "2026-12-04T09:00"), ("Field Trip", "2026-12-04"), ("class 3b field-trip!", "2026-12-04T10:00")] {
+            let (ok, again) = add(title, starts);
+            assert!(ok && again.starts_with("Already on the calendar"), "{title}: {again}");
+        }
+        // Another day, or another event that day, is added.
+        assert!(add("Class 3B Field Trip", "2026-12-11T09:00").1.starts_with("Added"));
+        assert!(add("Pizza lunch", "2026-12-04T12:00").1.starts_with("Added"));
+        let (_, mine) = hub.events_i_added(&school);
+        assert_eq!(mine.matches("Field Trip").count(), 2, "{mine}");
+
+        // Its page: an email is kept once, by its own link; a search isn't one.
+        let list = |args: serde_json::Value| hub.lists_tool(&school, tools::LIST_ADD_TOOL, &args);
+        let email = "https://mail.google.com/mail/u/0/#inbox/FMfcgzGVTGgW";
+        assert!(list(json!({"list": "Emails", "title": "Greetings", "link": email})).0);
+        let (ok, again) = list(json!({"list": "Emails", "title": "Greetings (Nov 29)", "details": "Science fair Dec 9", "link": email}));
+        assert!(ok && again.starts_with("Changed"), "{again}");
+        let (ok, search) = list(json!({"list": "Emails", "title": "Greetings", "link": "https://mail.google.com/mail/u/0/#search/from%3Aokafor+newer_than%3A14d"}));
+        assert!(!ok && search.contains("search or list page"), "{search}");
+        let (_, items) = hub.lists_tool(&school, tools::LIST_GET_TOOL, &json!({}));
+        assert_eq!(items.lines().count(), 1, "{items}");
+        assert!(items.contains("Greetings (Nov 29)"), "{items}");
+    }
+
+    #[tokio::test]
     async fn a_bot_checks_the_events_it_added_and_sees_no_others() {
         use serde_json::json;
         let tmp = tempfile::tempdir().unwrap();
@@ -718,4 +778,15 @@ mod tests {
         // Adding it can't be undone once it was changed after.
         assert!(hub.undo_home_change(&jay, change).is_err());
     }
+}
+
+/// A title with case, punctuation and spacing set aside.
+fn same_title(title: &str) -> String {
+    title
+        .chars()
+        .map(|c| if c.is_alphanumeric() { c.to_ascii_lowercase() } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }

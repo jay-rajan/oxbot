@@ -33,12 +33,21 @@ impl Hub {
         bot: &BotId,
         asker: &Viewer,
         text: &str,
+        for_family: bool,
     ) -> (bool, String) {
         let text = match field(text, MAX_BOT_NOTE_TEXT, "A note") {
             Ok(t) if !t.is_empty() => t,
             Ok(_) => return (false, "remember needs the note's text.".to_owned()),
             Err(err) => return (false, format!("{err} Shorten it to one fact.")),
         };
+        if for_family {
+            return self.remember_for_family(bot, asker, &text).await;
+        }
+        if let Ok(facts) = self.store.family_facts()
+            && facts.iter().any(|f| f.text.eq_ignore_ascii_case(&text))
+        {
+            return (true, "Already in the family's memory, which you get with every request.".to_owned());
+        }
         let notes = match self.store.bot_notes(bot.as_str()) {
             Ok(notes) => notes,
             Err(err) => return (false, format!("Couldn't read your notes: {err}")),
@@ -122,7 +131,7 @@ impl Hub {
 
     /// A parent's OK for a note a kid's chat led to. The error is what to
     /// tell the bot.
-    async fn parent_says_yes(
+    pub(super) async fn parent_says_yes(
         &self,
         bot_id: &BotId,
         kid: &crate::id::PersonId,
@@ -154,7 +163,7 @@ impl Hub {
     }
 
     /// What `bot`'s session read this turn that oxbot doesn't trust.
-    async fn turn_taint(&self, bot: &BotId) -> Option<String> {
+    pub(super) async fn turn_taint(&self, bot: &BotId) -> Option<String> {
         self.runtimes
             .lock()
             .await
@@ -163,7 +172,7 @@ impl Hub {
     }
 
     /// Tells everyone who sees `bot` its notes now.
-    fn notes_changed(&self, bot: &BotId) {
+    pub(super) fn notes_changed(&self, bot: &BotId) {
         match self.store.bot_notes(bot.as_str()) {
             Ok(notes) => {
                 let _ = self.updates.send(ServerMsg::BotNotes {
@@ -271,7 +280,7 @@ fn note_info(n: &BotNote) -> BotNoteInfo {
 
 /// Where an untrusted reading came from, in a few words: a web page's
 /// site (`walmart.ca`), `a file`, or `another bot`.
-fn source_of(why: &str) -> String {
+pub(super) fn source_of(why: &str) -> String {
     if let Some(rest) = why.strip_prefix("a web page (")
         && let Some((_, after)) = rest.split_once("://")
     {
@@ -397,7 +406,7 @@ mod hub_tests {
         let shop = BotId::new("shop").unwrap();
         let jay = hub.home_computer_viewer("Jay");
         let (ok, said) = hub
-            .remember_tool(&shop, &jay, "  Pickup is at the  [Erin Mills] store\n")
+            .remember_tool(&shop, &jay, "  Pickup is at the  [Erin Mills] store\n", false)
             .await;
         assert!(ok, "{said}");
         assert!(said.starts_with("Saved to your notes (1 of 40)"), "{said}");
@@ -405,12 +414,12 @@ mod hub_tests {
         assert_eq!(notes(&hub), ["Pickup is at the Erin Mills store"]);
         // The same fact again isn't saved twice.
         assert!(
-            hub.remember_tool(&shop, &jay, "pickup is at the erin mills store")
+            hub.remember_tool(&shop, &jay, "pickup is at the erin mills store", false)
                 .await
                 .0
         );
         assert_eq!(notes(&hub).len(), 1);
-        hub.remember_tool(&shop, &jay, "The family buys 2% milk")
+        hub.remember_tool(&shop, &jay, "The family buys 2% milk", false)
             .await;
         let history = hub.history("shop", 0).unwrap();
         let lines: Vec<&str> = history
@@ -447,13 +456,13 @@ mod hub_tests {
         let hub = hub(tmp.path());
         let shop = BotId::new("shop").unwrap();
         let jay = hub.home_computer_viewer("Jay");
-        let (ok, said) = hub.remember_tool(&shop, &jay, &"x".repeat(201)).await;
+        let (ok, said) = hub.remember_tool(&shop, &jay, &"x".repeat(201), false).await;
         assert!(!ok && said.contains("200"), "{said}");
-        assert!(!hub.remember_tool(&shop, &jay, "   ").await.0);
+        assert!(!hub.remember_tool(&shop, &jay, "   ", false).await.0);
         for i in 0..MAX_BOT_NOTES {
-            assert!(hub.remember_tool(&shop, &jay, &format!("fact {i}")).await.0);
+            assert!(hub.remember_tool(&shop, &jay, &format!("fact {i}"), false).await.0);
         }
-        let (ok, said) = hub.remember_tool(&shop, &jay, "one more").await;
+        let (ok, said) = hub.remember_tool(&shop, &jay, "one more", false).await;
         assert!(!ok && said.contains("forget"), "{said}");
     }
 

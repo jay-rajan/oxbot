@@ -380,6 +380,15 @@ impl Hub {
         if tool.starts_with(&format!("mcp__{MCP_SERVER_NAME}__"))
             && let Some(uid) = input.get("uid").and_then(Value::as_str)
         {
+            // A list's selection box (Gmail's, beside each email) named like
+            // its row: ticking it only selects. The bot is pointed at the row
+            // that opens it, rather than the person asked about a tick.
+            if tool.ends_with("click")
+                && let Some(hint) = labels.get(uid).and_then(|l| row_for_checkbox(l, uid, labels))
+            {
+                tracing::info!(uid, "clicked a list's selection box: pointed at its row");
+                return Some(hint);
+            }
             match browser.uid_check(uid).await {
                 Some(UidCheck::Gone) => {
                     tracing::info!(uid, "a uid from an earlier snapshot: refused");
@@ -396,10 +405,41 @@ impl Hub {
                         );
                         return None;
                     }
-                    if let Some(label) = labels.get(uid) {
-                        let (label_role, label_name) = policy::role_and_name(label);
-                        if !shown || label_role != role || !same_name(label_name, &name) {
-                            tracing::info!(target = %label, "the page doesn't show what the snapshot named: asking");
+                    // Not visible: the bot is told so, rather than the
+                    // person asked about something they can't see.
+                    if !shown {
+                        tracing::info!(uid, %role, "aims at an element the page doesn't show: refused");
+                        return Some(HIDDEN_UID.to_owned());
+                    }
+                    if let Some(label) = labels.get(uid).cloned() {
+                        // A label with no name is its role alone ("gridcell").
+                        let (label_role, label_name) = if label.contains('"') {
+                            policy::role_and_name(&label)
+                        } else {
+                            (label.trim(), "")
+                        };
+                        let same_kind = same_role(label_role, &role);
+                        // The snapshot gave it no name (a list's cell, as in
+                        // Gmail), the page shows the same kind of element and
+                        // names it: judged by the page's name, like any other.
+                        if shown
+                            && same_kind
+                            && READ_ROLES.contains(&role.as_str())
+                            && label_name.trim().is_empty()
+                            && !name.trim().is_empty()
+                        {
+                            let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+                            labels.insert(uid.to_owned(), format!("{role} \"{}\"", name.replace('"', "'")));
+                            return None;
+                        }
+                        if !shown || !same_kind || !same_name(label_name, &name) {
+                            tracing::info!(
+                                target = %label,
+                                live_role = %role,
+                                live_name = %name.chars().take(60).collect::<String>(),
+                                shown,
+                                "the page doesn't show what the snapshot named: asking"
+                            );
                             labels.remove(uid);
                         }
                     }
@@ -752,6 +792,47 @@ fn request_uids(input: &Value) -> impl Iterator<Item = &str> {
 const STALE_UID: &str = "That element is from an earlier snapshot, and the page has changed \
      since. Take a fresh snapshot and use a uid from it.";
 
+/// What a bot is told when the element it aims at isn't visible (a page's
+/// hidden copy for screen readers, a closed menu's item): nothing to ask
+/// the person about, and a click there wouldn't land.
+const HIDDEN_UID: &str = "That element isn't visible on the page (it may be a hidden copy, or in \
+     a menu that has closed). Take a fresh snapshot and click what the page shows, e.g. the \
+     email's row or its subject text.";
+
+/// For a click on `label` (uid `uid`): if it's a checkbox named like a
+/// row, cell or link on the same snapshot (a list's selection box, as in
+/// Gmail), what to tell the bot: click that one to open it.
+fn row_for_checkbox(label: &str, uid: &str, labels: &HashMap<String, String>) -> Option<String> {
+    let (role, name) = policy::role_and_name(label);
+    let key: String = name.chars().take(40).collect();
+    if role != "checkbox" || key.chars().count() < 25 {
+        return None;
+    }
+    let (row_uid, _) = labels
+        .iter()
+        .filter(|(u, _)| u.as_str() != uid)
+        .find(|(_, l)| {
+            let (r, n) = policy::role_and_name(l);
+            READ_ROLES.contains(&r) && n.starts_with(&key)
+        })?;
+    Some(format!(
+        "That checkbox only selects the item; it doesn't open it. To open it, click uid={row_uid} (its row) \
+         instead."
+    ))
+}
+
+/// Elements that show something to open and read (a list's cells and
+/// rows, items, links), whose live text may name them when a snapshot
+/// didn't. Never buttons or form controls: their own name decides.
+const READ_ROLES: &[&str] = &["gridcell", "cell", "row", "listitem", "article", "link", "treeitem"];
+
+/// Whether a snapshot's role and the live page's are the same kind of
+/// element: a text box may be named a combobox, textbox or searchbox.
+fn same_role(snapshot: &str, live: &str) -> bool {
+    const TEXT: &[&str] = &["combobox", "textbox", "searchbox", "search"];
+    snapshot == live || (TEXT.contains(&snapshot) && TEXT.contains(&live))
+}
+
 /// Whether a label's name (as the snapshot text carried it: one line, cut
 /// to [`MAX_NAME`] characters) is the element's own name.
 fn same_name(label: &str, name: &str) -> bool {
@@ -789,4 +870,21 @@ pub fn answers(card: &Approval, viewer: &Viewer) -> bool {
     viewer.home_computer
         || viewer.is_person(card.asker_id.as_deref(), card.asker.as_deref())
         || viewer.is_member(&card.also)
+}
+
+#[cfg(test)]
+mod checkbox_tests {
+    use super::*;
+
+    #[test]
+    fn a_list_checkbox_points_at_its_row_and_a_form_checkbox_does_not() {
+        let mut labels = HashMap::new();
+        labels.insert("u1".to_owned(), "row \"Okafor, Michael, Greetings, Nov 29, Hello 3B Families\"".to_owned());
+        labels.insert("u2".to_owned(), "checkbox \"Okafor, Michael, Greetings, Nov 29, Hello 3B Families\"".to_owned());
+        labels.insert("u3".to_owned(), "checkbox \"I agree to the terms\"".to_owned());
+        let hint = row_for_checkbox(&labels["u2"], "u2", &labels).unwrap();
+        assert!(hint.contains("uid=u1"), "{hint}");
+        assert!(row_for_checkbox(&labels["u3"], "u3", &labels).is_none());
+        assert!(row_for_checkbox(&labels["u1"], "u1", &labels).is_none());
+    }
 }

@@ -54,3 +54,21 @@ test("every node with a Playwright ref can be acted on by its uid", () => {
   assert.ok(line(lines, `uid=${milk.uid} link`));
   assert.ok(!refs.some((r) => r.role === "option"), "options have no ref of their own");
 });
+
+test("a Gmail row whose preview has a colon and an apostrophe stays a clickable row", () => {
+  // Playwright single-quotes a key with a colon, and writes an apostrophe
+  // in it as two; the row was read as text, leaving only its checkbox.
+  const aria = [
+    "- grid:",
+    "  - 'row \"Okafor, Michael, Greetings, Nov 29, Hello 3B Families: It was a pleasure. I''m looking forward to.\" [ref=e1961] [cursor=pointer]':",
+    "    - 'gridcell \"Okafor, Michael, Greetings, Nov 29, Hello 3B Families: I''m here.\" [ref=e1963]':",
+    "      - checkbox \"Select\" [ref=e1964]",
+  ].join("\n");
+  const { lines, refs } = toDevtools(aria, { uid: (n) => `u${n}` });
+  const row = refs.find((r) => r.ref === "e1961");
+  assert.ok(row, lines.join("\n"));
+  assert.equal(row.role, "row");
+  assert.match(row.name, /I'm looking forward to\./);
+  assert.ok(refs.find((r) => r.ref === "e1963" && r.role === "gridcell"), lines.join("\n"));
+  assert.ok(!lines.some((l) => l.includes("StaticText") && l.includes("[ref=")), lines.join("\n"));
+});

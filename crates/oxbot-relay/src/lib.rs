@@ -713,6 +713,14 @@ async fn responses(State(relay): State<Arc<Inner>>, headers: HeaderMap, body: By
     }
     if let Err(stop) = &opened {
         net.failed(stop);
+        // A request the provider never answered (it's down, its key was
+        // refused) isn't a step the bot took: it doesn't count toward the
+        // task's limit, so retries over an outage can't use it up.
+        if matches!(stop, GatewayStop::Upstream(_))
+            && let Some(t) = client.turn().as_mut()
+        {
+            t.requests = t.requests.saturating_sub(1);
+        }
     }
     match opened {
         Ok(opened) => {

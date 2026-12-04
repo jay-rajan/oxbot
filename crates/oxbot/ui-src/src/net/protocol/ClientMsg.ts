@@ -597,6 +597,14 @@ person: string,
 /**
  * The thing's id.
  */
+id: number, } | { "type": "get_family_memory" } | { "type": "add_family_fact", 
+/**
+ * The fact, e.g. `Arjun is allergic to peanuts`.
+ */
+text: string, } | { "type": "remove_family_fact", 
+/**
+ * The fact's id.
+ */
 id: number, } | { "type": "add_person", 
 /**
  * What to call them, e.g. `Sam`.

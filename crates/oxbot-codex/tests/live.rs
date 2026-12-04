@@ -257,6 +257,7 @@ async fn turn(
             user_seq: 1,
             person: Some("p_sam".into()),
             origin: Value::Null,
+            images: Vec::new(),
         })
         .await
         .unwrap();
@@ -419,6 +420,7 @@ async fn a_bot_that_keeps_going_past_its_steps_checks_in_instead_of_failing() {
             user_seq: 1,
             person: Some("p_sam".into()),
             origin: Value::Null,
+            images: Vec::new(),
         })
         .await
         .unwrap();

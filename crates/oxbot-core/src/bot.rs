@@ -423,6 +423,7 @@ impl Viewer {
 
 /// A bot: who it is and how it should behave.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools, reason = "independent yes/no settings, each saved in bot.toml")]
 pub struct Bot {
     /// Its id, which is also its folder name.
     pub id: BotId,
@@ -471,6 +472,11 @@ pub struct Bot {
     pub view: Option<String>,
     /// The ready-made bot it was added from in Explore, if it was.
     pub ready: Option<ReadyOrigin>,
+    /// For a bot from Explore: [`Bot::instructions`] are only the family's
+    /// own, on top of the ready-made bot's, which stay in the catalog and
+    /// are never shown. Bots added before kept a copy of the ready-made
+    /// instructions in theirs; the hub moves them over once.
+    pub own_instructions: bool,
     /// The bot's folder.
     pub dir: PathBuf,
 }
@@ -537,6 +543,7 @@ impl LoopSettings {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools, reason = "independent yes/no settings, each saved in bot.toml")]
 struct BotFile {
     name: String,
     /// Absent: `claude` (every bot made before engines).
@@ -573,6 +580,10 @@ struct BotFile {
     /// The version of that ready-made bot's file it has.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     ready_version: Option<String>,
+    /// `instructions.md` holds only the family's own (see
+    /// [`Bot::own_instructions`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    own_instructions: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     openrouter: Option<LoopSettings>,
 }
@@ -746,6 +757,7 @@ impl Bot {
                 key,
                 version: file.ready_version.unwrap_or_default(),
             }),
+            own_instructions: file.own_instructions,
             instructions,
             dir: dir.to_owned(),
         })
@@ -811,6 +823,7 @@ impl Bot {
             view: None,
             ready: None,
             ready_version: None,
+            own_instructions: false,
         };
         write_file(&dir, &file)?;
         let md = dir.join("instructions.md");
@@ -949,6 +962,7 @@ impl Bot {
                     .as_ref()
                     .map(|r| r.version.clone())
                     .filter(|v| !v.is_empty()),
+                own_instructions: self.own_instructions,
             },
         )
     }

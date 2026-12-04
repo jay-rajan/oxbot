@@ -473,3 +473,44 @@ test(
     await adapter.admin("close_window");
   },
 );
+
+test(
+  "a click opens an email row whose name holds quotes, colons and run-together text",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-row-test-"));
+    const workspace = resolve(root, "work");
+    await mkdir(resolve(workspace, "downloads"), { recursive: true });
+    const row = (id, subject, preview) =>
+      `<tr role="row"><td role="gridcell"><a href="#inbox/${id}">Inbox ${subject} - ${preview}</a></td></tr>`;
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(
+        `<!doctype html><title>Inbox</title><h2>Conversations</h2><table role="grid">${row("a1", "Tomorrow's Field Trip", "Hello again! We'll be returning at 1:30 pm, not 2:30 pm.")}${row("b2", "Greetings", "Hello 3B Families: It was a pleasure meeting with families over the past week to celebrate successes and plan next steps for the wonderful, hardworking students in 3B. I'm looking forward to")}</table>`,
+      );
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({ bundle, profile: resolve(root, "profile"), headless: true });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    await adapter.admin("downloads", { dir: resolve(workspace, "downloads") });
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    await adapter.tool("navigate_page", { type: "url", url: `${origin}/` }, workspace);
+    const snap = (await adapter.tool("take_snapshot", {}, workspace)).text;
+    const uid = /uid=(\S+) link "Inbox Greetings/.exec(snap)?.[1];
+    assert.ok(uid, snap);
+    await adapter.tool("click", { uid }, workspace);
+    assert.match(adapter.page().url(), /#inbox\/b2$/);
+    const again = (await adapter.tool("take_snapshot", {}, workspace)).text;
+    const quoted = /uid=(\S+) link "Inbox Tomorrow/.exec(again)?.[1];
+    assert.ok(quoted, again);
+    await adapter.tool("click", { uid: quoted }, workspace);
+    assert.match(adapter.page().url(), /#inbox\/a1$/);
+  },
+);

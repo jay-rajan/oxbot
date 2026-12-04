@@ -406,6 +406,7 @@ impl Hub {
             notes: false,
             meals: false,
             groceries: false,
+            add_groceries: false,
             documents: false,
             lists: false,
             logs: false,
@@ -900,6 +901,7 @@ impl Hub {
             user_seq: user_message.seq,
             person: origin.asker().map(ToString::to_string),
             origin: serde_json::to_value(&origin).unwrap_or_default(),
+            images: Vec::new(),
         };
         {
             let mut runtimes = self.runtimes.lock().await;

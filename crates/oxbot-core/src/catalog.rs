@@ -20,6 +20,13 @@ const INDEX: &str = "index.json";
 pub const OWN: &str = "own";
 /// A bot's file is at most this big.
 pub const MAX_FILE: usize = 64 * 1024;
+/// The catalog's file of house rules: every bot's base, ready-made or the
+/// family's own, told before its job (asking first, notes, schedules, its
+/// page…). Not a bot: Explore never lists it, and families never see it.
+pub const HOUSE_RULES: &str = "house-rules";
+/// The page layouts a ready-made bot's instructions may name, as "the
+/// calendar layout".
+pub const LAYOUTS: &[&str] = &["calendar", "plan", "trail", "checklist", "cards", "reader"];
 
 /// The shelves, in the order Explore shows them.
 pub const KINDS: &[&str] = &["School", "Learning", "Home", "Health", "Fun", "Work"];
@@ -110,6 +117,11 @@ pub fn check(key: &str, text: &str) -> Result<ReadyBot, String> {
     if key.is_empty() || !key.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') {
         return Err(format!("{key}: a key is lowercase letters, digits and dashes"));
     }
+    if key == HOUSE_RULES {
+        return rules_text(text)
+            .map(|instructions| ReadyBot { key: key.to_owned(), instructions, ..ReadyBot::default() })
+            .ok_or_else(|| format!("{key}: no ## Instructions section"));
+    }
     let bot = parse(key, text).ok_or_else(|| format!("{key}: no header, name or instructions"))?;
     if !KINDS.contains(&bot.kind.as_str()) {
         return Err(format!("{key}: no shelf called {}", bot.kind));
@@ -123,14 +135,41 @@ pub fn check(key: &str, text: &str) -> Result<ReadyBot, String> {
     if bot.instructions.contains("## ") {
         return Err(format!("{key}: a heading inside the instructions"));
     }
-    if bot.view.is_some()
-        && !["calendar", "plan", "trail", "checklist", "cards", "reader"]
-            .iter()
-            .any(|l| bot.instructions.contains(&format!("the {l} layout (view.json)")))
-    {
+    if bot.view.is_some() && layout_named(&bot.instructions).is_none() {
         return Err(format!("{key}: say which layout its page uses"));
     }
     Ok(bot)
+}
+
+/// The page layout `instructions` name ("Your Today page uses the
+/// calendar layout"), if they name one.
+#[must_use]
+pub fn layout_named(instructions: &str) -> Option<&'static str> {
+    LAYOUTS
+        .iter()
+        .copied()
+        .find(|l| instructions.contains(&format!("the {l} layout")))
+}
+
+/// The house rules' text: what's under `## Instructions` in their file.
+fn rules_text(text: &str) -> Option<String> {
+    let text = format!("\n{}", text.replace("\r\n", "\n"));
+    // The heading at a line's start, not a mention of it in the header.
+    let (_, body) = text.split_once("\n## Instructions\n")?;
+    let body = body.trim();
+    (!body.is_empty() && !body.contains("\n## ")).then(|| body.to_owned())
+}
+
+/// The house rules every bot gets (see [`HOUSE_RULES`]): the
+/// family's own file in `catalog/` first, else the downloaded one. `None`
+/// before the first download, or when the catalog has none (the public
+/// repo's).
+#[must_use]
+pub fn house_rules(data_dir: &Path) -> Option<String> {
+    let name = format!("{HOUSE_RULES}.md");
+    [data_dir.join("catalog").join(&name), data_dir.join(CACHE_DIR).join(&name)]
+        .iter()
+        .find_map(|p| std::fs::read_to_string(p).ok().and_then(|t| rules_text(&t)))
 }
 
 /// The downloaded copy's versions, by key (empty before the first
@@ -184,6 +223,9 @@ fn read_dir(dir: &Path, version: impl Fn(&str) -> String) -> Vec<ReadyBot> {
         else {
             continue;
         };
+        if key == HOUSE_RULES {
+            continue;
+        }
         if let Some(bot) = std::fs::read_to_string(&path).ok().and_then(|text| parse(key, &text)) {
             bots.push(ReadyBot {
                 version: version(key),
@@ -222,6 +264,20 @@ mod tests {
     use super::*;
 
     const TUTOR: &str = "+++\nname = \"Tutor\"\nkind = \"School\"\nblurb = \"Helps.\"\nuses = [\"photos\"]\n+++\n\n## What it does\n\n- Reads a photo.\n- Explains.\n\n## It asks first\n\n- The child's grade\n\n## Instructions\n\nYou help.\n\nKindly.\n";
+
+    #[test]
+    fn house_rules_are_kept_but_never_a_bot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let rules = "+++\n# Read under \"## Instructions\".\nname = \"House rules\"\n+++\n\n## Instructions\n\nAsk once.\n";
+        assert!(check(HOUSE_RULES, rules).is_ok());
+        assert!(check(HOUSE_RULES, "no section").is_err());
+        keep(tmp.path(), &[(HOUSE_RULES.into(), "r1".into(), rules.into()), ("tutor".into(), "t1".into(), TUTOR.into())]).unwrap();
+        assert_eq!(house_rules(tmp.path()).as_deref(), Some("Ask once."));
+        assert_eq!(all(Some(tmp.path())).iter().map(|b| b.key.as_str()).collect::<Vec<_>>(), ["tutor"]);
+        // A page names its layout, with or without the old file's name.
+        assert_eq!(layout_named("Your Today page uses the calendar layout."), Some("calendar"));
+        assert_eq!(layout_named("uses the cards layout (view.json)"), Some("cards"));
+    }
 
     #[test]
     fn reads_a_file() {

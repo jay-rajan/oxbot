@@ -15,6 +15,8 @@
 mod alerts;
 mod bot_notes;
 pub use bot_notes::BotNote;
+mod family_facts;
+pub use family_facts::FamilyFact;
 mod bot_data;
 pub use bot_data::{BotPage, Document, KINDS as DATA_KINDS, ListItem, LogEntry, PlanStep};
 mod codex;

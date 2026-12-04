@@ -154,7 +154,13 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
     onClose();
   };
 
-  const purposeHint = busy ? "Wait until it's done working to change this." : "Changing it starts a fresh conversation; the chat stays.";
+  // A bot from Explore knows its job already: these are only the family's own.
+  const ready = !!b.ready_made;
+  const purposeHint = busy
+    ? "Wait until it's done working to change this."
+    : ready
+      ? `Added to what ${b.name} already knows. It also keeps notes as you chat; tell it to change one any time.`
+      : "Changing it starts a fresh conversation; the chat stays.";
 
   return (
     <DialogForm
@@ -180,14 +186,15 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
       <Field label="Name" id="bdManage" hidden={!manage}>
         <Input id="bdName" required autoComplete="off" disabled={!manage} value={name} onChange={(e) => setName(e.target.value)} />
       </Field>
-      {/* What it's for: its instructions. Others read them; the Assistant's are built in. */}
+      {/* What it's for: its instructions. Others read them; the Assistant's
+          are built in, and a bot from Explore's are oxbot's (never shown). */}
       <div className="bd-group" id="bdPurposeBox" hidden={central}>
-        <Field label="What it's for">
+        <Field label={ready ? "Your instructions" : "What it's for"}>
           <TextArea
             id="bdPurpose"
             rows={4}
             maxLength={8000}
-            placeholder="What should it do?"
+            placeholder={ready ? "Anything it should always know or do, e.g. we shop at Costco on Saturdays." : "What should it do?"}
             readOnly={!manage}
             disabled={manage && busy}
             value={purpose}
@@ -200,7 +207,7 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
       </div>
       {/* What its page keeps and how it shows it: the data is the bot's,
           the look can change (a layout made for this bot reads the same data). */}
-      {live.view ? (
+      {live.view && SHOW_ADVANCED ? (
         <div className="bd-group" id="bdPageKind">
           <span className="field-name">Its page</span>
           <p className="bd-page-kind">{pageKindText(live.view, live.page_kind)}</p>
@@ -224,13 +231,13 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
         <p className="note-text" id="bdSharedLine" hidden={central || picks}>
           Shared with everyone in the home
         </p>
-        <div className="bd-group" id="bdLeadBox" hidden={central || !manage}>
+        <div className="bd-group" id="bdLeadBox" hidden={central || !manage || !SHOW_ADVANCED}>
           <Switch id="bdLead" checked={lead} onChange={(e) => setLead(e.target.checked)}>
             Lead bot
           </Switch>
           <Hint>Can ask the home's other bots for help and make helper bots for its job, after your OK.</Hint>
         </div>
-        <div className="bd-group" id="bdHiddenBox">
+        <div className="bd-group" id="bdHiddenBox" hidden={!SHOW_ADVANCED}>
           <Switch id="bdHidden" checked={hidden} onChange={(e) => setHidden(e.target.checked)}>
             Browse with the browser hidden
           </Switch>
@@ -240,7 +247,7 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
         <Hint id="bdHint" hidden={!busy || !central}>
           Wait until it's done working to change this.
         </Hint>
-        <details className="advanced" id="bdAdvanced" hidden={!manage || central}>
+        <details className="advanced" id="bdAdvanced" hidden={!manage || central || !SHOW_ADVANCED}>
           <summary>Advanced</summary>
           <Field label="Kind of job" hint="Decides which AI models it tries, free ones first.">
             <Select id="bdKind" ref={kindRef} disabled={busy} value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -306,6 +313,11 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
     </DialogForm>
   );
 }
+
+/** Bot settings stay simple for now: name, instructions, sharing, notes,
+ *  reports and schedules. The lead-bot and hidden-browser switches, its page
+ *  line and Advanced (kind of job, longer memory) are kept but not shown. */
+const SHOW_ADVANCED = false;
 
 const SHARING = [
   ["everyone", "Everyone"],

@@ -90,12 +90,24 @@ impl RelayLog for Store {
 
 impl oxbot_relay::BotNotesSource for Store {
     fn notes(&self, bot: &str) -> Option<String> {
-        match self.bot_notes(bot) {
+        // The family's memory first, then the bot's own notes.
+        let family = match self.family_facts() {
+            Ok(facts) => crate::hub::family_block(&facts),
+            Err(err) => {
+                tracing::warn!(%err, "couldn't read the family's memory for a request");
+                None
+            }
+        };
+        let own = match self.bot_notes(bot) {
             Ok(notes) => crate::hub::notes_block(&notes),
             Err(err) => {
                 tracing::warn!(%bot, %err, "couldn't read the bot's notes for its request");
                 None
             }
+        };
+        match (family, own) {
+            (None, None) => None,
+            (a, b) => Some(format!("{}{}", a.unwrap_or_default(), b.unwrap_or_default())),
         }
     }
 }
