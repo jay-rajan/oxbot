@@ -30,10 +30,11 @@ async function readPin(file = resolve(here, "browser-pin.json")) {
 }
 export const pin = await readPin();
 
-async function run(program, args) {
+async function run(program, args, cwd) {
   await new Promise((done, fail) => {
     const child = spawn(program, args, {
       stdio: ["ignore", "ignore", "inherit"],
+      ...(cwd ? { cwd } : {}),
     });
     child.on("error", fail);
     child.on("exit", (code) =>
@@ -159,15 +160,13 @@ export async function build({
     // Install only the locked production graph in the staging directory.
     // Copying checkout node_modules can include extraneous packages or leave
     // symlinks pointing back into the developer's machine.
-    await run("npm", [
-      "ci",
-      "--prefix",
+    // Run inside the staging folder: npm 11's `ci --prefix` refuses a lock
+    // file that's in sync ("Missing: .camoufox-stage-… from lock file").
+    await run(
+      "npm",
+      ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"],
       stage,
-      "--omit=dev",
-      "--ignore-scripts",
-      "--no-audit",
-      "--no-fund",
-    ]);
+    );
     const executable = resolve(stage, target.executable);
     const manifest = {
       schema: 1,
