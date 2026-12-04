@@ -46,9 +46,13 @@ impl VisitFeed {
             return;
         };
         let tab = event["tab"].as_str().unwrap_or_default();
-        if event["kind"] == "landed" {
-            if let (Some(user), Some(url)) = (watch.user(), event["url"].as_str()) {
+        if let (Some(kind @ ("landed" | "error_page")), Some(user), Some(url)) =
+            (event["kind"].as_str(), watch.user(), event["url"].as_str())
+        {
+            if kind == "landed" {
                 crate::opened::note_landed(&user, url);
+            } else {
+                crate::opened::note_error_page(&user, url);
             }
             return;
         }

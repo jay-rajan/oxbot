@@ -37,6 +37,13 @@ async fn native_tools_use_the_broker_and_keep_private_reads_paused() {
                 Html("<!doctype html><title>Sign in</title><input aria-label='Email' oninput='location.hash=this.value' style='position:absolute;left:10px;top:10px;width:200px;height:30px'>")
             }),
         )
+        // A page that loads but fills in an error, as an app's does.
+        .route(
+            "/lesson",
+            get(|| async {
+                Html("<!doctype html><title>Study</title><div id=app>Loading</div><script>setTimeout(()=>{document.getElementById('app').innerHTML='<h1>Oops, there is an error.</h1>'},300)</script>")
+            }),
+        )
         // Two clinics on sites of their own, for read_sites.
         .route(
             "/a",
@@ -122,6 +129,12 @@ async fn native_tools_use_the_broker_and_keep_private_reads_paused() {
     // The page it landed on is known, so it may link it.
     assert!(oxbot_browser::opened::was_opened("bot-1", &origin), "landed on {origin}");
     assert!(!oxbot_browser::opened::was_opened("bot-1", &format!("{origin}/never-opened")));
+    // It loaded, but showed an error: not opened.
+    let lesson = format!("{origin}lesson");
+    send("navigate_page", json!({"url": lesson})).await.unwrap();
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert!(!oxbot_browser::opened::was_opened("bot-1", &lesson), "an error page counts as opened");
+    send("navigate_page", json!({"url": origin})).await.unwrap();
     let snapshot = send("take_snapshot", json!({}))
         .await
         .unwrap()

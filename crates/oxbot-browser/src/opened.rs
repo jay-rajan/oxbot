@@ -35,6 +35,15 @@ pub fn note_landed(user: &str, url: &str) {
     }
 }
 
+/// `url` loaded in `user`'s browser but showed an error: it doesn't count
+/// as opened.
+pub fn note_error_page(user: &str, url: &str) {
+    let mut all = landed().lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(mine) = all.get_mut(user) {
+        mine.retain(|(_, u)| u != url);
+    }
+}
+
 /// Whether `user`'s browser landed on `link` lately.
 #[must_use]
 pub fn was_opened(user: &str, link: &str) -> bool {
@@ -97,5 +106,8 @@ mod tests {
         assert!(was_opened("study-planner-test", "https://khanacademy.org/math/cc-fourth-grade-math/"));
         assert!(!was_opened("study-planner-test", "https://www.khanacademy.org/math/cc-fourth-grade-math/made-up"));
         assert!(!was_opened("another-bot-test", "https://www.khanacademy.org/math/cc-fourth-grade-math"));
+        // It loaded, but said "Oops, there is an error".
+        note_error_page("study-planner-test", "https://www.khanacademy.org/math/cc-fourth-grade-math");
+        assert!(!was_opened("study-planner-test", "https://khanacademy.org/math/cc-fourth-grade-math"));
     }
 }

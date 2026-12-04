@@ -182,9 +182,10 @@ fn links_in_args(v: &Value, out: &mut Vec<String>) {
 fn refuse_unopened(bot: &BotId, link: &str) -> Option<String> {
     (!oxbot_browser::opened::was_opened(bot.as_str(), link)).then(|| {
         format!(
-            "Not saved: you haven't opened {link} in the browser. Open it, check it's the right page \
-             (not an error, a sign-in wall or a home page), and save it with the address the browser shows; \
-             or save the item without a link."
+            "Not saved: {link} wasn't opened in your browser, or it opened with an error (\"Oops\", \
+             \"something went wrong\", \"not found\"). Open it, check it's the right page (not an error, \
+             a sign-in wall or a home page), and save it with the address the browser shows; or find another \
+             page that works; or save the item without a link."
         )
     })
 }
@@ -380,7 +381,7 @@ mod tests {
         links_in_args(&args, &mut links);
         assert_eq!(links, vec!["https://www.khanacademy.org/math/made-up-unit"]);
         let why = refuse_unopened(&bot, &links[0]).unwrap();
-        assert!(why.starts_with("Not saved: you haven't opened"), "{why}");
+        assert!(why.contains("wasn't opened in your browser"), "{why}");
         oxbot_browser::opened::note_landed(bot.as_str(), "https://khanacademy.org/math/made-up-unit/");
         assert!(refuse_unopened(&bot, &links[0]).is_none());
         // Links in an item's text count too.

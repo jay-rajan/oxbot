@@ -135,6 +135,12 @@ pub fn says_not_found(html: &str) -> bool {
             || t.contains("page doesn't exist")
             || t.contains("page does not exist")
             || t.contains("page you requested could not be found")
+            || t.contains("oops")
+            || t.contains("something went wrong")
+            || t.contains("there is an error")
+            || t.contains("there was an error")
+            || t.contains("an error occurred")
+            || t.contains("no longer available")
     })
 }
 
@@ -158,6 +164,8 @@ mod tests {
         assert!(says_not_found("<html><head><title>Page Not Found | Example</title></head></html>"));
         assert!(says_not_found("<title>404 - Example</title>"));
         assert!(says_not_found("<title>Example</title><h1 class=x>Sorry, this page doesn't exist</h1>"));
+        assert!(says_not_found("<title>Study</title><h1>Oops, there is an error</h1>"));
+        assert!(says_not_found("<title>Something went wrong | Example</title>"));
         assert!(!says_not_found("<title>Chicken Tacos Recipe | BBC Good Food</title><h1>Chicken tacos</h1>"));
     }
 
