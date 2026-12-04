@@ -212,7 +212,12 @@ export class Adapter {
     page.on("requestfinished", (request) => loading.delete(request));
     page.on("requestfailed", (request) => loading.delete(request));
     page.on("framenavigated", (frame) => {
-      if (frame === page.mainFrame()) this.invalidate(page);
+      if (frame !== page.mainFrame()) return;
+      this.invalidate(page);
+      // Where the tab landed (after redirects, or an in-app move): a bot
+      // may put a link on its page only once it has opened it.
+      if (!this.paused && !this.closing)
+        this.onEvent({ event: "net", kind: "landed", tab: String(id), url: frame.url().slice(0, 2000) });
     });
     page.on("close", () => {
       this.invalidate(page);

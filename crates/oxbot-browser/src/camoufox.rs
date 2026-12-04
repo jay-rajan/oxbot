@@ -46,6 +46,12 @@ impl VisitFeed {
             return;
         };
         let tab = event["tab"].as_str().unwrap_or_default();
+        if event["kind"] == "landed" {
+            if let (Some(user), Some(url)) = (watch.user(), event["url"].as_str()) {
+                crate::opened::note_landed(&user, url);
+            }
+            return;
+        }
         let net = match event["kind"].as_str() {
             Some("request") => NetEvent::Request {
                 tab,

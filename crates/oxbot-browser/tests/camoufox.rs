@@ -119,6 +119,9 @@ async fn native_tools_use_the_broker_and_keep_private_reads_paused() {
             .is_some_and(|t| t.contains("Native local shop")),
         "{text}"
     );
+    // The page it landed on is known, so it may link it.
+    assert!(oxbot_browser::opened::was_opened("bot-1", &origin), "landed on {origin}");
+    assert!(!oxbot_browser::opened::was_opened("bot-1", &format!("{origin}/never-opened")));
     let snapshot = send("take_snapshot", json!({}))
         .await
         .unwrap()
