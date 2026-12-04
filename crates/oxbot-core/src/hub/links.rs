@@ -147,6 +147,19 @@ async fn broken(links: Vec<String>) -> Vec<(String, &'static str)> {
     found
 }
 
+/// Why a page item's `link` can't be saved: it surely doesn't open. None
+/// when it opens, when the check can't tell, or for no link.
+pub(super) async fn refuse_broken(link: &str) -> Option<String> {
+    if !link.starts_with("http") {
+        return None;
+    }
+    let (_, why) = broken(vec![link.to_owned()]).await.into_iter().next()?;
+    Some(format!(
+        "Not saved: {link} doesn't open ({why}). Open the real page in the browser, see it load, and \
+         save it with the address it opened at; or save the item without a link."
+    ))
+}
+
 impl Hub {
     /// After `bot`'s turn: checks the links in its replies this turn and on
     /// its page, in the background. Practice runs aren't checked.
@@ -293,6 +306,31 @@ mod tests {
     #![allow(clippy::unwrap_used)]
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn a_link_that_doesnt_open_is_refused_before_it_reaches_the_page() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else { return };
+                tokio::spawn(async move {
+                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                    let mut buf = [0u8; 2048];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let gone = String::from_utf8_lossy(&buf[..n]).starts_with("GET /gone");
+                    let (status, body) = if gone { ("404 Not Found", "<title>Not here</title>") } else { ("200 OK", "<title>Fractions</title>") };
+                    let reply = format!("HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+                    let _ = sock.write_all(reply.as_bytes()).await;
+                });
+            }
+        });
+        let why = refuse_broken(&format!("http://{addr}/gone")).await.unwrap();
+        assert!(why.starts_with("Not saved"), "{why}");
+        assert_eq!(refuse_broken(&format!("http://{addr}/fractions")).await, None);
+        assert_eq!(refuse_broken("").await, None, "no link, nothing to check");
+    }
 
     #[test]
     fn links_are_found_in_a_reply_without_their_punctuation() {

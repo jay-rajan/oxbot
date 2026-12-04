@@ -19,7 +19,7 @@
 
 use std::fmt::Write as _;
 
-use oxbot_protocol::{EventKind, FamilyFactInfo, MAX_FAMILY_FACTS, ServerMsg};
+use oxbot_protocol::{FamilyFactInfo, MAX_FAMILY_FACTS, ServerMsg};
 
 use super::{Hub, HubError};
 use crate::bot::{Bot, Viewer};
@@ -82,7 +82,6 @@ impl Hub {
             return (false, format!("Couldn't save it: {err}"));
         }
         self.drop_own_copy(bot, text);
-        let _ = self.record(bot, EventKind::Note { text: format!("Saved to family memory: {text}") });
         self.family_memory_changed();
         (
             true,
@@ -144,10 +143,6 @@ impl Hub {
                 {
                     room -= 1;
                     changed += 1;
-                    let _ = self.record(
-                        &bot.id,
-                        EventKind::Note { text: format!("Moved to family memory: {}", note.text) },
-                    );
                 }
             }
         }

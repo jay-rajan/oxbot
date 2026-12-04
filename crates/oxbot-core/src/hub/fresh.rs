@@ -3,7 +3,7 @@
 //!
 //! - Before a bot's session stops for being idle, the bot gets one quiet
 //!   turn to save what it learned to its notes (`remember`). Nothing of
-//!   that turn shows in the chat except the "Saved to bot notes" lines.
+//!   that turn shows in the chat; notes are saved in place.
 //! - Its next turn, if it comes after the household's gap ([`PREF_FRESH_AFTER`],
 //!   6 hours unless changed; 0: never), starts a new conversation: its
 //!   instructions, its notes and a short recap of the chat so far. If the
@@ -522,17 +522,15 @@ mod tests {
         }
         wrapping.await.unwrap();
 
-        // Only the saved note shows: no reply, no turn end.
+        // Nothing shows: the note is saved in place, with no reply or turn end.
         let added: Vec<_> = hub
             .history("shop", 0)
             .unwrap()
             .into_iter()
             .skip(before)
             .collect();
-        assert_eq!(added.len(), 1, "{added:?}");
-        assert!(
-            matches!(&added[0].kind, oxbot_protocol::EventKind::Note { text } if text.starts_with("Saved to bot notes"))
-        );
+        assert!(added.is_empty(), "{added:?}");
+        assert_eq!(hub.store.bot_notes("shop").unwrap().len(), 1);
         // Wrapped up, and the idle session stopped.
         assert!(!hub.needs_wrap_up(&shop));
         assert!(!hub.runtimes.lock().await.contains_key(&shop));

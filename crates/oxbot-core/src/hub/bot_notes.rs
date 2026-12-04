@@ -80,12 +80,13 @@ impl Hub {
         if let Err(err) = saved {
             return (false, format!("Couldn't save the note: {err}"));
         }
-        let line = match &source {
-            Some(from) => format!("Saved to bot notes (learned from {from}, not checked): {text}"),
-            None => format!("Saved to bot notes: {text}"),
-        };
-        if let Err(err) = self.record(bot, EventKind::Note { text: line }) {
-            tracing::warn!(%bot, %err, "couldn't show the saved note in the chat");
+        // Saved in place, quietly (the bot's settings list its notes); only
+        // one learned from something read shows, for a parent to check.
+        if let Some(from) = &source {
+            let line = format!("Saved to bot notes (learned from {from}, not checked): {text}");
+            if let Err(err) = self.record(bot, EventKind::Note { text: line }) {
+                tracing::warn!(%bot, %err, "couldn't show the saved note in the chat");
+            }
         }
         self.notes_changed(bot);
         (
@@ -118,10 +119,6 @@ impl Hub {
         };
         match self.store.remove_bot_note(bot.as_str(), note.id) {
             Ok(_) => {
-                let line = format!("Removed from bot notes: {}", note.text);
-                if let Err(err) = self.record(bot, EventKind::Note { text: line }) {
-                    tracing::warn!(%bot, %err, "couldn't show the removed note in the chat");
-                }
                 self.notes_changed(bot);
                 (true, "Removed from your notes.".to_owned())
             }
@@ -400,7 +397,7 @@ mod hub_tests {
     }
 
     #[tokio::test]
-    async fn a_note_is_saved_at_once_with_a_line_that_stays_in_the_chat() {
+    async fn a_note_is_saved_at_once_and_quietly() {
         let tmp = tempfile::tempdir().unwrap();
         let hub = hub(tmp.path());
         let shop = BotId::new("shop").unwrap();
@@ -429,13 +426,7 @@ mod hub_tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(
-            lines,
-            [
-                "Saved to bot notes: Pickup is at the Erin Mills store",
-                "Saved to bot notes: The family buys 2% milk"
-            ]
-        );
+        assert!(lines.is_empty(), "saved in place, no line in the chat: {lines:?}");
         // The bot gets them numbered, after its instructions.
         let block = notes_block(&hub.store.bot_notes("shop").unwrap()).unwrap();
         assert!(block.contains("2. The family buys 2% milk"), "{block}");
@@ -444,9 +435,9 @@ mod hub_tests {
         assert!(!hub.forget_tool(&shop, None).0);
         assert!(hub.forget_tool(&shop, Some(1)).0);
         assert_eq!(notes(&hub), ["The family buys 2% milk"]);
-        let last = hub.history("shop", 0).unwrap().pop().unwrap();
         assert!(
-            matches!(&last.kind, EventKind::Note { text } if text == "Removed from bot notes: Pickup is at the Erin Mills store")
+            !hub.history("shop", 0).unwrap().iter().any(|e| matches!(e.kind, EventKind::Note { .. })),
+            "removed quietly too"
         );
     }
 

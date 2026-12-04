@@ -507,13 +507,8 @@ impl Hub {
         if !answered || !super::pushback::is_pushback(text, before) {
             return None;
         }
+        // Quietly: the chat never names models.
         tracing::info!(bot = %bot.id, "pushed back: looking again on a stronger model");
-        let _ = self.record(
-            &bot.id,
-            EventKind::Note {
-                text: "Looking again from scratch, with a stronger AI model.".to_owned(),
-            },
-        );
         Some(super::pushback::line())
     }
 

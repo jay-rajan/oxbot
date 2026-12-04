@@ -71,6 +71,8 @@ oxbot-llm = { workspace = true, features = ["test-model"] }
 oxbot-loop = { workspace = true, features = ["test-tools"] }
 tempfile.workspace = true
 bytes.workspace = true
+# The link check's client needs a crypto provider installed in tests.
+rustls.workspace = true
 futures-util.workspace = true
 tokio-util.workspace = true
 
