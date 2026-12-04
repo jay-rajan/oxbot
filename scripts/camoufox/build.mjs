@@ -144,6 +144,7 @@ export async function build({
       "mcp.mjs",
       "tool-specs.mjs",
       "files.mjs",
+      "session-cookies.mjs",
       "snapshot.mjs",
       "element-facts.js",
       "window-bridge.mjs",

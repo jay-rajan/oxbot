@@ -510,8 +510,18 @@ impl Hub {
             }
         };
         shared.browser.close_window().await;
-        if outcome == SignInOutcome::Done {
-            self.settle_sign_in(shared, &site, cookies_before).await;
+        if outcome == SignInOutcome::Done
+            && self.settle_sign_in(shared, &site, cookies_before).await
+        {
+            // Shown on the person's devices now (the app's own line says it
+            // too, from its next release).
+            self.notice_for(
+                &shared.owner,
+                &format!(
+                    "Signed in to {site}. oxbot remembers this sign-in for your bots; sign out of \
+                     it any time in Settings → Websites."
+                ),
+            );
         }
         if let Err(err) = self.record(bot, EventKind::SignIn { site, outcome }) {
             tracing::warn!(%err, "couldn't record the sign-in");

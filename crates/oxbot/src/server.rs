@@ -2784,12 +2784,21 @@ async fn handle_sign_ins(msg: ClientMsg, state: &AppState, viewer: &Viewer) -> V
             message: "The websites everyone's bots are signed in to can only be changed on the home computer.".to_owned(),
         })
     };
+    // Signing the home out of a site only takes access away: an
+    // administrator may do it from any device (a cloud home has no home
+    // computer; its families clear sign-ins from their phones).
+    let sign_out_refused = |mine: bool| {
+        (!mine && !viewer.home_computer && !viewer.admin).then(|| ServerMsg::Error {
+            message: "Only an administrator can sign the home out of websites.".to_owned(),
+        })
+    };
     match msg {
-        ClientMsg::SignOutAll { mine }
-        | ClientMsg::OpenSite { mine, .. }
-        | ClientMsg::SignOutSite { mine, .. }
-            if home_only_home_computer(mine).is_some() =>
+        ClientMsg::SignOutAll { mine } | ClientMsg::SignOutSite { mine, .. }
+            if sign_out_refused(mine).is_some() =>
         {
+            sign_out_refused(mine).into_iter().collect()
+        }
+        ClientMsg::OpenSite { mine, .. } if home_only_home_computer(mine).is_some() => {
             home_only_home_computer(mine).into_iter().collect()
         }
         ClientMsg::OpenSignIn { id } if state.hub.sign_in_visible(id, viewer) => {
@@ -4006,6 +4015,35 @@ mod tests {
                 "{replies:?}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn an_administrators_phone_may_sign_the_home_out_of_a_site_but_no_one_elses() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (state, sam, _) = signed_in_state(tmp.path()).await;
+        let refused = |replies: &[ServerMsg]| matches!(replies, [ServerMsg::Error { message }] if message.contains("Only an administrator"));
+        let out = || ClientMsg::SignOutSite {
+            site: "shop.example".into(),
+            mine: false,
+        };
+        // Sam's phone, before Sam is an administrator.
+        assert!(refused(&handle_sign_ins(out(), &state, &sam).await));
+        assert!(refused(
+            &handle_sign_ins(ClientMsg::SignOutAll { mine: false }, &state, &sam).await
+        ));
+        state.hub.set_household_admin(&sam.name, true).unwrap();
+        let replies = handle_sign_ins(out(), &state, &sam).await;
+        assert!(!refused(&replies), "{replies:?}");
+        // Opening a site needs a window on the home computer still.
+        let open = ClientMsg::OpenSite {
+            site: "shop.example".into(),
+            mine: false,
+        };
+        let replies = handle_sign_ins(open, &state, &sam).await;
+        assert!(
+            matches!(&replies[..], [ServerMsg::Error { message }] if message.contains("home computer")),
+            "{replies:?}"
+        );
     }
 
     #[test]
