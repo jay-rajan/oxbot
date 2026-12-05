@@ -33,6 +33,7 @@ mod compare;
 mod elements;
 mod engine_prefs;
 mod engines;
+mod condense;
 mod family_memory;
 mod fresh;
 mod home;

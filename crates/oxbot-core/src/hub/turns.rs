@@ -540,7 +540,11 @@ impl Hub {
         // anything else that touches it.
         let kind = self.page_kind(&bot.id);
         let rows = kind.is_some();
-        if let Some(note) = Self::take_page_note(&bot.id).or_else(|| (!rows).then(|| crate::prompt::page_broken_line(bot)).flatten()) {
+        if let Some(note) = Self::take_page_note(&bot.id).or_else(|| {
+            (!rows)
+                .then(|| crate::prompt::page_broken_line(bot))
+                .flatten()
+        }) {
             notes.push_str("\n\n");
             notes.push_str(&note);
         }
@@ -592,7 +596,11 @@ impl Hub {
             relayed,
         } = *sent;
         let scheduled = self.note_scheduled(bot, origin, relayed)?;
-        let user_seq = if let Some(seq) = recorded { seq } else { self.record_message(&bot.id, sent)? };
+        let user_seq = if let Some(seq) = recorded {
+            seq
+        } else {
+            self.record_message(&bot.id, sent)?
+        };
         let mut origin = origin.clone();
         if origin.root.is_none() {
             origin.root = Some((bot.id.clone(), user_seq));
@@ -608,11 +616,28 @@ impl Hub {
         let running = self.runtimes.lock().await.contains_key(&bot.id);
         // Quiet for a long time: a new conversation (see `fresh`).
         let fresh = self.fresh_start(bot, running).await;
-        // A fresh start closed the old conversation, if one was open.
+        // Grown long: a condensed conversation (see `condense`), unless a
+        // turn is still under way in it.
+        let condense = fresh.is_none()
+            && self.condense_due(bot)
+            && !self
+                .runtimes
+                .lock()
+                .await
+                .get(&bot.id)
+                .is_some_and(|r| r.busy);
+        if condense && running {
+            self.stop_session(&bot.id).await;
+        }
+        // A fresh start or condensing closed the old conversation, if one
+        // was open.
         let running = running && self.runtimes.lock().await.contains_key(&bot.id);
         if !running {
             // Started outside the lock: the first start can take a while.
-            let runtime = match self.start_session(bot, user_seq, fresh.is_some()).await {
+            let runtime = match self
+                .start_session(bot, user_seq, fresh.is_some(), condense)
+                .await
+            {
                 Ok(r) => r,
                 Err(err) => {
                     self.turn_failed(&bot.id, &err.to_string())?;
@@ -651,7 +676,9 @@ impl Hub {
         }
         // Pushed back on ("that's wrong", asked again): look again afresh,
         // on a stronger model (the Router sees the mark).
-        if from.is_some() && !relayed && scheduled.is_none()
+        if from.is_some()
+            && !relayed
+            && scheduled.is_none()
             && let Some(line) = self.pushback_line(bot, text, user_seq)
         {
             message.push_str("\n\n");
@@ -670,7 +697,10 @@ impl Hub {
         let images = files
             .iter()
             .filter(|f| !f.private && f.kind == oxbot_protocol::AttachmentKind::Image)
-            .map(|f| bot.work_dir().join(f.readable.as_deref().unwrap_or(&f.path)))
+            .map(|f| {
+                bot.work_dir()
+                    .join(f.readable.as_deref().unwrap_or(&f.path))
+            })
             .collect();
         let turn = TurnInput {
             text: message,
@@ -684,7 +714,8 @@ impl Hub {
             // Its session closed meanwhile: say so, never crash the home.
             drop(runtimes);
             tracing::warn!(bot = %bot.id, "its session closed before the message reached it");
-            let why = "The bot's AI helper stopped before your message reached it. Please send it again.";
+            let why =
+                "The bot's AI helper stopped before your message reached it. Please send it again.";
             self.turn_failed(&bot.id, why)?;
             return Err(HubError::EngineNotReady(why.to_owned()));
         };
@@ -705,7 +736,10 @@ impl Hub {
         runtime.last_active = Instant::now();
         runtime.origin = origin;
         runtime.page_check = text == super::checkpoints::PAGE_CHECK;
-        runtime.page_before = bot.view.is_some().then(|| super::checkpoints::page_changed_at(bot));
+        runtime.page_before = bot
+            .view
+            .is_some()
+            .then(|| super::checkpoints::page_changed_at(bot));
         let question = if text.is_empty() {
             files
                 .iter()

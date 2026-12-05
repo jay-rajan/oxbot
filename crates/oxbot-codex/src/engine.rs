@@ -55,9 +55,10 @@ use oxbot_loop::tools::ToolOutcome;
 use oxbot_loop::tools::control::{ASKED, UPDATE_TODO};
 use oxbot_loop::tools::page::ASK_PAGE;
 use oxbot_loop::{
-    CHECK_AFTER_CALLS, CallCtx, Dispatched, Failures, LoopEngine, MAX_NAMED, OwnTools, RepeatGuard,
-    SourcePage, Stop, ToolService, TurnHooks, add_source, answer_after_check, check_note,
-    link_line, needs_links, pages_in_result, skimmed_list, with_sources, OPEN_EACH, announces_instead, DO_IT_NOW,
+    CHECK_AFTER_CALLS, CallCtx, DO_IT_NOW, Dispatched, Failures, LoopEngine, MAX_NAMED, OPEN_EACH,
+    OwnTools, RepeatGuard, SourcePage, Stop, ToolService, TurnHooks, add_source, announces_instead,
+    answer_after_check, check_note, link_line, needs_links, pages_in_result, skimmed_list,
+    with_sources,
 };
 use oxbot_relay::{ClientInfo, Relay, TurnStart};
 use serde_json::{Value, json};
@@ -755,10 +756,19 @@ impl Turn {
         }
     }
 
-    async fn start_codex(&mut self, running: &Running, text: &str, images: &[std::path::PathBuf]) -> Result<(), String> {
+    async fn start_codex(
+        &mut self,
+        running: &Running,
+        text: &str,
+        images: &[std::path::PathBuf],
+    ) -> Result<(), String> {
         // The words, then the person's photos as pictures the model sees.
         let mut input = vec![json!({"type": "text", "text": text, "text_elements": []})];
-        input.extend(images.iter().map(|p| json!({"type": "localImage", "path": p})));
+        input.extend(
+            images
+                .iter()
+                .map(|p| json!({"type": "localImage", "path": p})),
+        );
         let answer = running
             .process
             .request(
@@ -1620,7 +1630,9 @@ async fn load_thread(
     let budget = TokenBudget::for_model(window, Some(max_tokens));
     let config = json!({
         "model_context_window": window,
-        "model_auto_compact_token_limit": budget.compact_at().min(core.spec.context_ceiling),
+        "model_auto_compact_token_limit": budget
+            .compact_at()
+            .min(oxbot_engine::engine_compact_at(core.spec.context_ceiling)),
         "tool_output_token_limit": budget.snapshot_cap() + budget.inline_cap(),
     });
     let store = &core.shared.store;

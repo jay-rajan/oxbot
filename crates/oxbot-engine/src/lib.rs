@@ -34,7 +34,7 @@ pub use reply::{Decision, Refusal, Reply, ReplyWait, ToolReply};
 pub use sealed::{SealedCall, SealedReply, SealedWork};
 pub use spec::{
     BrowserSpec, CONTEXT_CEILING, GateMode, HostTools, LONG_CONTEXT_CEILING, McpCommand,
-    ModelChoice, Privacy, Resume, SessionSpec, ToolSpec, TurnInput,
+    ModelChoice, Privacy, Resume, SessionSpec, ToolSpec, TurnInput, engine_compact_at,
 };
 
 use serde::{Deserialize, Serialize};

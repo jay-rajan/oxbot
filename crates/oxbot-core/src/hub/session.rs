@@ -54,6 +54,9 @@ pub(crate) struct SessionOverrides {
     /// A new conversation even though one is saved (the bot was quiet
     /// for a long time, see `hub::fresh`); the chat so far comes along.
     pub fresh: bool,
+    /// A new conversation because the saved one grew long: the chat so far
+    /// comes along condensed (see `hub::condense`).
+    pub condense: bool,
 }
 
 /// Events read back for the chat so far, the messages kept of them, and
@@ -73,10 +76,12 @@ impl Hub {
         bot: &Bot,
         first_message: u64,
         fresh: bool,
+        condense: bool,
     ) -> Result<Runtime, HubError> {
         let overrides = SessionOverrides {
             first_message: Some(first_message),
             fresh,
+            condense,
             ..SessionOverrides::default()
         };
         self.start_session_with(bot, overrides).await
@@ -122,7 +127,10 @@ impl Hub {
         let mut prompt = crate::prompt::system_prompt_for(bot, caps, job);
         // Codex runs oxbot's tools: oxbot's rules, not Codex's own.
         prompt.push_str(&crate::prompt::codex_rules(caps));
-        let resume = if overrides.fresh && !overrides.ephemeral {
+        let resume = if overrides.condense && !overrides.ephemeral {
+            tracing::info!(bot = %bot.id, "its conversation grew long; going on in a condensed one");
+            Resume::New(uuid::Uuid::new_v4().to_string())
+        } else if overrides.fresh && !overrides.ephemeral {
             tracing::info!(bot = %bot.id, "quiet for a long time; starting a new conversation");
             Resume::New(uuid::Uuid::new_v4().to_string())
         } else {
@@ -173,6 +181,13 @@ impl Hub {
             plans: self.page_kind(&bot.id).as_deref() == Some("plan"),
         };
         let gate_mode = overrides.gate_mode;
+        let earlier_chat = if overrides.ephemeral {
+            None
+        } else if overrides.condense {
+            self.condensed_chat(bot, overrides.first_message).await
+        } else {
+            self.earlier_chat(bot, overrides.first_message)
+        };
         let spec = SessionSpec {
             bot: bot.id.to_string(),
             work_dir,
@@ -200,11 +215,7 @@ impl Hub {
             tool_wait: self.config.sign_in_timeout.max(self.config.task_timeout)
                 + self.config.approval_timeout.max(self.config.scheduled_wait)
                 + Duration::from_mins(1),
-            earlier_chat: if overrides.ephemeral {
-                None
-            } else {
-                self.earlier_chat(bot, overrides.first_message)
-            },
+            earlier_chat,
             context_ceiling: bot.loop_settings.context_ceiling(),
         };
 
@@ -355,7 +366,12 @@ impl Hub {
 
     /// Turns one bot's engine events into stored events until its session
     /// ends.
-    pub(super) async fn pump(self: Arc<Self>, bot: BotId, run_id: u64, mut events: mpsc::Receiver<EngineEvent>) {
+    pub(super) async fn pump(
+        self: Arc<Self>,
+        bot: BotId,
+        run_id: u64,
+        mut events: mpsc::Receiver<EngineEvent>,
+    ) {
         let mut started = false;
         while let Some(event) = events.recv().await {
             if let Err(err) = self.handle(&bot, event, &mut started).await {
@@ -408,7 +424,13 @@ impl Hub {
             }
             EngineEvent::TextDelta(text) => {
                 // A page check's answer is shown only once it's whole.
-                if self.runtimes.lock().await.get(bot).is_some_and(|r| r.page_check) {
+                if self
+                    .runtimes
+                    .lock()
+                    .await
+                    .get(bot)
+                    .is_some_and(|r| r.page_check)
+                {
                     return Ok(());
                 }
                 let _ = self.updates.send(ServerMsg::Delta {
@@ -418,7 +440,12 @@ impl Hub {
             }
             EngineEvent::Assistant { text, tool_uses } => {
                 let quiet = super::checkpoints::nothing_changed(&text)
-                    && self.runtimes.lock().await.get(bot).is_some_and(|r| r.page_check);
+                    && self
+                        .runtimes
+                        .lock()
+                        .await
+                        .get(bot)
+                        .is_some_and(|r| r.page_check);
                 // oxbot's own notes a model repeated never show as its words.
                 let text = super::checkpoints::without_echo(&text).to_owned();
                 if !text.trim().is_empty() && !quiet {
@@ -470,7 +497,13 @@ impl Hub {
                 }
                 if ok {
                     self.page_shot(bot).await;
-                    let origin = self.runtimes.lock().await.get(bot).map(|r| r.origin.clone()).unwrap_or_default();
+                    let origin = self
+                        .runtimes
+                        .lock()
+                        .await
+                        .get(bot)
+                        .map(|r| r.origin.clone())
+                        .unwrap_or_default();
                     self.check_links(bot, origin);
                 }
                 let done = self.record(bot, EventKind::TurnDone { ok, duration_ms })?;
@@ -481,7 +514,10 @@ impl Hub {
                     if let Some(steps) = runtime.checkpoint.take() {
                         check_in = Some((steps, runtime.origin.clone()));
                     }
-                    page_before = runtime.page_before.take().map(|t| (t, runtime.origin.clone()));
+                    page_before = runtime
+                        .page_before
+                        .take()
+                        .map(|t| (t, runtime.origin.clone()));
                     was_check = std::mem::take(&mut runtime.page_check);
                     runtime.busy = false;
                     runtime.permit = None;
@@ -504,13 +540,19 @@ impl Hub {
                 // A message sent while it worked that didn't go in goes
                 // now; else a task that stopped to check in may carry on.
                 let waiting = lock(&self.queued).get(bot).is_some_and(|q| !q.is_empty());
-                let offered = if let (true, false, Some((steps, origin))) = (ok, waiting, check_in) {
+                let offered = if let (true, false, Some((steps, origin))) = (ok, waiting, check_in)
+                {
                     self.offer_more(bot, steps, origin);
                     true
                 } else {
                     false
                 };
-                self.page_after_turn(bot, page_before, ok && !waiting && !was_check && !offered, done.seq);
+                self.page_after_turn(
+                    bot,
+                    page_before,
+                    ok && !waiting && !was_check && !offered,
+                    done.seq,
+                );
                 self.run_queued(bot);
             }
             EngineEvent::Checkpoint { steps } => {

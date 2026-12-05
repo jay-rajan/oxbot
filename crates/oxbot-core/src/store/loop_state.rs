@@ -244,6 +244,26 @@ impl LoopStore for Store {
 }
 
 impl Store {
+    /// How many prompt tokens `bot`'s latest answered chat request in
+    /// `session` carried: how big its conversation has grown
+    /// (`hub::condense`). `None` before its first.
+    ///
+    /// # Errors
+    /// Fails if SQLite fails.
+    pub fn last_prompt_tokens(&self, bot: &str, session: &str) -> Result<Option<u64>, StoreError> {
+        let n: Option<i64> = self
+            .conn()
+            .query_row(
+                "SELECT prompt_tokens FROM model_calls
+                 WHERE bot = ?1 AND session = ?2 AND kind = 'chat' AND outcome = 'ok'
+                 ORDER BY id DESC LIMIT 1",
+                params![bot, session],
+                |r| r.get(0),
+            )
+            .optional()?;
+        Ok(n.map(|n| u64::try_from(n).unwrap_or(0)))
+    }
+
     /// `OpenRouter` requests `bot` sent on UTC `day`.
     ///
     /// # Errors
@@ -360,7 +380,10 @@ impl Store {
     ///
     /// # Errors
     /// Fails if SQLite fails.
-    pub fn bot_totals_since(&self, first_day: &str) -> Result<Vec<(String, CallTotals)>, StoreError> {
+    pub fn bot_totals_since(
+        &self,
+        first_day: &str,
+    ) -> Result<Vec<(String, CallTotals)>, StoreError> {
         let conn = self.conn();
         let mut stmt = conn.prepare(
             "SELECT bot, COUNT(*), SUM(prompt_tokens), SUM(completion_tokens), SUM(cost_usd)
@@ -657,7 +680,10 @@ mod tests {
         assert!(store.spend_since("2026-11-03").unwrap().abs() < 1e-9);
         // This month per bot: the costly one first, cancelled and Claude's left out.
         let month = store.bot_totals_since("2026-11-01").unwrap();
-        let order: Vec<(&str, u32)> = month.iter().map(|(b, t)| (b.as_str(), t.requests)).collect();
+        let order: Vec<(&str, u32)> = month
+            .iter()
+            .map(|(b, t)| (b.as_str(), t.requests))
+            .collect();
         assert_eq!(order, [("news", 2), ("scout", 3)]);
         assert!((month[0].1.cost_usd - 0.25).abs() < 1e-9);
         assert_eq!(store.bot_totals_since("2026-11-03").unwrap().len(), 0);

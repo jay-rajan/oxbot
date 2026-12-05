@@ -58,14 +58,24 @@ pub struct SessionSpec {
     pub context_ceiling: u64,
 }
 
-/// A bot's conversation is summarized once a request would carry this many
-/// tokens. Every call sends the whole conversation, so a weeks-old bot on a
-/// model with a big window would otherwise send 100k tokens or more per
-/// step: slower, dearer on paid models, and less accurate.
-pub const CONTEXT_CEILING: u64 = 64_000;
+/// A bot's conversation is condensed once a request carries this many
+/// tokens: oxbot summarizes what's older than a few days and keeps the
+/// recent days word for word (`hub::condense`). Every call sends the whole
+/// conversation (the provider's cache makes the repeated part cheap), so it
+/// can't grow without end; but a bot must keep what was said lately, so the
+/// limit is high.
+pub const CONTEXT_CEILING: u64 = 150_000;
 
 /// The ceiling for a bot its maker gave longer memory (research bots).
-pub const LONG_CONTEXT_CEILING: u64 = 128_000;
+pub const LONG_CONTEXT_CEILING: u64 = 300_000;
+
+/// The engine's own summary, a backstop for a single turn that grows far
+/// past the ceiling before oxbot can condense between turns: this much
+/// above it.
+#[must_use]
+pub fn engine_compact_at(ceiling: u64) -> u64 {
+    ceiling.saturating_add(ceiling / 3)
+}
 
 /// Which session to use.
 #[derive(Debug, Clone, PartialEq, Eq)]
