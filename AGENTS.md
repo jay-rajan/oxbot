@@ -98,6 +98,24 @@ about a day, with no store involved.
   `home_image` for everyone.
 - The home must keep working with apps already in families' hands (above).
 
+### Releasing a home image: steps
+
+1. Merge `origin/main` (oxbot and oxbot-cloud) into what you release; run
+   `cargo test --workspace`, the UI checks and the e2e tests.
+2. **Check for database migrations:** `git diff <production commit>..HEAD --
+   crates/oxbot-core/src/store/migrations.rs`. If it adds a step, follow
+   "Database migrations are one way" below before going on: build and tag
+   the rollback image, test the migration off real homes, and mark the
+   release one way in the release notes. The same goes for a Mac release
+   (`v0.x` on GitHub): it upgrades the Mac's database too.
+3. Build the image from a clean copy of the merged commits (no `-dirty`).
+4. Try it on our own home (switch it by hand) — unless it adds a migration
+   (step 2): then only after the rollback image exists.
+5. Check the live image against main's `terraform.tfvars`, set
+   `home_image`, apply; publish the terms and privacy pages if they changed.
+6. Watch every home's logs for a day ("couldn't open", a container
+   restarting); roll back with the rollback image if needed.
+
 ### Database migrations are one way: take care
 
 A home image with a new step in `crates/oxbot-core/src/store/migrations.rs`
