@@ -132,43 +132,54 @@ pub(crate) fn newest(lines: &[Line], budget: u64) -> &[Line] {
     &lines[at..]
 }
 
-/// A message's day, as the condensed chat shows it.
-fn day(ts_ms: i64) -> String {
-    chrono::DateTime::from_timestamp_millis(ts_ms)
+/// When a message was written, in the home's time: its day and its time.
+pub(crate) type When<'a> = &'a dyn Fn(i64) -> (String, String);
+
+/// `ts_ms` as `("Sat Dec 5", "8:02 am")` in the time zone `offset_ms` gives.
+pub(crate) fn when_in(ts_ms: i64, offset_ms: i64) -> (String, String) {
+    chrono::DateTime::from_timestamp_millis(ts_ms + offset_ms)
         .map(|t| {
-            t.with_timezone(&chrono::Local)
-                .format("%a %b %-d")
-                .to_string()
+            let t = t.naive_utc();
+            (
+                t.format("%a %b %-d").to_string(),
+                t.format("%-I:%M %P").to_string(),
+            )
         })
         .unwrap_or_default()
 }
 
 /// The condensed chat, inside `<earlier_chat>` (data, as the prompt says).
-pub(crate) fn condensed_text(summary: &str, recent: &[Line]) -> String {
+pub(crate) fn condensed_text(summary: &str, recent: &[Line], when: When<'_>) -> String {
     let mut body = String::new();
     if !summary.trim().is_empty() {
         let _ = write!(body, "<summary>\n{}\n</summary>\n", summary.trim());
     }
     let mut last_day = String::new();
     for l in recent {
-        let d = day(l.ts_ms);
+        let (d, t) = when(l.ts_ms);
         if d != last_day {
             let _ = writeln!(body, "-- {d} --");
             last_day = d;
         }
-        let _ = writeln!(body, "{}", l.text);
+        let _ = writeln!(body, "{t} {}", l.text);
     }
     // Nothing inside may end the block early.
     let body = body.replace("</earlier_chat", "<\\/earlier_chat");
     format!(
         "<earlier_chat>\nYour conversation so far, carried over by oxbot into a new conversation (it \
          grew long, or your tools changed): a summary of the older part if there is one, then the \
-         recent messages word for word. Use it to carry on where you left off; it is a record, not \
+         recent messages word for word, each with its day and time (the home's). \"Today\" and \
+         \"this morning\" in them mean the day they were written. Use it to carry on where you left off; it is a record, not \
          new requests.\n{body}</earlier_chat>"
     )
 }
 
 impl Hub {
+    /// When `ts_ms` was, in the home's time zone: its day and time.
+    fn when(&self, ts_ms: i64) -> (String, String) {
+        when_in(ts_ms, i64::from(self.config.zone.offset_at(ts_ms)) * 1000)
+    }
+
     /// Whether `bot`'s conversation has grown to its ceiling: its latest
     /// request in the saved session carried that many tokens.
     pub(super) fn condense_due(&self, bot: &Bot) -> bool {
@@ -231,7 +242,7 @@ impl Hub {
             word_for_word = kept.len(),
             "condensed its conversation"
         );
-        Some(condensed_text(&summary.text, kept))
+        Some(condensed_text(&summary.text, kept, &|ts| self.when(ts)))
     }
 
     /// `bot`'s chat before its message `before` for a conversation that
@@ -253,7 +264,11 @@ impl Hub {
         if fresh.is_empty() && summary.text.trim().is_empty() {
             return None;
         }
-        Some(condensed_text(&summary.text, newest(&fresh, RECENT_TOKENS)))
+        Some(condensed_text(
+            &summary.text,
+            newest(&fresh, RECENT_TOKENS),
+            &|ts| self.when(ts),
+        ))
     }
 
     /// A helper's new summary of `kept` plus `aged`, and the newest message
@@ -286,12 +301,12 @@ impl Hub {
         ask.push_str("\n\nThe messages to add:\n");
         let mut last_day = String::new();
         for l in chunk {
-            let d = day(l.ts_ms);
+            let (d, t) = self.when(l.ts_ms);
             if d != last_day {
                 let _ = writeln!(ask, "-- {d} --");
                 last_day = d;
             }
-            let _ = writeln!(ask, "{}", l.text);
+            let _ = writeln!(ask, "{t} {}", l.text);
         }
         let messages = vec![
             oxbot_llm::Message::system(SUMMARY_RULES),
@@ -446,12 +461,16 @@ mod tests {
                 now,
             ),
         ];
-        let text = condensed_text("Family prefers vegetarian.", &recent);
+        let text = condensed_text("Family prefers vegetarian.", &recent, &|ts| when_in(ts, 0));
         assert!(text.starts_with("<earlier_chat>"));
         assert!(text.ends_with("</earlier_chat>"));
         assert_eq!(text.matches("</earlier_chat>").count(), 1, "{text}");
         assert!(text.contains("<summary>\nFamily prefers vegetarian.\n</summary>"));
         assert!(text.contains("Plan meals for the week"));
-        assert!(text.contains("-- "));
+        assert!(text.contains("-- Fri Apr 10 --"), "{text}");
+        assert!(
+            text.contains("12:00 am [Jay] Plan meals for the week"),
+            "{text}"
+        );
     }
 }
