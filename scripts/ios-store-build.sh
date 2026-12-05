@@ -33,10 +33,12 @@ printf '%s\n' "$url" > "$file"
 kept=$(mktemp -d)
 cp "$apple/oxbot-desktop_iOS/Info.plist" "$kept/Info.plist"
 cp "$apple/ExportOptions.plist" "$kept/ExportOptions.plist"
+cp "$apple/oxbot-desktop.xcodeproj/project.pbxproj" "$kept/project.pbxproj"
 put_back() {
   rm -f "$file"
   cp "$kept/Info.plist" "$apple/oxbot-desktop_iOS/Info.plist"
   cp "$kept/ExportOptions.plist" "$apple/ExportOptions.plist"
+  cp "$kept/project.pbxproj" "$apple/oxbot-desktop.xcodeproj/project.pbxproj"
   rm -rf "$kept"
 }
 trap put_back EXIT
@@ -46,6 +48,19 @@ trap put_back EXIT
 OXBOT_FIREBASE_REQUIRED=1 firebase_copy "$apple/GoogleService-Info.plist" GoogleService-Info.plist
 # The app carries the screens built from ui-src: never an old copy.
 (cd "$root/crates/oxbot/ui-src" && npm run build)
+# The build signs with a development profile that has push notifications
+# (the app has them since Dec 3, 2026). Xcode's automatic signing can make
+# one only while an Apple account is signed in to Xcode; so, by default,
+# sign by hand with the profile named "$OXBOT_IOS_PROFILE" (default "oxbot",
+# made on developer.apple.com, installed in
+# ~/Library/MobileDevice/Provisioning Profiles). The export below re-signs
+# for the App Store with the API key. OXBOT_IOS_PROFILE= (empty) keeps
+# automatic signing.
+profile=${OXBOT_IOS_PROFILE-oxbot}
+if [ -n "$profile" ]; then
+  sed -i '' "s|CODE_SIGN_IDENTITY = \"iPhone Developer\";|CODE_SIGN_IDENTITY = \"Apple Development\"; CODE_SIGN_STYLE = Manual; PROVISIONING_PROFILE_SPECIFIER = \"$profile\";|" \
+    "$apple/oxbot-desktop.xcodeproj/project.pbxproj"
+fi
 archive="$apple/build/oxbot-desktop_iOS.xcarchive"
 rm -rf "$archive"
 # Tauri builds and archives; its own export needs an Xcode sign-in, so it

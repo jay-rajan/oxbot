@@ -59,12 +59,41 @@ fi
 # them now, so the app never ships an old copy.
 (cd "$root/crates/oxbot/ui-src" && npm run build)
 cd "$root/app/src-tauri"
-if [ -n "$config" ]; then
-  cargo tauri ios build --debug --export-method debugging --target aarch64 --config "$config"
-else
-  cargo tauri ios build --debug --export-method debugging --target aarch64
-fi
+# With a named profile, Tauri's own export (automatic signing) fails
+# without an Xcode sign-in: the archive is what's wanted, exported below.
+build() {
+  if [ -n "$config" ]; then
+    cargo tauri ios build --debug --export-method debugging --target aarch64 --config "$config"
+  else
+    cargo tauri ios build --debug --export-method debugging --target aarch64
+  fi
+}
 ipa="$root/app/src-tauri/gen/apple/build/arm64/oxbot.ipa"
+if [ -n "${OXBOT_IOS_PROFILE:-}" ]; then
+  archive="$apple/build/oxbot-desktop_iOS.xcarchive"
+  rm -rf "$archive"
+  build || true
+  [ -d "$archive" ] || { echo "no archive made: see the build output above" >&2; exit 1; }
+  id=ai.laughtr.oxbot
+  [ "${OXBOT_IOS_TEST:-}" = 1 ] && id=ai.laughtr.oxbot.test
+  options="$kept/ExportOptions.plist"
+  cat >"$options" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>method</key><string>debugging</string>
+<key>signingStyle</key><string>manual</string>
+<key>teamID</key><string>3P46AD5J2K</string>
+<key>provisioningProfiles</key><dict><key>$id</key><string>$OXBOT_IOS_PROFILE</string></dict>
+</dict></plist>
+PLIST
+  rm -rf "$kept/export"
+  xcodebuild -exportArchive -archivePath "$archive" -exportPath "$kept/export" -exportOptionsPlist "$options"
+  mkdir -p "$(dirname "$ipa")"
+  cp "$kept/export/"*.ipa "$ipa"
+else
+  build
+fi
 if [ $# -gt 0 ]; then
   xcrun devicectl device install app --device "$1" "$ipa"
 fi
