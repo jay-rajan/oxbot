@@ -9,7 +9,7 @@
 }
 .settings-tabs { padding: var(--s-3) var(--s-2); border-right: 1px solid var(--line); overflow-y: auto; }
 .settings-panes { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-4) var(--s-5) var(--s-5); }
-.settings-pane { display: grid; gap: var(--s-5); align-content: start; min-width: 0; animation: fade-in var(--slow) var(--ease); }
+.settings-pane { display: grid; gap: var(--s-5); align-content: start; grid-auto-rows: max-content; min-width: 0; animation: fade-in var(--slow) var(--ease); }
 .settings-panes.push { animation: page-in var(--page) var(--ease); }
 .settings-menu.pop { animation: page-back var(--page) var(--ease); }
 .settings-panes.push > .settings-pane { animation: none; }
@@ -33,9 +33,11 @@
   .settings-frame.phone .dlg-title { display: flex; align-items: center; gap: var(--s-1); }
   .set-back { margin-left: calc(-1 * var(--s-3)); }
 }
+/* Each part keeps its full height and the menu scrolls (a card that
+   clips its corners could otherwise be squeezed to fit, cutting rows off). */
 .settings-menu {
   min-height: 0; overflow-y: auto; overscroll-behavior: contain;
-  display: grid; gap: var(--s-3); align-content: start;
+  display: grid; gap: var(--s-3); align-content: start; grid-auto-rows: max-content;
   padding: var(--s-4) var(--s-3) var(--s-5);
 }
 .set-card { border-radius: var(--r-lg); background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
