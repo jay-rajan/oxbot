@@ -145,7 +145,7 @@ function BotsSection() {
       >
         <Select
           id="freshAfter"
-          value={String(settings.fresh_after_hours ?? 6)}
+          value={String(settings.fresh_after_hours ?? 0)}
           disabled={!settings.admin}
           onChange={(e) => send({ type: "set_fresh_after", hours: Number(e.target.value) })}
         >

@@ -5,7 +5,7 @@
 //!   turn to save what it learned to its notes (`remember`). Nothing of
 //!   that turn shows in the chat; notes are saved in place.
 //! - Its next turn, if it comes after the household's gap ([`PREF_FRESH_AFTER`],
-//!   6 hours unless changed; 0: never), starts a new conversation: its
+//!   never unless the household sets one), starts a new conversation: its
 //!   instructions, its notes and a short recap of the chat so far. If the
 //!   quiet turn didn't happen (oxbot was closed, the Mac slept), it runs
 //!   first, so nothing learned is lost.
@@ -27,8 +27,12 @@ use crate::store::now_ms;
 /// The household setting: hours a bot may be quiet before its next turn
 /// starts a new conversation (`0`: never).
 pub const PREF_FRESH_AFTER: &str = "fresh_after_hours";
-/// Unless the household changed it.
-pub const DEFAULT_FRESH_AFTER_HOURS: u32 = 6;
+/// Unless the household changed it: never. A bot keeps one conversation,
+/// across idle stops and the home's sleep, and Codex compresses its older
+/// part when it grows long, so what was said hours ago (a meal plan's
+/// suggestions, then "add them to groceries") is still there. A fresh start
+/// kept only a short recap and lost it.
+pub const DEFAULT_FRESH_AFTER_HOURS: u32 = 0;
 /// The gaps Settings offers, in hours (`0`: never).
 pub const FRESH_AFTER_CHOICES: [u32; 7] = [1, 3, 6, 12, 24, 48, 0];
 
@@ -395,6 +399,12 @@ mod tests {
         let hub = hub(tmp.path());
         let shop = BotId::new("shop").unwrap();
         assert_eq!(hub.fresh_after_hours(), DEFAULT_FRESH_AFTER_HOURS);
+        // By default a bot never starts over: its conversation goes on.
+        talked(&hub, 500);
+        assert_eq!(hub.fresh_due(&shop), None, "never, unless the household sets a gap");
+        let tmp2 = tempfile::tempdir().unwrap();
+        let hub = self::hub(tmp2.path());
+        hub.set_fresh_after_hours(6).unwrap();
         // Nothing saved yet: nothing to start over.
         assert_eq!(hub.fresh_due(&shop), None);
         assert!(!hub.needs_wrap_up(&shop));
