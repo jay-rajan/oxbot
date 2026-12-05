@@ -9,8 +9,26 @@ Play (Play: 500 characters at most), then start a new list here.
 
 - Websites you sign in to for your bots are remembered, even after the home has been idle. Settings → Websites shows each one as remembered.
 - Administrators can sign the home out of a website, or all of them, from their phone in Settings → Websites.
+- A simpler Settings: Plan & usage, Family, Bots, Activity and General.
+- Activity shows just the websites your bots visited and their questions to the AI, with repeats grouped and what was masked, never which AI model.
+- Bots browse faster: a quick helper clicks through websites for them.
 
 ## The changes behind it
+
+### Browsing helper for every bot, Settings fold, Activity (browse-navigator, Dec 5, 2026)
+- **Needs the new home image:** bots go to other pages through the
+  browsing helper (c16f946); several steps and the helper run on every
+  website, and "fine-grained control" is gone, covered by the terms
+  instead (6c20b7d, 877575a); Activity keeps only websites and the AI,
+  grouped, without models, for 14 days (5ec773c, a93b662; database
+  step 40: one way, see the release plan).
+- **Needs the new app:** the Settings fold (0bdfc8b) and the new
+  Activity screen. A 1.0.3 app on a new home still works: its
+  fine-grained checkbox does nothing, its Devices and oxbot chips show
+  nothing, and AI rows say "asked the AI".
+- Tried on the user's home with a test image and a test build on the
+  Pixel (Dec 5): School Email Watch used the helper and found the
+  Steelheads trip; Activity grouped 18 questions in one row.
 
 ### Sign-ins are remembered (oxbot fd1b293, Dec 3, 2026)
 - **Already on every home (no app needed):** session sign-ins (cookies
