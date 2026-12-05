@@ -86,7 +86,10 @@ class PushPlugin: Plugin {
   /// Allowed: registers with Apple, which Firebase turns into its token.
   private static func register(_ state: String) {
     if state == "granted" {
-      DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() }
+      DispatchQueue.main.async {
+        NSLog("oxbot push: registering with Apple")
+        UIApplication.shared.registerForRemoteNotifications()
+      }
     }
   }
 
