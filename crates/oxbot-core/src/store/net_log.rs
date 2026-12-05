@@ -237,7 +237,9 @@ fn add_into(row: &mut NetRecord, rec: &NetRecord) {
     let d = &mut row.detail;
     d.count = d.count.max(1) + 1;
     d.ms += rec.detail.ms;
-    d.last_ms = Some(rec.ts_ms + i64::try_from(rec.detail.ms).unwrap_or(0));
+    let end = rec.ts_ms + i64::try_from(rec.detail.ms).unwrap_or(0);
+    d.last_ms = Some(d.last_ms.map_or(end, |last| last.max(end)));
+    row.ts_ms = row.ts_ms.min(rec.ts_ms);
     for (kind, n) in &rec.detail.swapped {
         *d.swapped.entry(kind.clone()).or_insert(0) += n;
     }
@@ -365,13 +367,16 @@ impl Store {
                 record,
             )
             .optional()?;
+        // Exchanges overlap (a question is noted when it finishes, stamped
+        // when it started), so one that started a little before the row
+        // still belongs to it.
         if let Some(mut row) =
-            last.filter(|r| rec.ts_ms - last_end(r) <= MERGE_MS && rec.ts_ms >= r.ts_ms)
+            last.filter(|r| rec.ts_ms - last_end(r) <= MERGE_MS && r.ts_ms - rec.ts_ms <= MERGE_MS)
         {
             add_into(&mut row, rec);
             conn.execute(
-                "UPDATE net_log SET label = ?2, bytes_up = ?3, bytes_down = ?4, cost_usd = ?5,
-                                    detail = ?6 WHERE id = ?1",
+                "UPDATE net_log SET ts_ms = ?7, label = ?2, bytes_up = ?3, bytes_down = ?4,
+                                    cost_usd = ?5, detail = ?6 WHERE id = ?1",
                 params![
                     row.id,
                     row.label,
@@ -379,6 +384,7 @@ impl Store {
                     to_i64(row.bytes_down),
                     row.cost_usd,
                     detail_json(&row.detail),
+                    row.ts_ms,
                 ],
             )?;
             return Ok(row.id);
@@ -593,6 +599,9 @@ mod tests {
             first
         );
         assert_eq!(store.add_net(&ask(30_000, "ok", 0)).unwrap(), first);
+        // Started before the row did (they overlapped) but noted after:
+        // the same row, which now starts with it.
+        assert_eq!(store.add_net(&ask(9_000, "ok", 0)).unwrap(), first);
         // Another bot, or later than a while after: rows of their own.
         store
             .add_net(&{
@@ -606,16 +615,16 @@ mod tests {
         let (rows, _) = store.net_log(&NetScope::All, None, None, 10).unwrap();
         assert_eq!(rows.len(), 3);
         let one = rows.iter().find(|r| r.id == first).unwrap();
-        assert_eq!(one.ts_ms, 10_000, "the row keeps when it started");
-        assert_eq!(one.detail.count, 3);
-        assert_eq!(one.detail.ms, 3_000);
+        assert_eq!(one.ts_ms, 9_000, "the row starts with its earliest");
+        assert_eq!(one.detail.count, 4);
+        assert_eq!(one.detail.ms, 4_000);
         assert_eq!(one.detail.swapped["email"], 3);
         assert_eq!(
             one.detail.outcome, "the model was busy",
             "the one that didn't go well"
         );
-        assert_eq!((one.bytes_up, one.bytes_down), (30, 300));
-        assert!((one.cost_usd.unwrap() - 0.03).abs() < 1e-9);
+        assert_eq!((one.bytes_up, one.bytes_down), (40, 400));
+        assert!((one.cost_usd.unwrap() - 0.04).abs() < 1e-9);
         // Pages of a site add up too.
         let visit = |ts: i64, pages: u32| {
             let mut r = row(NetKind::Website, ts, Some("scout"), None);
