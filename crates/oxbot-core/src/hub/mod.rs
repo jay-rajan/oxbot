@@ -276,6 +276,9 @@ struct Runtime {
     last_active: Instant,
     /// Tool call id → tool name, to read tool results.
     tool_names: HashMap<String, String>,
+    /// When the browsing helper reported it couldn't finish this turn: the
+    /// bot may then open pages and follow links itself until the turn ends.
+    helper_gave_up: Option<Instant>,
     /// The page the browser tool says is selected: (title, address).
     page: Option<(String, String)>,
     /// Element uid → words, from every page snapshot this session read.

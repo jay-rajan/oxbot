@@ -51,6 +51,9 @@ const BAD_REPLIES: usize = 2;
 const MAX_FINDS: usize = 4;
 /// Added to a move's log line when the page didn't change after it.
 const NOTHING_CHANGED: &str = " (nothing changed on the page: it may open a file or a new tab; use go with its address, or report the link)";
+/// How the bot's answer begins its reason when the helper didn't finish:
+/// the hub then lets the bot open pages itself for the rest of the turn.
+pub const BROWSE_GAVE_UP: &str = "It didn't finish:";
 /// The longest report passed back.
 const REPORT_CHARS: usize = 4_000;
 
@@ -403,7 +406,7 @@ impl Run {
                 let _ = writeln!(out, "Its report:\n{report}");
             }
             (None, Some(why)) => {
-                let _ = writeln!(out, "It didn't finish: {why}");
+                let _ = writeln!(out, "{BROWSE_GAVE_UP} {why}");
             }
             (None, None) => {}
         }

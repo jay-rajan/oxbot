@@ -11,6 +11,8 @@ use oxbot_browser::{MCP_SERVER_NAME, normalize_web_url};
 use oxbot_protocol::{EventKind, ServerMsg};
 use tokio::sync::mpsc;
 
+use oxbot_loop::tools::browse::BROWSE_GAVE_UP;
+
 use super::taint::{UNKNOWN_RESULT, untrusted_tool};
 use super::team::team_label;
 use super::{Hub, HubError, Runtime, Shared, elements, lock};
@@ -20,6 +22,7 @@ use crate::engine::{
     Resume, Session, SessionSpec, Started, ToolUse,
 };
 use crate::id::BotId;
+use crate::policy;
 use crate::prompt::Capabilities;
 use crate::report::Visit;
 use crate::store::{MAX_SESSION_PAGES, SavedSession};
@@ -457,6 +460,9 @@ impl Hub {
                 text,
                 duration_ms,
             } => {
+                if let Some(r) = self.runtimes.lock().await.get_mut(bot) {
+                    r.helper_gave_up = None;
+                }
                 self.deny_open_approvals(bot);
                 self.cancel_sign_ins(bot);
                 if !ok {
@@ -548,6 +554,11 @@ impl Hub {
         let mut visit = None;
         if let Some(r) = self.runtimes.lock().await.get_mut(bot) {
             let name = r.tool_names.remove(tool_use_id);
+            if name.as_deref() == Some(tools::full_name(policy::BROWSE_TOOL).as_str())
+                && text.contains(BROWSE_GAVE_UP)
+            {
+                r.helper_gave_up = Some(Instant::now());
+            }
             if let Some(action) = name
                 .as_deref()
                 .and_then(|n| n.strip_prefix(&format!("mcp__{MCP_SERVER_NAME}__")))
@@ -639,6 +650,7 @@ pub(super) fn new_runtime(
         lease: None,
         last_active: Instant::now(),
         tool_names: HashMap::new(),
+        helper_gave_up: None,
         page: None,
         elements: elements::ElementBook::default(),
         origin: super::ChainOrigin::default(),

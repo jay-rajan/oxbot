@@ -174,6 +174,10 @@ impl Hub {
     /// The gate's decision for `request`. In a practice run (`mode`) a
     /// tool that would need the person's OK is only recorded: no card, and
     /// no "Always allow" rule is used.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the gate's one walk from a request to its decision, each check in turn"
+    )]
     async fn decide_permission(
         self: &Arc<Self>,
         bot_id: &BotId,
@@ -251,6 +255,9 @@ impl Hub {
         }
         match verdict {
             Verdict::Allow => {
+                if self.browse_first(bot_id, request, page_url, &labels).await {
+                    return Ok(Decision::Deny(BROWSE_FIRST.to_owned()));
+                }
                 let decision = self
                     .run_allowed(&bot, account, page_url, request.quiet)
                     .await?;
@@ -850,6 +857,55 @@ fn same_name(label: &str, name: &str) -> bool {
 /// Names longer than this may be cut in a label.
 const MAX_NAME: usize = 900;
 
+/// What a bot is told when it opens a page or follows a link itself.
+pub(super) const BROWSE_FIRST: &str = "Use browse to go to pages and find things: give it a short brief (the \
+goal, the facts it needs, what to report) and it reports back. You can still use the buttons and fields on the \
+page you're on to act on what it found (reply, fill in, book: the person is asked before anything is sent), and \
+open pages yourself if browse says it couldn't finish.";
+
+impl Hub {
+    /// Whether a bot's own move should go through the browsing helper
+    /// instead: opening an address, or following a link (`labels`: the
+    /// page's elements), when it would simply run. Not the helper's own
+    /// moves (quiet), not on websites with fine-grained control (the
+    /// helper can't run there), and not once the helper has given up this
+    /// turn. Buttons and fields on the page stay the bot's, to act.
+    async fn browse_first(
+        &self,
+        bot_id: &BotId,
+        request: &PermissionRequest,
+        page_url: Option<&str>,
+        labels: &HashMap<String, String>,
+    ) -> bool {
+        if request.quiet || self.steps_not_allowed(page_url).is_some() {
+            return false;
+        }
+        let label = click_label(&request.tool, &request.input, labels);
+        moves_to_another_page(&request.tool, &request.input, label)
+            && self
+                .runtimes
+                .lock()
+                .await
+                .get(bot_id)
+                .is_none_or(|r| r.helper_gave_up.is_none())
+    }
+}
+
+/// Whether browser tool `tool` with `input` takes the bot to another
+/// page: opening an address, or clicking a link (`label` the element's).
+/// A reload stays; buttons and fields act on the page.
+fn moves_to_another_page(tool: &str, input: &Value, label: Option<&str>) -> bool {
+    let Some(action) = tool.strip_prefix(&format!("mcp__{MCP_SERVER_NAME}__")) else {
+        return false;
+    };
+    match action {
+        "new_page" => true,
+        "navigate_page" => !matches!(input.get("type").and_then(Value::as_str), Some("reload")),
+        "click" => label.is_some_and(|l| l.trim_start().starts_with("link")),
+        _ => false,
+    }
+}
+
 fn click_label<'a>(
     tool: &str,
     input: &Value,
@@ -900,5 +956,33 @@ mod checkbox_tests {
         assert!(same_name("Skills  practised", "Skills practised"));
         assert!(!same_name("Delete", "Download"));
         assert!(!same_name("", "Anything"), "no name isn't any name");
+    }
+}
+
+#[cfg(test)]
+mod browse_first_tests {
+    use super::*;
+
+    #[test]
+    fn a_bot_goes_to_other_pages_through_the_helper_and_acts_on_its_page_itself() {
+        let tool = |t: &str| format!("mcp__{MCP_SERVER_NAME}__{t}");
+        let none = serde_json::json!({});
+        // Opening an address, or a link: through browse.
+        assert!(moves_to_another_page(
+            &tool("navigate_page"),
+            &serde_json::json!({"type": "url", "url": "https://mail.google.com/"}),
+            None
+        ));
+        assert!(moves_to_another_page(&tool("navigate_page"), &serde_json::json!({"type": "back"}), None));
+        assert!(moves_to_another_page(&tool("new_page"), &serde_json::json!({"url": "https://x.example/"}), None));
+        assert!(moves_to_another_page(&tool("click"), &none, Some("link \"Greetings\"")));
+        // A reload, buttons and fields: the bot's own, to act.
+        assert!(!moves_to_another_page(&tool("navigate_page"), &serde_json::json!({"type": "reload"}), None));
+        assert!(!moves_to_another_page(&tool("click"), &none, Some("button \"Reply\"")));
+        assert!(!moves_to_another_page(&tool("click"), &none, None));
+        assert!(!moves_to_another_page(&tool("fill"), &none, Some("textbox \"Message\"")));
+        assert!(!moves_to_another_page(&tool("take_snapshot"), &none, None));
+        assert!(!moves_to_another_page("mcp__oxbot__browse", &none, None));
+        assert!(BROWSE_FIRST.starts_with("Use browse"));
     }
 }
