@@ -366,7 +366,7 @@ export function Sidebar() {
             className="foot-btn end reveal"
             id="signedInBtn"
             aria-label="Signed-in websites"
-            title="Signed-in websites: the ones your bots are signed in to (Settings → Websites)"
+            title="Signed-in websites: the ones your bots are signed in to (Settings → Bots → Websites)"
             onClick={() => toSettings("setSignins")}
             icon={
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">

@@ -14,7 +14,7 @@ export function MemoryTab({ hidden }: { hidden: boolean }) {
   const you = settings?.you;
   const shown = admin ? people : people.filter((p) => p.name === you);
   return (
-    <div id="setMemory" className="settings-pane" role="tabpanel" hidden={hidden}>
+    <div id="setMemory" className="settings-part" hidden={hidden}>
       {hidden ? null : (
         <Section className="memory-section" title="Whole family">
           <p className="note-text">Every bot knows these, like "Arjun is allergic to peanuts" or "We shop at Costco". Bots add to it when you tell them something every bot should know.</p>

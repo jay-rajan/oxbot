@@ -9,13 +9,15 @@ note = "No Connect a device button"
 [[step]]
 click = "Settings"
 [[step]]
+click = "Plan & usage"
+[[step]]
 expect = "Tell me when AI use passes 50% and 80% of a limit"
-note = "The Notifications section (its heading shows in capitals)"
+note = "The AI-use alerts, on Plan & usage"
 [[step]]
 expect_js = "![...document.querySelectorAll('#appDlg [role=tab]')].some((t) => /^Devices$/.test(t.textContent.trim()))"
 note = "No Devices tab"
 [[step]]
-click = "People"
+click = "Family"
 [[step]]
 expect_js = "document.getElementById('addDeviceRow').hidden && document.getElementById('pairForm').hidden"
 note = "No Add a device"
@@ -31,6 +33,6 @@ note = "Two items: Settings and Websites"
 [[step]]
 click = "Websites"
 [[step]]
-expect_js = "document.querySelector('[data-tab=\"setSignins\"]').getAttribute('aria-selected') === 'true'"
+expect_js = "document.querySelector('[data-tab=\"setBots\"]').getAttribute('aria-selected') === 'true'"
 [[step]]
 key = "Escape"

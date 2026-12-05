@@ -15,10 +15,9 @@ export const KEYCHAIN_WAITING = "Waiting for the Mac's Keychain: allow oxbot in 
 
 export function GeneralTab({ hidden }: { hidden: boolean }) {
   return (
-    <div id="setGeneral" className="settings-pane" role="tabpanel" hidden={hidden}>
+    <div className="settings-part" hidden={hidden}>
       <SetupSection />
       <HomeSection />
-      <NotifySection />
       <BotsSection />
       <AiSection />
       <LoginSection />
@@ -189,12 +188,13 @@ function CountryField() {
   );
 }
 
-// Notifications: everyone sees them; only the home computer changes them.
-function NotifySection() {
+// AI-use alerts (on Plan & usage): everyone sees them; only the home's
+// administrators change them.
+export function UsageAlerts() {
   const { send } = useApp();
   const settings = useSel((s) => s.connection.settings);
   return (
-    <Section id="notifySection" title="Notifications">
+    <Section id="notifySection" title="Alerts">
       <Switch
         id="usageAlerts"
         checked={!!settings && settings.usage_alerts !== false}

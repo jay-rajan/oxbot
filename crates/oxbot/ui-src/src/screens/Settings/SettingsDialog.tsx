@@ -1,11 +1,12 @@
-// Settings: one fixed-size window, six tabs down the side (General,
-// Websites, People, Memory, Schedules, Activity); only the right side scrolls.
-// A phone paired with a family's cloud home also has Notifications.
-// On a phone it opens to a menu of the six, and each opens as its own page
-// with a back arrow, like a phone's own settings. Opened with
-// `ui/open {dialog:"settings", arg?}` (arg: a tab id, or "addDevice", which
-// opens that page straight away). The tab it was left on is kept for next time.
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+// Settings: one fixed-size window, six pages down the side: Plan & usage,
+// Family (People, Memory), Bots (Schedules, Websites), Notifications (only
+// a phone paired with a family's cloud home), Activity and General (with
+// Terms & privacy). On a phone it opens to a menu of them,
+// and each opens as its own page with a back arrow, like a phone's own
+// settings. Opened with `ui/open {dialog:"settings", arg?}` (arg: a page,
+// a part, which opens its page there, or "addDevice", which opens People's
+// form straight away). The page it was left on is kept for next time.
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { BackIcon, Banner, Dialog, DialogFrame, IconButton, Tabs } from "../../components/ui";
 import type { SettingsTab } from "../../state/activity";
@@ -14,7 +15,7 @@ import { useMedia } from "../Calendar/HomeMode";
 import { useBackCloses } from "../../web/back";
 import { expose } from "../../web/testBridge";
 import { ActivityTab, askNet } from "./ActivityTab";
-import { GeneralTab, useAppVersion } from "./GeneralTab";
+import { GeneralTab, UsageAlerts, useAppVersion } from "./GeneralTab";
 import { MemoryTab } from "./MemoryTab";
 import { NotificationsTab, usePushOffered } from "./NotificationsTab";
 import { DeleteFamily, PeopleTab, SignOut } from "./PeopleTab";
@@ -25,26 +26,34 @@ import { PrivacyText, TermsText } from "./Legal";
 import "./settings.css";
 
 const TABS: (readonly [SettingsTab, string, string?])[] = [
-  ["setGeneral", "General"],
+  ["setPlan", "Plan & usage", "planTab"],
+  ["setFamily", "Family", "familyTab"],
+  ["setBots", "Bots", "botsTab"],
   ["setNotify", "Notifications", "notifyTab"],
-  ["setUsage", "Usage", "usageTab"],
-  ["setSignins", "Websites"],
-  ["setPeople", "People", "peopleTab"],
-  ["setMemory", "Memory", "memoryTab"],
-  ["setSchedules", "Schedules", "schedulesTab"],
   ["setActivity", "Activity", "activityTab"],
-  ["setLegal", "Terms & privacy", "legalTab"],
+  ["setGeneral", "General", "generalTab"],
 ];
 
 const PHONE = "(max-width: 600px)";
 
 const line = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 const ICONS: Record<SettingsTab, ReactNode> = {
-  setGeneral: (
+  setPlan: (
     <svg {...line}>
-      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
-      <circle cx="16" cy="7" r="2" />
-      <circle cx="10" cy="17" r="2" />
+      <path d="M4.5 17a8 8 0 1 1 15 0" />
+      <path d="M12 13l3.5-4" />
+    </svg>
+  ),
+  setFamily: (
+    <svg {...line}>
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5M16 5.2a3 3 0 0 1 0 5.6M18 14.4c1.6.7 2.6 2.3 3 4.6" />
+    </svg>
+  ),
+  setBots: (
+    <svg {...line}>
+      <rect x="4.5" y="8" width="15" height="11" rx="3" />
+      <path d="M12 8V4.5M9.5 13h.01M14.5 13h.01M2.5 13v2M21.5 13v2" />
     </svg>
   ),
   setNotify: (
@@ -53,48 +62,28 @@ const ICONS: Record<SettingsTab, ReactNode> = {
       <path d="M10 20.5a2 2 0 0 0 4 0" />
     </svg>
   ),
-  setUsage: (
-    <svg {...line}>
-      <path d="M4.5 17a8 8 0 1 1 15 0" />
-      <path d="M12 13l3.5-4" />
-    </svg>
-  ),
-  setSignins: (
-    <svg {...line}>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5s1.2-6.1 3.6-8.5z" />
-    </svg>
-  ),
-  setPeople: (
-    <svg {...line}>
-      <circle cx="9" cy="8" r="3.2" />
-      <path d="M3 19c.6-3.2 3-5 6-5s5.4 1.8 6 5M16 5.2a3 3 0 0 1 0 5.6M18 14.4c1.6.7 2.6 2.3 3 4.6" />
-    </svg>
-  ),
-  setMemory: (
-    <svg {...line}>
-      <path d="M9 4.5a3 3 0 0 0-3 3 3 3 0 0 0-2 5.2A3.2 3.2 0 0 0 8 17.5a2.5 2.5 0 0 0 4 1V5.8a2.5 2.5 0 0 0-3-1.3z" />
-      <path d="M15 4.5a3 3 0 0 1 3 3 3 3 0 0 1 2 5.2 3.2 3.2 0 0 1-4 4.8 2.5 2.5 0 0 1-4 1" />
-    </svg>
-  ),
-  setSchedules: (
-    <svg {...line}>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 7.5V12l3 2" />
-    </svg>
-  ),
   setActivity: (
     <svg {...line}>
       <path d="M3 12h4l2.5-6 5 12 2.5-6h4" />
     </svg>
   ),
-  setLegal: (
+  setGeneral: (
     <svg {...line}>
-      <path d="M7 3.5h7l4 4v13H7z" />
-      <path d="M14 3.5v4h4M10 12h5M10 15.5h5" />
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
     </svg>
   ),
 };
+
+/** A part's heading on a page with several. */
+function PartTitle({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <h2 className="set-part-title" id={id}>
+      {children}
+    </h2>
+  );
+}
 
 /** The phone's first page: each part of Settings, with a word on what's in it. */
 function SettingsMenu({ tabs, go, pop }: { tabs: typeof TABS; go: (tab: SettingsTab) => void; pop: boolean }) {
@@ -106,15 +95,12 @@ function SettingsMenu({ tabs, go, pop }: { tabs: typeof TABS; go: (tab: Settings
   const version = useSel((s) => s.connection.settings?.version);
   const appVersion = useAppVersion();
   const about: Record<SettingsTab, string> = {
-    setGeneral: "AI, notifications, about",
+    setPlan: "Your plan, and AI used this month",
+    setFamily: [people ? `${people} of 6 people` : "Add the family", "what bots remember"].join(" · "),
+    setBots: [schedules ? `${schedules} repeating` : "Schedules", sites ? `${sites} ${sites === 1 ? "site" : "sites"} signed in` : "websites"].join(" · "),
     setNotify: "Scheduled results, OKs and sign-ins",
-    setUsage: "AI use this month, by bot",
-    setSignins: sites ? `${sites} signed in` : "Sites your bots sign in to",
-    setPeople: people ? `${people} of 6 people · join by QR code` : "Add the family; they join by QR code",
-    setMemory: "What bots remember about each person",
-    setSchedules: schedules ? `${schedules} repeating` : "What bots do on their own",
     setActivity: "What went in and out today",
-    setLegal: "Your data, and kid accounts",
+    setGeneral: "AI, startup, about, terms & privacy",
   };
   return (
     <div className={pop ? "settings-menu pop" : "settings-menu"}>
@@ -144,6 +130,7 @@ export function SettingsDialog() {
   const { dispatch, send, store } = app;
   const open = useSel((s) => s.ui.dialog === "settings");
   const tab = useSel((s) => s.activity.tab);
+  const part = useSel((s) => s.activity.part);
   // A family's cloud home: Oxbot Family's terms and privacy.
   const cloud = useSel((s) => !!s.home.profile?.ai_from_service);
   const profilesChanged = useSel((s) => s.home.profilesChanged);
@@ -185,14 +172,27 @@ export function SettingsDialog() {
   // A tab coming into view asks for what it shows.
   useEffect(() => {
     if (!open || onMenu) return;
-    if (tab === "setPeople") send({ type: "get_profile" });
+    if (tab === "setFamily") send({ type: "get_profile" });
     if (tab === "setActivity") askNet(app);
   }, [open, onMenu, tab, send, app]);
+
+  // Each page opens at its top, or at the part it was opened at
+  // (Websites, People…), that part's heading at the top.
+  const panes = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || onMenu) return;
+    if (!part) {
+      if (panes.current && tab) panes.current.scrollTop = 0;
+      return;
+    }
+    const frame = requestAnimationFrame(() => document.getElementById(`${part}Title`)?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [open, onMenu, part, tab]);
 
   // Someone's profile changed while People is open: ask again.
   useEffect(() => {
     const s = store.getState();
-    if (profilesChanged && s.ui.dialog === "settings" && s.activity.tab === "setPeople") send({ type: "get_profile" });
+    if (profilesChanged && s.ui.dialog === "settings" && s.activity.tab === "setFamily") send({ type: "get_profile" });
   }, [profilesChanged, store, send]);
 
   return (
@@ -238,24 +238,44 @@ export function SettingsDialog() {
           onChange={(id) => {
             if (tab === id) {
               // Clicking the open tab asks again, as before.
-              if (id === "setPeople") send({ type: "get_profile" });
+              if (id === "setFamily") send({ type: "get_profile" });
               if (id === "setActivity") askNet(app);
             }
             dispatch(local("activity/tab", { tab: id }));
           }}
         />
-        <div className={phone && move === "push" ? "settings-panes push" : "settings-panes"} hidden={onMenu}>
-          <GeneralTab hidden={tab !== "setGeneral"} />
-          {pushOffered ? <NotificationsTab hidden={!open || tab !== "setNotify"} /> : null}
-          <UsageTab hidden={!open || tab !== "setUsage"} />
-          <WebsitesTab hidden={tab !== "setSignins"} />
-          <PeopleTab hidden={tab !== "setPeople"} />
-          <MemoryTab hidden={!open || tab !== "setMemory"} />
-          <SchedulesTab hidden={!open || tab !== "setSchedules"} />
-          <ActivityTab hidden={tab !== "setActivity"} />
-          <div id="setLegal" className="settings-pane" role="tabpanel" hidden={tab !== "setLegal"}>
-            <TermsText cloud={cloud} />
-            <PrivacyText cloud={cloud} />
+        <div ref={panes} className={phone && move === "push" ? "settings-panes push" : "settings-panes"} hidden={onMenu}>
+          <div id="setPlan" className="settings-pane" role="tabpanel" hidden={tab !== "setPlan"}>
+            <UsageTab hidden={!open || tab !== "setPlan"} />
+            <UsageAlerts />
+          </div>
+          <div id="setFamily" className="settings-pane" role="tabpanel" hidden={tab !== "setFamily"}>
+            <PartTitle id="setPeopleTitle">People</PartTitle>
+            <PeopleTab hidden={false} />
+            <PartTitle id="setMemoryTitle">Memory</PartTitle>
+            <MemoryTab hidden={!open || tab !== "setFamily"} />
+          </div>
+          <div id="setBots" className="settings-pane" role="tabpanel" hidden={tab !== "setBots"}>
+            <PartTitle id="setSchedulesTitle">Schedules</PartTitle>
+            <SchedulesTab hidden={!open || tab !== "setBots"} />
+            <PartTitle id="setSigninsTitle">Websites</PartTitle>
+            <WebsitesTab hidden={false} />
+          </div>
+          {pushOffered ? (
+            <div id="setNotify" className="settings-pane" role="tabpanel" hidden={tab !== "setNotify"}>
+              <NotificationsTab hidden={!open || tab !== "setNotify"} />
+            </div>
+          ) : null}
+          <div id="setActivity" className="settings-pane" role="tabpanel" hidden={tab !== "setActivity"}>
+            <ActivityTab hidden={tab !== "setActivity"} />
+          </div>
+          <div id="setGeneral" className="settings-pane" role="tabpanel" hidden={tab !== "setGeneral"}>
+            <GeneralTab hidden={false} />
+            <PartTitle id="setLegalTitle">Terms &amp; privacy</PartTitle>
+            <div id="setLegal" className="settings-part">
+              <TermsText cloud={cloud} />
+              <PrivacyText cloud={cloud} />
+            </div>
           </div>
         </div>
       </DialogFrame>

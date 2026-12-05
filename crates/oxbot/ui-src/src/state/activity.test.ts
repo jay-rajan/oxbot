@@ -10,20 +10,24 @@ function row(id: number): NetRow {
 }
 
 describe("activity", () => {
-  it("opens on a named tab, else where it was left", () => {
+  it("opens on a named page, or a part's page at that part, else where it was left", () => {
     let s = activityReducer(initialActivity, local("ui/open", { dialog: "settings", arg: "setSignins" }));
-    expect(s.tab).toBe("setSignins");
+    expect(s).toMatchObject({ tab: "setBots", part: "setSignins" });
     s = activityReducer(s, local("ui/open", { dialog: "settings" }));
-    expect(s.tab).toBe("setSignins");
+    expect(s.tab).toBe("setBots");
     s = activityReducer(s, local("ui/open", { dialog: "report", arg: "setPeople" }));
-    expect(s.tab).toBe("setSignins");
+    expect(s.tab).toBe("setBots");
     s = activityReducer(s, local("activity/tab", { tab: "nope" }));
-    expect(s.tab).toBe("setSignins");
+    expect(s.tab).toBe("setBots");
+    s = activityReducer(s, local("activity/tab", { tab: "setPlan" }));
+    expect(s).toMatchObject({ tab: "setPlan", part: null });
+    s = activityReducer(s, local("ui/open", { dialog: "settings", arg: "setGeneral" }));
+    expect(s).toMatchObject({ tab: "setGeneral", part: null });
   });
 
   it("addDevice opens People with the form, and a code replaces the form", () => {
     let s = activityReducer({ ...initialActivity, pairWhy: "x" }, local("ui/open", { dialog: "settings", arg: "addDevice" }));
-    expect(s).toMatchObject({ tab: "setPeople", pairFormOpen: true, pairWhy: null });
+    expect(s).toMatchObject({ tab: "setFamily", part: "setPeople", pairFormOpen: true, pairWhy: null });
     s = activityReducer(s, server({ type: "pairing", person: "Jay", code: "AAAA-BBBB", link: "", qr_svg: "", expires_ms: 0 }));
     expect(s.pairFormOpen).toBe(false);
   });

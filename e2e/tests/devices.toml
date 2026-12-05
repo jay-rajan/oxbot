@@ -6,8 +6,8 @@ covers = ["crates/oxbot/ui-src/**", "crates/oxbot/src/door/**", "crates/oxbot/sr
 click = "Connect a device"
 note = "The QR button next to the gear"
 [[step]]
-expect_js = "document.querySelector('[data-tab=\"setPeople\"]').getAttribute('aria-selected') === 'true' && !document.getElementById('pairForm').hidden"
-note = "Settings → People, with the Add a device form open"
+expect_js = "document.querySelector('[data-tab=\"setFamily\"]').getAttribute('aria-selected') === 'true' && !document.getElementById('pairForm').hidden"
+note = "Settings → Family (People), with the Add a device form open"
 [[step]]
 expect = "A device is a phone, tablet or laptop"
 [[step]]

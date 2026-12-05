@@ -12,7 +12,7 @@ note = "General: Keep the Mac awake while plugged in, on by default"
 expect = "Bots can run schedules; the screen still sleeps."
 shot = "general-keep-awake"
 [[step]]
-click = "Schedules"
+click = "Bots"
 [[step]]
 wait_for = "No schedules yet. Ask a bot"
 note = "No schedules: one line, no list"
@@ -36,7 +36,7 @@ timeout_ms = 60000
 [[step]]
 click = "Settings"
 [[step]]
-click = "Schedules"
+click = "Bots"
 [[step]]
 wait_for = "Every weekday at 8:15 AM: Send me today's prep plan."
 note = "The schedule, in words"

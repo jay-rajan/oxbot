@@ -13,6 +13,14 @@
 .settings-panes.push { animation: page-in var(--page) var(--ease); }
 .settings-menu.pop { animation: page-back var(--page) var(--ease); }
 .settings-panes.push > .settings-pane { animation: none; }
+/* A page with several parts (Family: People, Memory): each under its own
+   heading, a line above all but the first. */
+.settings-part { display: grid; gap: inherit; align-content: start; grid-auto-rows: max-content; min-width: 0; }
+.set-part-title {
+  margin: 0; font-size: var(--text-lg); font-weight: var(--weight-bold); color: var(--ink);
+  scroll-margin-top: var(--s-4);
+}
+.set-part-title:not(:first-child) { padding-top: var(--s-5); border-top: 1px solid var(--line); }
 @keyframes page-in { from { transform: translateX(100%); } }
 @keyframes page-back { from { transform: translateX(-30%); opacity: .4; } }
 
@@ -26,7 +34,8 @@
   }
   .settings-panes { padding: var(--s-4) var(--s-3) max(var(--s-5), env(safe-area-inset-bottom)); }
   .settings-pane { gap: var(--s-4); }
-  .settings-pane > .section {
+  .set-part-title:not(:first-child) { padding-top: var(--s-3); border-top: 0; }
+  :is(.settings-pane, .settings-part) > .section {
     padding: var(--s-4); border-radius: var(--r-lg);
     background: var(--surface); border: 1px solid var(--line);
   }

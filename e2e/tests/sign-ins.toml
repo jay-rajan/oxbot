@@ -5,7 +5,7 @@ covers = ["crates/oxbot/ui-src/**", "crates/oxbot-core/src/hub.rs", "crates/oxbo
 [[step]]
 click = "Settings"
 [[step]]
-click = "Websites"
+click = "Bots"
 [[step]]
 expect = "wikipedia.org"
 [[step]]

@@ -1,24 +1,26 @@
 name = "Settings opens on each tab"
-about = "The gear opens Settings; General, Websites, People, Schedules and Activity each show their content."
+about = "The gear opens Settings; Plan & usage, Bots (Websites, Schedules), Family (People) and Activity each show their content."
 smoke = true
 covers = []
 
 [[step]]
 click = "Settings"
 [[step]]
-expect = "Tell me when AI use passes 50% and 80% of a limit"
-note = "The Notifications section (its heading shows in capitals)"
+click = "Plan & usage"
 [[step]]
-click = "Websites"
+expect = "Tell me when AI use passes 50% and 80% of a limit"
+note = "The AI-use alerts, on Plan & usage"
+[[step]]
+click = "Bots"
 [[step]]
 expect = "wikipedia.org"
 note = "The home sign-in from the seed"
 [[step]]
-click = "People"
+click = "Family"
 [[step]]
 expect = "Add a device"
 [[step]]
-click = "Schedules"
+click = "Bots"
 [[step]]
 expect = "No schedules yet. Ask a bot"
 note = "The seed has no schedules"

@@ -176,7 +176,7 @@ impl Hub {
                 false,
                 format!(
                     "Not saved: only the home's owner can set the home area. Use {area} for this \
-                     task, and tell the person the owner can save it in Settings → People."
+                     task, and tell the person the owner can save it in Settings → Family."
                 ),
             );
         }

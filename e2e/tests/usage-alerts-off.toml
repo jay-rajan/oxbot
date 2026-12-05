@@ -6,8 +6,10 @@ covers = ["crates/oxbot-core/src/hub/**", "crates/oxbot-core/src/store/**", "cra
 [[step]]
 click = "Settings"
 [[step]]
+click = "Plan & usage"
+[[step]]
 expect = "Tell me when AI use passes 50% and 80% of a limit"
-note = "The Notifications section (its heading shows in capitals)"
+note = "The AI-use alerts, on Plan & usage"
 [[step]]
 click = "Tell me when AI use passes"
 [[step]]

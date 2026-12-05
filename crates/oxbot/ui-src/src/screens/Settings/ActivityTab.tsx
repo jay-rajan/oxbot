@@ -41,7 +41,7 @@ export function ActivityTab({ hidden }: { hidden: boolean }) {
 
   let day = "";
   return (
-    <div id="setActivity" className="settings-pane" role="tabpanel" hidden={hidden}>
+    <div className="settings-part" hidden={hidden}>
       <Section>
         <div className="net-chips" role="radiogroup" aria-label="Show">
           {CHIPS.map(([kind, label]) => (

@@ -64,7 +64,7 @@ export function UsageTab({ hidden }: { hidden: boolean }) {
   };
 
   return (
-    <div id="setUsage" className="settings-pane" role="tabpanel" hidden={hidden}>
+    <div id="setUsage" className="settings-part" hidden={hidden}>
       <Section id="usageSection" title="This month">
         {!or ? (
           <Hint id="usageNone">The home's administrators see its AI use and limit.</Hint>

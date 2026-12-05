@@ -580,7 +580,7 @@ export function Cards() {
       // The household's area: every bot uses it, for everyone in the home.
       return (
         <Card className="home-area" key={key} title={`${who} wants to save your home's area: ${a.target}`}>
-          <div className="where">Every bot will use it for everyone in the home. You can change it in Settings → People.</div>
+          <div className="where">Every bot will use it for everyone in the home. You can change it in Settings → Family.</div>
           <div className="btn-row btns">
             <Btn label="Save" kind="primary" onClick={() => answer(a.id, "allow_once")} />
             <Btn label="Don't save" kind="secondary" cls="deny" onClick={() => answer(a.id, "deny")} />

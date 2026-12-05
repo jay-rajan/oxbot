@@ -67,7 +67,7 @@ impl Hub {
         sites
     }
 
-    /// `viewer`'s own browser, for Settings → Websites. Only the owner has
+    /// `viewer`'s own browser, for Settings → Bots → Websites. Only the owner has
     /// one: everyone else's bots use the home browser.
     ///
     /// # Errors
@@ -521,7 +521,7 @@ impl Hub {
                 &shared.owner,
                 &format!(
                     "Signed in to {site}. oxbot remembers this sign-in for your bots; sign out of \
-                     it any time in Settings → Websites."
+                     it any time in Settings → Bots → Websites."
                 ),
             );
         }
@@ -532,7 +532,7 @@ impl Hub {
     }
 
     /// Whether `shared`'s browser is signed in to `site` (a main domain):
-    /// it's on the browser's list (what Settings → Websites shows), and,
+    /// it's on the browser's list (what Settings → Bots → Websites shows), and,
     /// as the list is only checked against the cookies now and then, the
     /// browser still holds cookies for it. If the cookies can't be read,
     /// the list decides.

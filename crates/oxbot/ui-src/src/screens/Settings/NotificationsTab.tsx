@@ -165,7 +165,7 @@ export function NotificationsTab({ hidden }: { hidden: boolean }) {
 
   if (!push) return null;
   return (
-    <div id="setNotify" className="settings-pane" role="tabpanel" hidden={hidden}>
+    <div className="settings-part" hidden={hidden}>
       <NotificationsView
         view={view}
         admin={admin}

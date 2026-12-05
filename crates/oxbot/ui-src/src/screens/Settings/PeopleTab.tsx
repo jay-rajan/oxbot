@@ -19,7 +19,7 @@ import { useArm } from "./useArm";
 
 export function PeopleTab({ hidden }: { hidden: boolean }) {
   return (
-    <div id="setPeople" className="settings-pane" role="tabpanel" hidden={hidden}>
+    <div id="setPeople" className="settings-part" hidden={hidden}>
       <HomeComputerRow />
       <Section title={<HouseholdTitle />}>
         <PeopleRows />
@@ -341,8 +341,8 @@ function KidSwitch({ person }: { person: Person }) {
         Every message they send is checked by AI first; anything a parent should see, and every photo or file, waits for an administrator. Their requests go to the administrators, and
         bots answer them as a child.{" "}
         {cloud
-          ? "You supervise their use. See Settings → Terms & privacy."
-          : "Their messages still go to AI models through the home's OpenRouter account, whose terms require users to be 18 or older: you supervise their use. See Settings → Terms & privacy."}
+          ? "You supervise their use. See Settings → General → Terms & privacy."
+          : "Their messages still go to AI models through the home's OpenRouter account, whose terms require users to be 18 or older: you supervise their use. See Settings → General → Terms & privacy."}
       </small>
     </div>
   );

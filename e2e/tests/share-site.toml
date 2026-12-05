@@ -6,7 +6,7 @@ as = "Sam"
 [[step]]
 click = "Settings"
 [[step]]
-click = "Websites"
+click = "Bots"
 [[step]]
 expect = "wikipedia.org"
 timeout_ms = 5000

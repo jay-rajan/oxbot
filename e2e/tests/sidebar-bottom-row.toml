@@ -15,7 +15,7 @@ note = "It counts your sites: home's one"
 [[step]]
 click = "Websites"
 [[step]]
-expect_js = "document.querySelector('[data-tab=\"setSignins\"]').getAttribute('aria-selected') === 'true' && !document.getElementById('setSignins').hidden"
+expect_js = "document.querySelector('[data-tab=\"setBots\"]').getAttribute('aria-selected') === 'true' && !document.getElementById('setBots').hidden && document.getElementById('setSigninsTitle').getBoundingClientRect().top < 200"
 note = "Settings opens on Websites"
 [[step]]
 expect = "wikipedia.org"

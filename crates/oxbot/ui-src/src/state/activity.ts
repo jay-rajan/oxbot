@@ -5,10 +5,24 @@
 import type { BotUsage, NetKind, NetRow, NetTotals } from "../net/protocol";
 import type { Action } from "./store";
 
-export type SettingsTab = "setGeneral" | "setNotify" | "setUsage" | "setSignins" | "setPeople" | "setMemory" | "setSchedules" | "setActivity" | "setLegal";
-export const SETTINGS_TABS: readonly SettingsTab[] = ["setGeneral", "setNotify", "setUsage", "setSignins", "setPeople", "setMemory", "setSchedules", "setActivity", "setLegal"];
+/** Settings' pages (tabs down the side; a phone's menu). */
+export type SettingsTab = "setPlan" | "setFamily" | "setBots" | "setNotify" | "setActivity" | "setGeneral";
+export const SETTINGS_TABS: readonly SettingsTab[] = ["setPlan", "setFamily", "setBots", "setNotify", "setActivity", "setGeneral"];
 
-/** `ui/open {dialog:"settings", arg}`: a tab id, or this to open People with Add a device. */
+/** A part of a page, by its element id. */
+export type SettingsPart = "setUsage" | "setPeople" | "setMemory" | "setSchedules" | "setSignins" | "setLegal";
+/** Which page each part is on. */
+export const PAGE_OF: Record<SettingsPart, SettingsTab> = {
+  setUsage: "setPlan",
+  setPeople: "setFamily",
+  setMemory: "setFamily",
+  setSchedules: "setBots",
+  setSignins: "setBots",
+  setLegal: "setGeneral",
+};
+
+/** `ui/open {dialog:"settings", arg}`: a page or a part (its page opens
+ *  there), or this to open People with Add a device. */
 export const ADD_DEVICE = "addDevice";
 
 export interface NetLog {
@@ -29,6 +43,8 @@ export interface NetLog {
 
 export interface ActivityState {
   tab: SettingsTab;
+  /** The part the page was opened at (it scrolls there); null: its top. */
+  part: SettingsPart | null;
   /** People → Add a device's form is showing. */
   pairFormOpen: boolean;
   /** Why a pairing code can't be shown (no Wi-Fi phones can join). */
@@ -50,6 +66,7 @@ export const initialNet: NetLog = {
 
 export const initialActivity: ActivityState = {
   tab: "setGeneral",
+  part: null,
   pairFormOpen: false,
   pairWhy: null,
   personOpen: null,
@@ -58,6 +75,10 @@ export const initialActivity: ActivityState = {
 
 function isTab(t: unknown): t is SettingsTab {
   return typeof t === "string" && (SETTINGS_TABS as readonly string[]).includes(t);
+}
+
+function isPart(t: unknown): t is SettingsPart {
+  return typeof t === "string" && Object.hasOwn(PAGE_OF, t);
 }
 
 export function activityReducer(state: ActivityState, action: Action): ActivityState {
@@ -91,12 +112,13 @@ export function activityReducer(state: ActivityState, action: Action): ActivityS
       if (action.dialog !== "settings") return state;
       const arg = action.arg;
       if (arg === ADD_DEVICE)
-        return { ...state, tab: "setPeople", pairFormOpen: true, pairWhy: null };
-      // No tab named: it opens where it was left.
-      return isTab(arg) ? { ...state, tab: arg } : state;
+        return { ...state, tab: "setFamily", part: "setPeople", pairFormOpen: true, pairWhy: null };
+      if (isPart(arg)) return { ...state, tab: PAGE_OF[arg], part: arg };
+      // No page named: it opens where it was left.
+      return isTab(arg) ? { ...state, tab: arg, part: null } : state;
     }
     case "activity/tab":
-      return isTab(action.tab) && action.tab !== state.tab ? { ...state, tab: action.tab } : state;
+      return isTab(action.tab) && action.tab !== state.tab ? { ...state, tab: action.tab, part: null } : state;
     case "activity/pairForm":
       return { ...state, pairFormOpen: Boolean(action.open), pairWhy: null };
     case "activity/pairWhy":

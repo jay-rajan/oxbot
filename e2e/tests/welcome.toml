@@ -44,7 +44,7 @@ expect_db = { query = "SELECT value FROM prefs WHERE key = 'home.area'", equals 
 [[step]]
 click = "Settings"
 [[step]]
-click = "People"
+click = "Family"
 [[step]]
 wait_for = "this Mac"
 note = "The owner's row: their devices (this Mac)"

@@ -27,7 +27,7 @@ export function SchedulesTab({ hidden }: { hidden: boolean }) {
   }, [hidden]);
 
   return (
-    <div id="setSchedules" className="settings-pane" role="tabpanel" hidden={hidden}>
+    <div id="setSchedules" className="settings-part" hidden={hidden}>
       <Section>
         <ScheduleList id="allScheds" list={list} withBot empty={{ id: "noScheds", text: NO_SCHEDULES }} />
       </Section>

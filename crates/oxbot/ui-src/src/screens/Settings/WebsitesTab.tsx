@@ -40,7 +40,7 @@ export function WebsitesTab({ hidden }: { hidden: boolean }) {
 
   const homeAll = homeSites.length > 0 && canSignOut;
   return (
-    <div id="setSignins" className="settings-pane" role="tabpanel" hidden={hidden}>
+    <div id="setSignins" className="settings-part" hidden={hidden}>
       <Section>
         <Hint id="siteHint">
           {ownsHome

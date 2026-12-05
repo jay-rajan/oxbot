@@ -34,7 +34,7 @@ export function TermsText({ cloud = false }: { cloud?: boolean }) {
       </ul>
 
       <h4>3. Kid accounts (under 18)</h4>
-      <p>An administrator can mark someone in the home as under 18 in Settings → People. For that person:</p>
+      <p>An administrator can mark someone in the home as under 18 in Settings → Family. For that person:</p>
       <ul>
         <li>Every message is checked by AI before a bot sees it. A message a parent should see first waits for an administrator to allow it or say no.</li>
         <li>Every photo and file they send waits for an administrator's approval before a bot can see it.</li>

@@ -75,7 +75,7 @@ key = "Escape"
 [[step]]
 click = "Settings"
 [[step]]
-click = "Schedules"
+click = "Bots"
 [[step]]
 wait_for = "Every weekday at 8:15 AM: Send me today's prep plan."
 note = "Settings → Schedules lists every schedule too"
