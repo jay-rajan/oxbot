@@ -38,7 +38,7 @@
 //! | `schedule_task`, `list_schedules`, `pause_schedule`, `delete_schedule` | run: the tool itself shows the schedule card (to create one, delete one, or resume one after untrusted text) |
 //! | `read_pages` | run: each page it opens is checked as a visit, and its script only reads a sealed copy |
 //! | `read_document` | run: opening the file (if the tab isn't on Google's Docs site) is checked as a visit; oxbot then reads only that file's export addresses, read-only |
-//! | `page_steps` | run on any website without fine-grained control (the hub checks), each step checked as itself; it stops at the first that would ask |
+//! | `page_steps` | run on any website on the internet (the hub checks), each step checked as itself; it stops at the first that would ask |
 //! | `run_program`: a small script oxbot runs in the bot's folder, sandboxed | card (Yes · Always for this bot · No); an Always rule doesn't apply after untrusted text |
 //!
 //! Labels come from the page snapshot (`button "Post"`), so a change behind
@@ -365,11 +365,11 @@ pub const READ_PAGES_TOOL: &str = "read_pages";
 /// if needed, asks the gate as a visit; reading never asks.
 pub const READ_DOCUMENT_TOOL: &str = "read_document";
 /// `page_steps`: several steps on the page at once, each asked of the gate
-/// as itself. Not on websites with fine-grained control (the hub checks).
+/// as itself. On any website on the internet (the hub checks).
 pub const PAGE_STEPS_TOOL: &str = "page_steps";
 /// `browse`: the browsing helper drives the browser for the bot, each move
-/// asked of the gate as itself; like `page_steps`, not on websites with
-/// fine-grained control (the hub checks).
+/// asked of the gate as itself; like `page_steps`, on any website on the
+/// internet (the hub checks).
 pub const BROWSE_TOOL: &str = "browse";
 /// `run_program`: a small script oxbot runs in the bot's folder, in
 /// macOS's sandbox (its folder only, no internet): a card first.

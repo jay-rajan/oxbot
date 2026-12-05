@@ -1737,7 +1737,8 @@ async fn handle(
         ClientMsg::RemoveAllowRule { bot, id } => {
             reply(state.hub.remove_allow_rule(&bot, id, &viewer))
         }
-        // The hub checks it's the home computer too.
+        // Fine-grained control is gone: an app that still sends this
+        // changes nothing and hears the empty list.
         ClientMsg::SetFineGrainedSite { site, on } => {
             reply(state.hub.set_fine_grained_site(&site, on, &viewer))
         }
@@ -2487,7 +2488,7 @@ fn admin_only(msg: &ClientMsg) -> bool {
             | ClientMsg::RefreshModels
             | ClientMsg::RefreshUsage
             | ClientMsg::SetEnginePrefs { .. }
-            // Websites with fine-grained control (one step at a time).
+            // Fine-grained control (gone; older apps still send it).
             | ClientMsg::SetFineGrainedSite { .. }
         )
 }
@@ -3013,7 +3014,7 @@ fn forward(msg: ServerMsg, client: &mut Client) -> Option<ServerMsg> {
         | ServerMsg::ProfilesChanged
         | ServerMsg::Setup(_)
         | ServerMsg::People { .. }
-        // Which websites have fine-grained control: no person's.
+        // Which websites have fine-grained control: always none now.
         | ServerMsg::FineGrainedSites { .. }
         // The household's limits: an alert names at most a bot, by the
         // name everyone sees in the list.

@@ -885,6 +885,8 @@ mod tests {
                 read_pages(call, &gate, &env).await
             } else if call.name == gdocs::READ_DOCUMENT {
                 read_document(call, &gate, &env).await
+            } else if call.name == crate::tools::browse::BROWSE {
+                crate::tools::browse::browse(call, &gate, &env, &Reports).await
             } else {
                 page_steps(call, &gate, &env).await
             };
@@ -894,6 +896,47 @@ mod tests {
             let seen = std::mem::take(&mut *seen.lock().unwrap());
             (out, seen)
         }
+    }
+
+    /// A browsing helper's model that reports at once.
+    struct Reports;
+
+    impl crate::runner::ModelCaller for Reports {
+        fn call(
+            &self,
+            _kind: oxbot_engine::CallKind,
+            _messages: Vec<oxbot_llm::Message>,
+            _max_tokens: u32,
+        ) -> futures_util::future::BoxFuture<'_, Result<String, oxbot_llm::LlmError>> {
+            Box::pin(async { Ok(r#"{"do":"report","text":"Opened it."}"#.to_owned()) })
+        }
+    }
+
+    #[tokio::test]
+    async fn after_the_helper_opens_a_page_the_session_knows_where_it_is() {
+        let r = Run::new();
+        let browse = ToolCall::new(
+            "c1",
+            crate::tools::browse::BROWSE,
+            json!({"goal": "Open the order form", "start": "https://forms.example.net/order"}),
+        );
+        let (out, _) = r.call(&browse).await;
+        assert!(
+            text(&out).contains("Its report:\nOpened it."),
+            "{}",
+            text(&out)
+        );
+        let steps = ToolCall::new(
+            "c2",
+            steps::PAGE_STEPS,
+            json!({"steps": [{"action": "fill", "uid": "4", "value": "2"}]}),
+        );
+        let (out, _) = r.call(&steps).await;
+        assert!(
+            text(&out).starts_with("Ran all 1 steps on forms.example.net:"),
+            "{}",
+            text(&out)
+        );
     }
 
     fn text(out: &ToolOutcome) -> &str {

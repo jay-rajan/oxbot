@@ -1188,7 +1188,7 @@ mod tests {
         assert_eq!(
             lists.len(),
             2,
-            "home's only, and the websites with fine-grained control"
+            "home's only, and the (empty) fine-grained list for older apps"
         );
         assert!(matches!(lists[1], ServerMsg::FineGrainedSites { .. }));
         assert!(hub.assistant_of(&ghost).is_err());

@@ -40,8 +40,6 @@ export interface HomeState {
   homeSites: SiteInfo[];
   /** This person's own browser's sign-ins (owner only). */
   mySites: SiteInfo[];
-  /** Websites set to fine-grained control. */
-  fineSites: string[];
   /** This person's sidebar sections, and which section each bot is in. */
   sections: SectionInfo[];
   placed: Record<string, string>;
@@ -71,7 +69,6 @@ export const initialHome: HomeState = {
   familyMemory: null,
   homeSites: [],
   mySites: [],
-  fineSites: [],
   sections: [],
   placed: {},
   engines: null,
@@ -119,8 +116,9 @@ export function homeReducer(state: HomeState, action: Action): HomeState {
       return { ...state, profilesChanged: state.profilesChanged + 1 };
     case "sites":
       return msg.owner ? { ...state, mySites: msg.sites } : { ...state, homeSites: msg.sites };
+    // Fine-grained control is gone; the home still sends the (empty) list.
     case "fine_grained_sites":
-      return { ...state, fineSites: msg.sites };
+      return state;
     case "sections": {
       const placed: Record<string, string> = {};
       for (const [bot, section] of Object.entries(msg.placed)) if (section) placed[bot] = section;

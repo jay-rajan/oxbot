@@ -1,5 +1,5 @@
 name = "A website signed in lands in the one list"
-about = "Settings → Websites has no Add a website box (bots ask to sign in when they need to). A sign-in goes to the home browser, and the site lands in the one list as a home row with its actions on the row (Fine-grained control, Open, Sign out). Sam's own sign-ins never show for Jay."
+about = "Settings → Websites has no Add a website box (bots ask to sign in when they need to). A sign-in goes to the home browser, and the site lands in the one list as a home row with its actions on the row (Open, Sign out). Sam's own sign-ins never show for Jay."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot-core/src/hub.rs", "crates/oxbot-core/src/store.rs", "crates/oxbot-browser/**", "crates/oxbot/src/server.rs"]
 
 [[step]]
@@ -22,7 +22,7 @@ expect_js = "[...document.querySelectorAll('#siteRows .site-row')].some((r) => r
 timeout_ms = 15000
 note = "Waits for the site's row: a home row, for shared bots"
 [[step]]
-expect_js = "(() => { const r = [...document.querySelectorAll('#siteRows .site-row')].find((r) => r.innerText.includes('127.0.0.1')); const b = [...r.querySelectorAll('button')].map((b) => b.textContent); return b.includes('Open') && b.includes('Sign out') && !!r.querySelector('input[type=checkbox]'); })()"
+expect_js = "(() => { const r = [...document.querySelectorAll('#siteRows .site-row')].find((r) => r.innerText.includes('127.0.0.1')); const b = [...r.querySelectorAll('button')].map((b) => b.textContent); return b.includes('Open') && b.includes('Sign out') && !r.querySelector('input[type=checkbox]'); })()"
 note = "Its actions are on the row"
 shot = "websites"
 [[step]]

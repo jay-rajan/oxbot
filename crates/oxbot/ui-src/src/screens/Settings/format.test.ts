@@ -82,15 +82,10 @@ describe("format", () => {
     ]);
   });
 
-  it("site rows: home first, fine-grained-only sites, then private ones not at home", () => {
+  it("site rows: home first, then private ones not at home", () => {
     const s = (site: string) => ({ site, signed_in_ms: 1, icon: null });
-    const rows = siteRows([s("a.com")], [s("a.com"), s("b.com"), s("c.com")], ["c.com", "a.com"]);
-    expect(rows.map((r) => `${r.site.site}:${r.mine ? "mine" : r.stepOnly ? "step" : "home"}`)).toEqual([
-      "a.com:home",
-      "c.com:step",
-      "b.com:mine",
-      "c.com:mine",
-    ]);
+    const rows = siteRows([s("a.com")], [s("a.com"), s("b.com"), s("c.com")]);
+    expect(rows.map((r) => `${r.site.site}:${r.mine ? "mine" : "home"}`)).toEqual(["a.com:home", "b.com:mine", "c.com:mine"]);
   });
 
   it("the door: here and listed", () => {

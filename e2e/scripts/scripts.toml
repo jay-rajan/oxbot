@@ -31,7 +31,7 @@ args = { pageId = 1, type = "url", url = "http://docs.example.test/presentation/
 then = [{ tool = "read_document", args = { url = "http://docs.example.test/presentation/d/e2e-deck-000001/edit" } }]
 after = "Read the whole deck. {result}"
 
-# page_steps on a site set to fine-grained control: refused.
+# page_steps on the form site: runs, like on every website.
 [[reply]]
 when = "order two on the form site"
 snapshot = "## Pages\n1: Order form (https://forms.example.net/order) [selected]\n## Latest page snapshot\nuid=9_1 RootWebArea \"Order form\"\n  uid=9_2 textbox \"Quantity\"\n  uid=9_3 button \"Next\""
@@ -40,7 +40,7 @@ args = { steps = [{ action = "fill", uid = "9_2", value = "2" }, { action = "cli
 after = "Filled in the form."
 denied = "Okay, one step at a time there."
 
-# page_steps on a shop nobody set to fine-grained control: the fill and the tick run, and it
+# page_steps on the shop: the fill and the tick run, and it
 # stops at Add to Cart, which the bot then asks for on its own.
 [[reply]]
 when = "order two frothers"

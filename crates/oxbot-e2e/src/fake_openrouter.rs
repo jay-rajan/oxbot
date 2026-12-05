@@ -118,6 +118,11 @@ const DEFAULT_USAGE: Usage = Usage {
 const COMPACT_PROMPT: &str = "You are compressing an agent's working memory";
 /// How oxbot's page-question prompt starts (`ASK_PAGE_V1`).
 const ASK_PAGE_PROMPT: &str = "You answer one question about one web page";
+/// How the browsing helper's requests start (oxbot-loop's `browse`).
+const NAVIGATOR_PROMPT: &str = "[oxbot] Navigator";
+/// How oxbot's gate begins when a bot opens a page itself: it's told to
+/// hand that to `browse` (oxbot-core's `BROWSE_FIRST`).
+const BROWSE_FIRST: &str = "Use browse to go to pages";
 /// How the rules line oxbot adds to the end of each request starts.
 const TAIL: &str = "\n\n[oxbot] Answer only from what you read.";
 /// How oxbot's own notes in a user's role start.
@@ -794,7 +799,10 @@ impl Fake {
             .filter(|m| m["role"] == "system")
             .map(|m| content_text(&m["content"]))
             .unwrap_or_default();
-        if system.starts_with(COMPACT_PROMPT) || system.starts_with(ASK_PAGE_PROMPT) {
+        if system.starts_with(COMPACT_PROMPT)
+            || system.starts_with(ASK_PAGE_PROMPT)
+            || system.starts_with(NAVIGATOR_PROMPT)
+        {
             return self.helper(req, &candidates, &system, body_len);
         }
         let last_user = messages
@@ -846,6 +854,10 @@ impl Fake {
             checked: checking,
         };
         let last = results.last().map_or("", String::as_str);
+        if let Some(call) = hand_to_browse(last, step, &calls, last_user.unwrap_or(0)) {
+            answer.call = Some(call);
+            return Ok(answer);
+        }
         let refused = last.strip_prefix("[oxbot said no]");
         let broke = last.strip_prefix("[tool error]");
         if let (Some(call), None, None) = (calls.get(step), refused, broke) {
@@ -872,6 +884,29 @@ impl Fake {
         );
         Ok(answer)
     }
+}
+
+/// Told to open pages through the browsing helper (the last result `last`
+/// refused planned call `step - 1`): as a model would, it hands the page it
+/// was opening to `browse`, then goes on (the call's id isn't a step, so
+/// the plan carries on after it).
+fn hand_to_browse(
+    last: &str,
+    step: usize,
+    calls: &[crate::script::PlannedCall],
+    user_index: usize,
+) -> Option<(String, String, String)> {
+    let told = last
+        .strip_prefix("[oxbot said no]")
+        .is_some_and(|why| why.trim_start().starts_with(BROWSE_FIRST));
+    let url = step.checked_sub(1).and_then(|i| calls.get(i))?.args["url"].as_str()?;
+    told.then(|| {
+        (
+            format!("call_e2e_{user_index}_{}b", step - 1),
+            "mcp__oxbot__browse".to_owned(),
+            json!({"goal": "Open this page", "start": url}).to_string(),
+        )
+    })
 }
 
 /// What a reply says when its calls are done: what the files hold (with
@@ -964,7 +999,13 @@ impl Fake {
             .and_then(|m| m.get(1))
             .map(|m| content_text(&m["content"]))
             .unwrap_or_default();
-        let (helper, text) = if system.starts_with(COMPACT_PROMPT) {
+        let (helper, text) = if system.starts_with(NAVIGATOR_PROMPT) {
+            // The page it was sent to is open: done.
+            (
+                "navigate",
+                json!({"do": "report", "text": "Opened the page."}).to_string(),
+            )
+        } else if system.starts_with(COMPACT_PROMPT) {
             let steps =
                 input.matches("\n[step ").count() + usize::from(input.starts_with("[step "));
             let summary = json!({

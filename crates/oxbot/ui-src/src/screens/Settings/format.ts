@@ -103,18 +103,14 @@ export interface SiteRow {
   site: SiteInfo;
   /** One of your private sites (your private bots'). */
   mine: boolean;
-  /** Set to fine-grained control, and nobody's signed in to it yet. */
-  stepOnly: boolean;
 }
 
-/** One list: the home's sites (shared bots) first, with sites set to
- *  fine-grained control that nobody's signed in to, then your private ones. */
-export function siteRows(homeSites: SiteInfo[], mySites: SiteInfo[], fineSites: string[]): SiteRow[] {
-  const home = new Map<string, SiteRow>(homeSites.map((s) => [s.site, { site: s, mine: false, stepOnly: false }]));
-  for (const site of fineSites)
-    if (!home.has(site)) home.set(site, { site: { site, signed_in_ms: 0, icon: null }, mine: false, stepOnly: true });
-  const mine = mySites
-    .filter((s) => !home.has(s.site) || home.get(s.site)?.stepOnly)
-    .map((s) => ({ site: s, mine: true, stepOnly: false }));
-  return [...home.values(), ...mine];
+/** One list: the home's sites (shared bots) first, then your private ones
+ *  the home isn't signed in to. */
+export function siteRows(homeSites: SiteInfo[], mySites: SiteInfo[]): SiteRow[] {
+  const home = new Set(homeSites.map((s) => s.site));
+  return [
+    ...homeSites.map((s) => ({ site: s, mine: false })),
+    ...mySites.filter((s) => !home.has(s.site)).map((s) => ({ site: s, mine: true })),
+  ];
 }

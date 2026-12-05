@@ -1,9 +1,7 @@
 //! Scripts and batches: what the hub does for `read_pages` (copying a page
 //! of the bot's browser and running the bot's script on the copy in the
 //! sealed tab) and `read_document` (reading a Google file's export from a
-//! tab on Google's site), which websites refuse `page_steps` (set to fine-grained
-//! control by the owner in Settings → Websites; every other website allows
-//! it), and the approval request before a bot runs a
+//! tab on Google's site), where `page_steps` may run (any website on the internet), and the approval request before a bot runs a
 //! small script in its folder (Yes · Always for this bot · No), which a
 //! home with its own sandbox for programs (a cloud home) never asks.
 
@@ -19,15 +17,6 @@ use crate::engine::{Decision, SealedCall, SealedReply, SealedWork};
 use crate::id::BotId;
 use crate::policy::{self, SCRIPT_RULE_ACTION, SCRIPT_RULE_LABEL, SCRIPT_SITE};
 use crate::store::RuleKey;
-
-/// Where the websites with fine-grained control are kept (a JSON list of
-/// main domains). The older `page_steps_sites` list (where several steps
-/// were allowed, when that was off by default) is no longer read: those
-/// sites now allow it like every other.
-const PREF_FINE_GRAINED_SITES: &str = "fine_grained_sites";
-
-/// The most websites that may be set to fine-grained control.
-const MAX_FINE_GRAINED_SITES: usize = 200;
 
 /// A bot's Always rule for small scripts: it may run them in its own
 /// folder without asking (while it hasn't read untrusted text).
@@ -57,94 +46,50 @@ pub(super) fn step_site_of(given: &str) -> Option<String> {
     web_host(&url).map(|host| site_of(&host))
 }
 
-/// The list as kept, read leniently (a broken value is an empty list).
-fn read_sites(raw: Option<&str>) -> Vec<String> {
-    raw.and_then(|t| serde_json::from_str::<Vec<String>>(t).ok())
-        .unwrap_or_default()
-}
-
-/// `sites` with `site` on (or off), sorted, without repeats.
-fn with_site(mut sites: Vec<String>, site: &str, on: bool) -> Vec<String> {
-    sites.retain(|s| s != site);
-    if on {
-        sites.push(site.to_owned());
-    }
-    sites.sort();
-    sites.dedup();
-    sites
-}
-
-/// What the model is told when `page_steps` isn't allowed on `site`.
+/// What the model is told when `page_steps` or `browse` can't run on the
+/// page it's on (not a website on the internet).
 #[must_use]
-pub(super) fn steps_refusal(site: Option<&str>) -> String {
-    match site {
-        Some(site) => format!(
-            "{site} is set to fine-grained control: do the steps one at a time there. (The \
-             person chose this in Settings → Websites.)"
-        ),
-        None => "Several steps at once only work on websites on the internet. Do the steps one at \
-                 a time."
-            .to_owned(),
+pub(super) fn steps_refusal() -> String {
+    "Several steps at once only work on websites on the internet. Do the steps one at a time."
+        .to_owned()
+}
+
+/// Why `page_steps` and `browse` may not run on the page at `page_url`, or
+/// `None` if they may: any website on the internet (not the home network).
+pub(super) fn steps_not_allowed(page_url: Option<&str>) -> Option<String> {
+    match page_url.and_then(step_site_of) {
+        Some(_) => None,
+        None => Some(steps_refusal()),
     }
 }
 
 impl Hub {
-    /// The websites with fine-grained control (bots do one step at a
-    /// time there), sorted.
+    /// The websites with fine-grained control: none any more. That per-site
+    /// setting is gone (which sites bots use is the person's call, under
+    /// the terms); the list is still sent, empty, for apps that show it.
     #[must_use]
     pub fn fine_grained_sites(&self) -> Vec<String> {
-        read_sites(
-            self.store
-                .pref(PREF_FINE_GRAINED_SITES)
-                .ok()
-                .flatten()
-                .as_deref(),
-        )
+        Vec::new()
     }
 
-    /// Sets fine-grained control on `site` (`on`: one step at a time), or
-    /// clears it (several steps at once, the default). The home computer only;
-    /// everyone gets the new list.
+    /// What an app that still offers fine-grained control gets: nothing
+    /// changes, and everyone hears the (empty) list, so the box clears.
     ///
     /// # Errors
-    /// [`HubError::NotAllowed`] for anyone but the home computer,
-    /// [`HubError::BadSite`] for something that isn't a website, or the
-    /// database failed.
+    /// Never; kept for the apps that send it.
     pub fn set_fine_grained_site(
         &self,
         site: &str,
         on: bool,
-        viewer: &Viewer,
+        _viewer: &Viewer,
     ) -> Result<(), HubError> {
-        if !self.resolve(viewer).home_computer {
-            return Err(HubError::NotAllowed(
-                "Only the home computer can change fine-grained control on websites.".to_owned(),
-            ));
-        }
-        let main = step_site_of(site).ok_or_else(|| HubError::BadSite(site.trim().to_owned()))?;
-        let sites = with_site(self.fine_grained_sites(), &main, on);
-        if sites.len() > MAX_FINE_GRAINED_SITES {
-            return Err(HubError::NotAllowed(format!(
-                "At most {MAX_FINE_GRAINED_SITES} websites can have fine-grained control."
-            )));
-        }
-        let json = serde_json::to_string(&sites).unwrap_or_else(|_| "[]".to_owned());
-        self.store.set_pref(PREF_FINE_GRAINED_SITES, &json)?;
-        tracing::info!(site = main, on, "fine-grained control");
-        self.announce(ServerMsg::FineGrainedSites { sites });
+        tracing::info!(
+            site,
+            on,
+            "fine-grained control asked for; it no longer exists"
+        );
+        self.announce(ServerMsg::FineGrainedSites { sites: Vec::new() });
         Ok(())
-    }
-
-    /// Why `page_steps` may not run on the page at `page_url`, or `None`
-    /// if it may: any website on the internet without fine-grained control.
-    pub(super) fn steps_not_allowed(&self, page_url: Option<&str>) -> Option<String> {
-        match page_url.and_then(step_site_of) {
-            Some(site) if self.fine_grained_sites().contains(&site) => {
-                Some(steps_refusal(Some(&site)))
-            }
-            Some(_) => None,
-            None => Some(steps_refusal(None)),
-        }
     }
 
     /// Whether bots' programs run in a sandbox the home brings (a cloud
@@ -350,28 +295,12 @@ mod tests {
     }
 
     #[test]
-    fn the_list_is_kept_sorted_once_each() {
-        let on = with_site(vec!["b.com".into()], "a.com", true);
-        assert_eq!(on, ["a.com", "b.com"]);
-        assert_eq!(with_site(on.clone(), "a.com", true), on);
-        assert_eq!(with_site(on, "a.com", false), ["b.com"]);
-        assert_eq!(read_sites(Some("not json")), Vec::<String>::new());
-        assert_eq!(read_sites(None), Vec::<String>::new());
-    }
-
-    #[test]
-    fn refusals_say_where_it_was_chosen() {
-        let text = steps_refusal(Some("example.com"));
-        assert!(
-            text.contains("example.com is set to fine-grained control"),
-            "{text}"
-        );
-        assert!(text.contains("Settings → Websites"), "{text}");
-        assert!(steps_refusal(None).contains("one at a time"));
+    fn the_refusal_says_to_go_one_step_at_a_time() {
+        assert!(steps_refusal().contains("one at a time"));
     }
 
     #[tokio::test]
-    async fn only_the_home_computer_sets_fine_grained_control_and_everyone_hears() {
+    async fn fine_grained_control_is_gone_and_an_old_app_asking_for_it_changes_nothing() {
         let tmp = tempfile::tempdir().unwrap();
         let hub = Hub::new(
             vec![],
@@ -379,54 +308,25 @@ mod tests {
             super::super::HubConfig::new(tmp.path()),
         );
         let mut updates = hub.subscribe();
-        assert!(matches!(
-            hub.set_fine_grained_site("shop.example.com", true, &Viewer::device("Sam")),
-            Err(HubError::NotAllowed(_))
-        ));
-        assert!(matches!(
-            hub.set_fine_grained_site("192.168.1.1", true, &Viewer::home_computer("Jay")),
-            Err(HubError::BadSite(_))
-        ));
+        // An app that still offers the box: nothing changes, and it hears an
+        // empty list, so the box clears.
+        hub.set_fine_grained_site("shop.example.com", true, &Viewer::home_computer("Jay"))
+            .unwrap();
         assert_eq!(hub.fine_grained_sites(), Vec::<String>::new());
-        // By default every website may do several steps at once.
-        assert_eq!(
-            hub.steps_not_allowed(Some("https://shop.example.com/p/1")),
-            None
-        );
-        hub.set_fine_grained_site(
-            "https://www.shop.example.com/cart",
-            true,
-            &Viewer::home_computer("Jay"),
-        )
-        .unwrap();
-        assert_eq!(hub.fine_grained_sites(), ["example.com"]);
         let heard = loop {
             if let ServerMsg::FineGrainedSites { sites } = updates.recv().await.unwrap() {
                 break sites;
             }
         };
-        assert_eq!(heard, ["example.com"]);
-        // Every page of that site goes one step at a time; others don't.
-        let no = hub
-            .steps_not_allowed(Some("https://shop.example.com/p/1"))
-            .unwrap();
-        assert!(no.contains("example.com"), "{no}");
+        assert_eq!(heard, Vec::<String>::new());
+        // Every website on the internet takes several steps; never the home
+        // network, or a page with no address.
         assert_eq!(
-            hub.steps_not_allowed(Some("https://forms.example.net/")),
+            steps_not_allowed(Some("https://shop.example.com/p/1")),
             None
         );
-        assert!(hub.steps_not_allowed(None).is_some());
-        assert!(
-            hub.steps_not_allowed(Some("http://192.168.1.1/")).is_some(),
-            "never on the home network"
-        );
-        hub.set_fine_grained_site("example.com", false, &Viewer::home_computer("Jay"))
-            .unwrap();
-        assert_eq!(hub.fine_grained_sites(), Vec::<String>::new());
-        assert_eq!(
-            hub.steps_not_allowed(Some("https://shop.example.com/p/1")),
-            None
-        );
+        assert!(steps_not_allowed(Some("http://192.168.1.1/")).is_some());
+        assert!(steps_not_allowed(None).is_some());
     }
 
     #[tokio::test]

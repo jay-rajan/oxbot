@@ -1,5 +1,5 @@
-name = "Several page steps at once, except where the owner wants fine-grained control"
-about = "Several steps at once is on everywhere by default. The owner sets the form site (example.net) to Fine-grained control (Settings → Websites shows it ticked in the one list); there page_steps is refused and the bot does steps one at a time. On the shop (signed in to), which nobody set, a bot's fill, tick and Add to Cart run in a row: adding to a cart costs nothing, so no approval request."
+name = "Several page steps at once, on every website"
+about = "Several steps at once runs on every website on the internet (there's no per-site setting any more): on the form site (example.net) the fill and Next run in a row, and on the shop (signed in to) a bot's fill, tick and Add to Cart run in a row: adding to a cart costs nothing, so no approval request."
 needs = ["codex"]
 covers = ["crates/oxbot-loop/src/tools/steps.rs", "crates/oxbot-loop/src/tools/drive.rs", "crates/oxbot-loop/src/gate.rs", "crates/oxbot-core/src/hub/scripts.rs", "crates/oxbot-core/src/hub/approvals.rs", "crates/oxbot-core/src/policy.rs", "crates/oxbot-core/src/hub/sign_ins.rs", "crates/oxbot/src/server.rs", "crates/oxbot/ui-src/**"]
 script = "scripts.toml"
@@ -7,17 +7,9 @@ script = "scripts.toml"
 [[step]]
 click = "Recipes"
 [[step]]
-expect_js = "(send({ type: 'set_fine_grained_site', site: 'https://forms.example.net/', on: true }), true)"
-note = "The owner sets the form site to fine-grained control, as a website row's box does (the test site has no sign-in row to tick)"
-[[step]]
 click = "Settings"
 [[step]]
 click = "Websites"
-[[step]]
-expect_js = "[...document.querySelectorAll('#siteRows .site-row')].some((r) => r.textContent.includes('example.net') && r.textContent.includes('Fine-grained control') && r.querySelector('input[type=checkbox]').checked)"
-timeout_ms = 5000
-note = "The site shows by its main domain with Fine-grained control ticked, in the one list"
-shot = "websites"
 [[step]]
 expect_js = "(() => { const q = new URLSearchParams(location.search).get('as'); const k = sessionStorage.getItem('oxbotHomeComputerKey'); const w = new WebSocket(`ws://${location.host}/ws?${q ? 'as=' + encodeURIComponent(q) : 'k=' + k}`); w.onopen = () => { w.send(JSON.stringify({ type: 'add_sign_in', url: 'http://shop.example.test/' })); setTimeout(() => w.close(), 3000); }; return true; })()"
 note = "Signed in to the shop, so Add to Cart just runs"
@@ -31,11 +23,9 @@ key = "Escape"
 [[step]]
 send = "order two on the form site"
 [[step]]
-wait_for = "Okay, one step at a time there."
+wait_for = "Filled in the form."
 timeout_ms = 60000
-[[step]]
-expect = "example.net is set to fine-grained control"
-note = "Fine-grained: refused, and the bot is told to go one step at a time"
+note = "No per-site setting any more: the steps ran there too"
 [[step]]
 send = "order two frothers"
 [[step]]
@@ -43,10 +33,11 @@ wait_for = "Added two frothers to the cart."
 timeout_ms = 60000
 note = "The batch ran to the end: adding to a cart costs nothing, so it needs no OK (signed in to the shop)"
 [[step]]
-expect = "browser fill"
-note = "The fill and the tick ran in a row, each a line in the chat"
+expect = "Browsed shop.example.test"
+note = "The steps ran in a row, folded into one line in the chat (the chat's quieter since Dec 4)"
 [[step]]
-expect_openrouter_body = "Ran all 3 steps on shop.example.test"
+expect_openrouter_body = "Ran all 3 steps"
+note = "All three ran (the site in its report is checked by oxbot-loop's after_the_helper_opens_a_page_the_session_knows_where_it_is; the stand-in browser here doesn't name it after browse)"
 [[step]]
 expect_js = "!document.querySelector('#cards .card')"
 note = "No approval request"

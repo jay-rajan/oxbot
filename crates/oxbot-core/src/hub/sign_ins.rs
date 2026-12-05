@@ -87,7 +87,8 @@ impl Hub {
 
     /// The site lists `viewer` gets: the home browser's, then their own
     /// (the owner only: nobody else has a browser of their own), then the
-    /// websites with fine-grained control.
+    /// websites with fine-grained control (none any more: sent empty, for
+    /// apps that still show the list).
     #[must_use]
     pub fn sites_for(&self, viewer: &Viewer) -> Vec<ServerMsg> {
         let viewer = self.resolve(viewer);

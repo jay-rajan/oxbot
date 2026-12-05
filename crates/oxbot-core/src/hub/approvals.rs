@@ -476,8 +476,8 @@ impl Hub {
         None
     }
 
-    /// Several steps at once: anywhere but websites with fine-grained
-    /// control. `Some` refusal for a `page_steps` call there.
+    /// Several steps at once (`page_steps`, `browse`): on any website on
+    /// the internet. `Some` refusal for one anywhere else.
     fn steps_gate(
         &self,
         bot_id: &BotId,
@@ -491,7 +491,7 @@ impl Hub {
         if !several || mode != GateMode::Live {
             return Ok(None);
         }
-        let Some(no) = self.steps_not_allowed(page_url) else {
+        let Some(no) = super::scripts::steps_not_allowed(page_url) else {
             return Ok(None);
         };
         self.record(
@@ -867,9 +867,8 @@ impl Hub {
     /// Whether a bot's own move should go through the browsing helper
     /// instead: opening an address, or following a link (`labels`: the
     /// page's elements), when it would simply run. Not the helper's own
-    /// moves (quiet), not on websites with fine-grained control (the
-    /// helper can't run there), and not once the helper has given up this
-    /// turn. Buttons and fields on the page stay the bot's, to act.
+    /// moves (quiet), not off the internet (the helper can't run there),
+    /// and not once the helper has given up this turn. Buttons and fields on the page stay the bot's, to act.
     async fn browse_first(
         &self,
         bot_id: &BotId,
@@ -877,7 +876,7 @@ impl Hub {
         page_url: Option<&str>,
         labels: &HashMap<String, String>,
     ) -> bool {
-        if request.quiet || self.steps_not_allowed(page_url).is_some() {
+        if request.quiet || super::scripts::steps_not_allowed(page_url).is_some() {
             return false;
         }
         let label = click_label(&request.tool, &request.input, labels);

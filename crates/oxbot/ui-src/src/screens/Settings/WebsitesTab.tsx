@@ -1,18 +1,14 @@
 // Settings → Websites: one list. The home's sites (shared bots) first, then
 // the owner's private ones (their private bots ask for those themselves;
 // nobody else has any). A home
-// row's actions are on the row: Fine-grained control, Open (only on the
-// home computer) and Sign out (there, or by an administrator anywhere: a
+// row's actions are on the row: Open (only on the home computer) and Sign out (there, or by an administrator anywhere: a
 // cloud home has no home computer); a private row's only action is Share
 // with the home. Each sign-in is remembered until someone signs out of it.
 import { useApp, useSel } from "../../app/context";
-import { Button, Checkbox, cx, Hint, List, ListRow, Note, Section } from "../../components/ui";
+import { Button, cx, Hint, List, ListRow, Note, Section } from "../../components/ui";
 import type { SiteInfo } from "../../net/protocol";
 import { siteRows } from "./format";
 import { useArm } from "./useArm";
-
-const FINE_TITLE =
-  "Bots do one step at a time here. Either way they ask before Add to cart, Submit, Post or Sign in.";
 
 /** The site's own icon (from that browser's saved icons), else its first letter. */
 function SiteMark({ s }: { s: SiteInfo }) {
@@ -37,11 +33,10 @@ export function WebsitesTab({ hidden }: { hidden: boolean }) {
   const ownsHome = useSel((s) => !!s.connection.settings?.owner);
   const allMine = useSel((s) => s.home.mySites);
   const mySites = ownsHome ? allMine : NO_SITES;
-  const fineSites = useSel((s) => s.home.fineSites);
   const row = useArm();
   const all = useArm();
   const mineAll = useArm();
-  const rows = siteRows(homeSites, mySites, fineSites);
+  const rows = siteRows(homeSites, mySites);
 
   const homeAll = homeSites.length > 0 && canSignOut;
   return (
@@ -60,7 +55,7 @@ export function WebsitesTab({ hidden }: { hidden: boolean }) {
               <Note>No websites yet.</Note>
             </li>
           ) : null}
-          {rows.map(({ site: s, mine, stepOnly }) => {
+          {rows.map(({ site: s, mine }) => {
             const key = (mine ? "me:" : "home:") + s.site;
             const since = s.signed_in_ms
               ? ` · since ${new Date(s.signed_in_ms).toLocaleDateString([], { month: "short", day: "numeric" })}`
@@ -71,7 +66,7 @@ export function WebsitesTab({ hidden }: { hidden: boolean }) {
                 className={cx("site-row", mine && "private")}
                 lead={<SiteMark s={s} />}
                 title={s.site}
-                sub={mine ? `Private: your bots · remembered${since}` : stepOnly ? "Not signed in" : `Shared bots · remembered${since}`}
+                sub={mine ? `Private: your bots · remembered${since}` : `Shared bots · remembered${since}`}
                 trail={
                   mine ? (
                     // The home computer says when it's shared (or why it couldn't be).
@@ -85,17 +80,8 @@ export function WebsitesTab({ hidden }: { hidden: boolean }) {
                     </Button>
                   ) : (
                     <>
-                      <Checkbox
-                        className="steps"
-                        title={FINE_TITLE}
-                        checked={fineSites.includes(s.site)}
-                        disabled={!homeComputer}
-                        onChange={(e) => send({ type: "set_fine_grained_site", site: s.site, on: e.target.checked })}
-                      >
-                        Fine-grained control
-                      </Checkbox>
                       {/* Only the home computer opens the home browser; it or an administrator signs it out. */}
-                      {!stepOnly && canSignOut ? (
+                      {canSignOut ? (
                         <>
                           {homeComputer ? (
                             <Button kind="quiet" size="sm" onClick={() => send({ type: "open_site", site: s.site, mine: false })}>
