@@ -63,6 +63,24 @@ pub(super) fn steps_not_allowed(page_url: Option<&str>) -> Option<String> {
     }
 }
 
+/// Why the browsing helper (`browse`) may not start, or `None` if it may.
+/// It opens its own site (`start`, else it moves on from the page it's on),
+/// so a blank or new browser is fine; it may not drive a page on the home
+/// network.
+pub(super) fn browse_not_allowed(start: Option<&str>, page_url: Option<&str>) -> Option<String> {
+    let target = start.map(str::trim).filter(|s| !s.is_empty()).or(page_url);
+    match target {
+        Some(url) if !is_blank(url) && step_site_of(url).is_none() => Some(steps_refusal()),
+        _ => None,
+    }
+}
+
+/// A page with nothing on it: a new tab, a browser just started.
+fn is_blank(url: &str) -> bool {
+    let url = url.trim();
+    url.is_empty() || url.starts_with("about:") || url.starts_with("chrome://newtab")
+}
+
 impl Hub {
     /// The websites with fine-grained control: none any more. That per-site
     /// setting is gone (which sites bots use is the person's call, under
@@ -327,6 +345,14 @@ mod tests {
         );
         assert!(steps_not_allowed(Some("http://192.168.1.1/")).is_some());
         assert!(steps_not_allowed(None).is_some());
+        // The browsing helper opens its own site: a blank browser is fine,
+        // the home network isn't.
+        assert_eq!(browse_not_allowed(None, None), None);
+        assert_eq!(browse_not_allowed(None, Some("about:blank")), None);
+        assert_eq!(browse_not_allowed(Some("https://www.walmart.ca"), Some("about:blank")), None);
+        assert_eq!(browse_not_allowed(Some("https://www.walmart.ca"), Some("http://192.168.1.1/")), None);
+        assert!(browse_not_allowed(Some("http://192.168.1.1/"), None).is_some());
+        assert!(browse_not_allowed(None, Some("http://192.168.1.1/")).is_some());
     }
 
     #[tokio::test]

@@ -491,7 +491,12 @@ impl Hub {
         if !several || mode != GateMode::Live {
             return Ok(None);
         }
-        let Some(no) = super::scripts::steps_not_allowed(page_url) else {
+        let no = if request.tool == crate::tools::full_name(policy::BROWSE_TOOL) {
+            super::scripts::browse_not_allowed(request.input["start"].as_str(), page_url)
+        } else {
+            super::scripts::steps_not_allowed(page_url)
+        };
+        let Some(no) = no else {
             return Ok(None);
         };
         self.record(
