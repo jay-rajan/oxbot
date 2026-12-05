@@ -3333,7 +3333,7 @@ mod tests {
             bot: Some("scout".into()),
             person: Some("Sam".into()),
             host: "openrouter.ai".into(),
-            label: "DeepSeek V4.1 Flash".into(),
+            label: "asked the AI".into(),
             bytes_up: 10,
             bytes_down: 20,
             cost_usd: Some(0.5),
@@ -3341,6 +3341,7 @@ mod tests {
             ms: 900,
             outcome: "ok".into(),
             other_hosts: 0,
+            count: 3,
         };
         let msg = ServerMsg::NetLog {
             rows: vec![row],
@@ -3511,7 +3512,10 @@ mod tests {
         let ready = serde_json::to_value(ReadyBot::default()).unwrap();
         assert_eq!(ready["added"], serde_json::json!([]));
         assert_eq!(
-            serde_json::to_string(&ClientMsg::SetWeekStart { day: WeekStart::Monday }).unwrap(),
+            serde_json::to_string(&ClientMsg::SetWeekStart {
+                day: WeekStart::Monday
+            })
+            .unwrap(),
             r#"{"type":"set_week_start","day":"monday"}"#
         );
         // Missing settings take the defaults: paid models on (within the

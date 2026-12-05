@@ -70,4 +70,10 @@ outcome: string,
 /**
  * Websites: how many other sites the pages pulled from.
  */
-other_hosts: number, };
+other_hosts: number, 
+/**
+ * How many exchanges the row holds: repeats (the same bot, the same
+ * site or the AI, minutes apart) are one row. Older homes send none
+ * (one).
+ */
+count: number, };

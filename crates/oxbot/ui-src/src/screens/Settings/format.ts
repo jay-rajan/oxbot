@@ -37,7 +37,7 @@ const SWAP_WORDS: Record<string, [string, string]> = {
   id: ["ID number", "ID numbers"],
 };
 
-/** "swapped out: 2 emails, 1 name", or "" when nothing was. */
+/** "masked 2 emails, 1 name", or "" when nothing was. */
 export function swappedText(sw: { [k in string]?: number } | null | undefined): string {
   const parts = Object.entries(sw ?? {})
     .filter((e): e is [string, number] => (e[1] ?? 0) > 0)
@@ -45,10 +45,9 @@ export function swappedText(sw: { [k in string]?: number } | null | undefined): 
       const w = SWAP_WORDS[k] ?? [k, `${k}s`];
       return `${n} ${n === 1 ? w[0] : w[1]}`;
     });
-  return parts.length ? `swapped out: ${parts.join(", ")}` : "";
+  return parts.length ? `masked ${parts.join(", ")}` : "";
 }
 
-export const NET_KINDS: Record<string, string> = { ai: "AI", website: "Website", device: "Device", oxbot: "oxbot" };
 
 export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 

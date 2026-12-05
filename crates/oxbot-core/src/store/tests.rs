@@ -1899,11 +1899,13 @@ fn a_database_with_the_old_words_upgrades_and_keeps_everything() {
         (device.id.as_str(), device.name.as_str(), person.as_str()),
         ("g1", "Pixel", "p_00000000000000b2")
     );
-    let logged: String = store
+    // The column is `device` now; Activity no longer keeps devices
+    // connecting, so the old row went.
+    let left: i64 = store
         .conn()
-        .query_row("SELECT device FROM net_log", [], |r| r.get(0))
+        .query_row("SELECT COUNT(device) FROM net_log", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(logged, "g1");
+    assert_eq!(left, 0);
     let assistant = bot("assistant");
     let first = store.turn_origin(&assistant, 1).unwrap().unwrap();
     assert!(first.on_home_computer);

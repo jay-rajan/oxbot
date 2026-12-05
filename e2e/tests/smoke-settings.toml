@@ -18,7 +18,8 @@ note = "The home sign-in from the seed"
 [[step]]
 click = "Family"
 [[step]]
-expect = "Add a device"
+expect = "Add person"
+note = "People: add a person, then pair their phone from the QR code by their name"
 [[step]]
 click = "Bots"
 [[step]]
@@ -27,10 +28,12 @@ note = "The seed has no schedules"
 [[step]]
 click = "Activity"
 [[step]]
-expect = "What left the home computer"
+expect = "Websites your bots visited and their questions to the AI"
+[[step]]
+click = "General"
 [[step]]
 click = "oxbot's own log"
 [[step]]
-expect_js = "document.querySelector('#setActivity details.oxlog').open"
+expect_js = "document.querySelector('#setGeneral details.oxlog').open"
 [[step]]
 key = "Escape"

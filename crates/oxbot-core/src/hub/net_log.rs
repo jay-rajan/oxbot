@@ -64,22 +64,19 @@ impl Hub {
         })
     }
 
-    /// oxbot itself called `host` (the models list, the AI account):
-    /// `label` says what, in plain words.
+    /// oxbot itself called `host` (the models list, the AI account).
+    /// Settings → Activity no longer keeps these: only websites and the AI.
+    #[allow(
+        clippy::unused_self,
+        clippy::needless_pass_by_value,
+        reason = "kept for its callers"
+    )]
     pub fn note_oxbot_call(&self, call: OxbotCall) {
-        self.log_net(NetRecord {
-            who: "oxbot".to_owned(),
-            host: call.host,
-            label: call.label,
-            bytes_up: call.bytes_up,
-            bytes_down: call.bytes_down,
-            detail: NetDetail {
-                ms: call.ms,
-                outcome: call.outcome,
-                ..NetDetail::default()
-            },
-            ..NetRecord::new(NetKind::Oxbot, call.ts_ms)
-        });
+        tracing::debug!(
+            host = call.host,
+            label = call.label,
+            "oxbot's own call (not kept)"
+        );
     }
 
     /// A device connected to the home computer over `network`: its row,
@@ -91,30 +88,15 @@ impl Hub {
         person: Option<&PersonId>,
         network: &str,
     ) -> Option<DeviceVisit> {
-        let started_ms = now_ms();
-        let rec = NetRecord {
-            who: device.name.clone(),
-            device: Some(device.id.clone()),
-            person: person.map(ToString::to_string),
-            host: network.to_owned(),
-            label: if network.is_empty() {
-                "connected".to_owned()
-            } else {
-                format!("connected on {network}")
-            },
-            detail: NetDetail {
-                outcome: CONNECTED.to_owned(),
-                ..NetDetail::default()
-            },
-            ..NetRecord::new(NetKind::Device, started_ms)
-        };
-        match self.store.add_net(&rec) {
-            Ok(id) => Some(DeviceVisit { id, started_ms }),
-            Err(err) => {
-                tracing::warn!(%err, "couldn't note a device connecting");
-                None
-            }
-        }
+        // Settings → Activity no longer keeps devices connecting: only
+        // websites and the AI.
+        let _ = (self, person);
+        tracing::debug!(
+            device = device.name,
+            network,
+            "a device connected (not kept)"
+        );
+        None
     }
 
     /// The device's connection ended, after sending `bytes_up` to the home
@@ -210,10 +192,9 @@ impl Hub {
         let (records, more) = self.store.net_log(&scope, kind, before_ms, limit)?;
         let totals = self.store.net_totals(&scope, kind, local_midnight_ms())?;
         let names = self.person_names();
-        let models = self.model_names();
         let rows = records
             .into_iter()
-            .map(|r| self.net_row(r, &names, &models))
+            .map(|r| self.net_row(r, &names))
             .collect();
         let bot_usage = self.bot_usage(&scope);
         Ok(ServerMsg::NetLog {
@@ -268,27 +249,11 @@ impl Hub {
             .collect()
     }
 
-    /// Each model's name as people know it, by id.
-    fn model_names(&self) -> HashMap<String, String> {
-        self.loop_engine
-            .as_ref()
-            .map(|e| {
-                e.catalog()
-                    .get()
-                    .models
-                    .iter()
-                    .map(|m| (m.id.clone(), m.name.clone()))
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
     /// A stored row as clients get it: names as they are now.
     fn net_row(
         &self,
         r: NetRecord,
         names: &HashMap<PersonId, String>,
-        models: &HashMap<String, String>,
     ) -> NetRow {
         let who = r
             .bot
@@ -301,8 +266,9 @@ impl Hub {
             .as_deref()
             .and_then(|p| PersonId::new(p).ok())
             .and_then(|p| names.get(&p).cloned());
-        let label = match (r.kind, r.detail.model.as_deref()) {
-            (NetKind::Ai, Some(model)) => models.get(model).cloned().unwrap_or(r.label),
+        // Never which model answered (rows from before may name one).
+        let label = match r.kind {
+            NetKind::Ai => crate::store::ASKED_AI.to_owned(),
             _ => r.label,
         };
         NetRow {
@@ -321,6 +287,7 @@ impl Hub {
             ms: r.detail.ms,
             outcome: r.detail.outcome,
             other_hosts: r.detail.other_hosts.unwrap_or(0),
+            count: r.detail.count.max(1),
         }
     }
 }
@@ -462,19 +429,25 @@ mod tests {
         add(NetKind::Website, Some("shop"), None);
         add(NetKind::Ai, Some("home"), Some(&sam));
         add(NetKind::Website, Some("home"), Some(&sam));
-        add(NetKind::Device, None, Some(&sam));
         add(NetKind::Ai, Some("kits"), Some(&kid));
+        // Not kept any more.
+        add(NetKind::Device, None, Some(&sam));
         add(NetKind::Oxbot, None, None);
-        add(NetKind::Device, None, Some(&jay.id));
         let home_computer = rows(
             hub.net_log_for(&Viewer::home_computer("Jay"), None, None, None)
                 .unwrap(),
         );
-        assert_eq!(home_computer.len(), 7);
+        assert_eq!(home_computer.len(), 4);
+        assert!(
+            home_computer
+                .iter()
+                .filter(|r| r.kind == NetKind::Ai)
+                .all(|r| r.label == crate::store::ASKED_AI && r.count == 1)
+        );
         let as_jay = Viewer::person(jay.id.clone(), "Jay", false);
         assert_eq!(
             rows(hub.net_log_for(&as_jay, None, None, None).unwrap()).len(),
-            7
+            4
         );
         let as_sam = Viewer::person(sam.clone(), "Sam", false);
         let sams = rows(hub.net_log_for(&as_sam, None, None, None).unwrap());
@@ -485,7 +458,6 @@ mod tests {
             seen,
             [
                 (NetKind::Ai, "Home".to_owned()),
-                (NetKind::Device, "oxbot".to_owned()),
                 (NetKind::Website, "Shop".to_owned()),
             ]
         );

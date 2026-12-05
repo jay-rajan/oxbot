@@ -39,10 +39,10 @@ note = "One banner, showing the highest level"
 [[step]]
 click = "Settings"
 [[step]]
-click = "Activity"
+click = "General"
 [[step]]
 click = "oxbot's own log"
-note = "oxbot's own log is folded under Activity"
+note = "oxbot's own log is folded under General"
 [[step]]
 expect = "Mac notification"
 [[step]]

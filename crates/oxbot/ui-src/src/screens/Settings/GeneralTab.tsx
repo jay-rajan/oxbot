@@ -1,7 +1,7 @@
 // Settings → General: what's missing on the home computer, notifications,
 // the home's AI account, startup, and about.
 import { TOUR_EVENT } from "../../components/Tour";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Banner, Button, cx, Field, Hint, Input, Section, Segmented, Select, Switch, vars } from "../../components/ui";
 import { countryOptions, deviceCountry } from "./countries";
@@ -22,6 +22,10 @@ export function GeneralTab({ hidden }: { hidden: boolean }) {
       <AiSection />
       <LoginSection />
       <AboutSection />
+      <details className="oxlog">
+        <summary>oxbot's own log</summary>
+        <LogList />
+      </details>
     </div>
   );
 }
@@ -441,5 +445,26 @@ function UpdateRow() {
         )}
       </div>
     </div>
+  );
+}
+
+/** oxbot's own log lines (the home computer's), newest at the bottom. */
+function LogList() {
+  const logs = useSel((s) => s.home.logs);
+  const ref = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const list = ref.current;
+    if (list) list.scrollTop = list.scrollHeight;
+  }, [logs]);
+  return (
+    <ol className="loglist" id="logList" ref={ref}>
+      {logs.map((l, i) => (
+        <li key={`${l.ts_ms}-${i}`} className={l.level} title={l.target}>
+          <span>{new Date(l.ts_ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
+          <span>{l.level}</span>
+          <span>{l.message}</span>
+        </li>
+      ))}
+    </ol>
   );
 }

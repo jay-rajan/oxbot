@@ -1,5 +1,5 @@
-name = "Settings → Activity: what left the home computer"
-about = "After a bot answers once (the stand-in), Settings → Activity shows today's totals and at least one row (or says Nothing yet), and the chips (All, AI, Websites, Devices, oxbot) switch what it lists. oxbot's own log is folded away below."
+name = "Settings → Activity: websites and the AI, condensed"
+about = "After a bot answers twice (the stand-in), Settings → Activity shows today's totals and one row for the bot's questions to the AI that says how many times it asked and never names a model; the chips are All, AI and Websites only (no Devices, no oxbot), and oxbot's own log isn't on Activity."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot/src/server.rs", "crates/oxbot-core/src/store/**", "crates/oxbot-relay/**", "crates/oxbot-protocol/**"]
 
 [[step]]
@@ -9,6 +9,12 @@ send = "hello"
 [[step]]
 wait_for = "Hello! I'm the stand-in bot."
 timeout_ms = 60000
+[[step]]
+send = "hello again"
+[[step]]
+expect_js = "document.querySelectorAll('.msg.bot').length >= 2 && document.body.innerText.split(\"Hello! I'm the stand-in bot.\").length > 2"
+timeout_ms = 60000
+note = "A second answer"
 [[step]]
 click = "Settings"
 [[step]]
@@ -38,20 +44,19 @@ timeout_ms = 5000
 note = "Only AI rows"
 shot = "activity-ai"
 [[step]]
-click = "Devices"
-[[step]]
-wait_for = "Today:"
-[[step]]
-expect_js = "document.querySelector('.net-chips [data-net=\"device\"]').getAttribute('aria-checked') === 'true' && (document.querySelectorAll('#netRows .net-row').length > 0 || document.getElementById('netRows').innerText.includes('Nothing yet.'))"
+expect_js = "(() => { const rows = [...document.querySelectorAll('#netRows .net-row')]; const ai = rows.filter((r) => r.innerText.includes('→ AI')); return ai.length === 1 && /asked [0-9]+ times/.test(ai[0].innerText) && !/deepseek|gemini|flash|model/i.test(ai[0].innerText); })()"
 timeout_ms = 5000
-note = "The Devices chip switches the list"
+note = "The bot's questions are one row, counted, and no model is named"
+[[step]]
+expect_js = "[...document.querySelectorAll('.net-chips [role=radio]')].map((c) => c.textContent.trim()).join('|') === 'All|AI|Websites'"
+note = "Only websites and the AI: no Devices or oxbot chips"
 [[step]]
 click = "All"
 [[step]]
 expect_js = "document.querySelector('.net-chips [data-net=\"\"]').getAttribute('aria-checked') === 'true' && document.querySelectorAll('#netRows .net-row').length > 0"
 timeout_ms = 5000
 [[step]]
-expect_js = "(() => { const d = document.querySelector('#setActivity details.oxlog'); return !!d && !d.open && d.contains(document.getElementById('logList')); })()"
-note = "oxbot's own log, folded away"
+expect_js = "!document.querySelector('#setActivity details.oxlog')"
+note = "oxbot's own log isn't on Activity (it's under General)"
 [[step]]
 key = "Escape"

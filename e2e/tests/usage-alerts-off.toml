@@ -36,10 +36,10 @@ click = "Settings"
 expect_js = "document.getElementById('usageAlerts').checked === false"
 note = "Still off when Settings opens again"
 [[step]]
-click = "Activity"
+click = "General"
 [[step]]
 click = "oxbot's own log"
-note = "oxbot's own log is folded under Activity"
+note = "oxbot's own log is folded under General"
 [[step]]
 wait_for = "usage passed 50%"
 note = "The level is noted, so turning alerts on later brings no late alert"

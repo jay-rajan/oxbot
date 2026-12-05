@@ -1,19 +1,18 @@
-// Settings → Activity: what left the home computer, newest first, and
-// oxbot's own log folded away below. The server decides what each person
-// may see (the owner: everything).
-import { Fragment, useEffect, useRef } from "react";
+// Settings → Activity: the websites the bots visited and their questions to
+// the AI, newest first. Repeats come as one row (the home adds them up), and
+// never with which model answered. The server decides what each person may
+// see (the owner: everything).
+import { Fragment, useEffect } from "react";
 import { type App, useApp, useSel } from "../../app/context";
 import { Button, cx, Hint, List, ListRow, Note, Section } from "../../components/ui";
-import type { BotUsage, NetKind, NetRow } from "../../net/protocol";
+import type { NetKind, NetRow } from "../../net/protocol";
 import { local } from "../../state/store";
-import { NET_KINDS, bytes, money, plural, swappedText, usageText } from "./format";
+import { bytes, money, plural, swappedText } from "./format";
 
 const CHIPS: [NetKind | "", string][] = [
   ["", "All"],
   ["ai", "AI"],
   ["website", "Websites"],
-  ["device", "Devices"],
-  ["oxbot", "oxbot"],
 ];
 
 /** Asks for the newest page of the chosen kind, or the page before `before`. */
@@ -63,10 +62,11 @@ export function ActivityTab({ hidden }: { hidden: boolean }) {
         </div>
         <Hint id="netTotals">
           {t
-            ? `Today: ${plural(t.today_rows, "exchange")} · ${bytes(t.today_up)} sent · ${bytes(t.today_down)} received · ${money(t.today_cost_usd || 0)} of AI`
+            ? [`Today: ${bytes(t.today_up)} sent · ${bytes(t.today_down)} received`, t.today_cost_usd ? `${money(t.today_cost_usd)} of AI` : ""]
+                .filter(Boolean)
+                .join(" · ")
             : "Loading…"}
         </Hint>
-        <UsageList usage={net.botUsage} hidden={net.kind !== "" && net.kind !== "ai"} />
         <List className="net-rows" id="netRows">
           {t && !net.rows.length ? (
             <li>
@@ -100,21 +100,29 @@ export function ActivityTab({ hidden }: { hidden: boolean }) {
             Show older
           </Button>
         </div>
-        <Note>What left the home computer, kept 30 days. Sizes and counts only, never what was sent.</Note>
+        <Note>
+          Websites your bots visited and their questions to the AI, kept 14 days. Counts only: never what was sent, and never
+          which AI model.
+        </Note>
       </Section>
-      <details className="oxlog">
-        <summary>oxbot's own log</summary>
-        <LogList />
-      </details>
     </div>
   );
 }
 
+/** What a row says under its name: what happened, how often, and what was masked. */
+export function rowText(r: NetRow): string {
+  const n = r.count || 1;
+  const what = r.kind === "ai" ? (n > 1 ? `asked ${n} times` : "asked once") : [r.label, n > 1 ? plural(n, "visit") : ""].filter(Boolean).join(" · ");
+  const failed = r.outcome && r.outcome !== "ok" ? r.outcome : "";
+  return [what, swappedText(r.swapped), failed].filter(Boolean).join(" · ");
+}
+
 function Row({ r, open, onToggle }: { r: NetRow; open: boolean; onToggle: () => void }) {
   const failed = r.outcome && r.outcome !== "ok";
-  const lines = [`${NET_KINDS[r.kind] || r.kind} · ${r.host}`, `took ${(r.ms / 1000).toFixed(1)}s · ${r.outcome || "ok"}`];
+  const lines: string[] = [];
   if (r.person) lines.push(`for ${r.person}`);
-  if (r.other_hosts) lines.push(`the page also pulled from ${plural(r.other_hosts, "other site")}`);
+  if (r.other_hosts) lines.push(`the pages also pulled from ${plural(r.other_hosts, "other site")}`);
+  lines.push(r.kind === "ai" ? "Names, addresses and other details are masked before they leave." : `on ${r.host}`);
   return (
     <ListRow
       className={cx("net-row", !!failed && "failed")}
@@ -132,7 +140,7 @@ function Row({ r, open, onToggle }: { r: NetRow; open: boolean; onToggle: () => 
       title={
         <span className="what">
           <span>{`${r.who} → ${r.kind === "ai" ? "AI" : r.host}`}</span>
-          <small>{[r.label, swappedText(r.swapped), failed ? r.outcome : ""].filter(Boolean).join(" · ")}</small>
+          <small>{rowText(r)}</small>
         </span>
       }
       trail={
@@ -150,52 +158,5 @@ function Row({ r, open, onToggle }: { r: NetRow; open: boolean; onToggle: () => 
         </div>
       ) : null}
     </ListRow>
-  );
-}
-
-/** AI use per bot, last 7 days: how big each bot's requests are. */
-function UsageList({ usage, hidden }: { usage: BotUsage[]; hidden: boolean }) {
-  if (!usage.length) return null;
-  return (
-    <details className="bot-usage" id="botUsage" hidden={hidden}>
-      <summary>AI use by bot, last 7 days</summary>
-      <List className="net-rows" id="botUsageRows">
-        {usage.map((u) => (
-          <ListRow
-            key={u.bot}
-            className="net-row"
-            title={
-              <span className="what">
-                <span>{u.name}</span>
-                <small>{usageText(u)}</small>
-              </span>
-            }
-            trail={<span className="size">{u.cost_usd > 0 ? money(u.cost_usd) : "free models"}</span>}
-          />
-        ))}
-      </List>
-      <Note>Every step sends the bot's conversation again. Smaller is faster, and costs less on paid models.</Note>
-    </details>
-  );
-}
-
-/** oxbot's own log lines (the home computer's), newest at the bottom. */
-function LogList() {
-  const logs = useSel((s) => s.home.logs);
-  const ref = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    const list = ref.current;
-    if (list) list.scrollTop = list.scrollHeight;
-  }, [logs]);
-  return (
-    <ol className="loglist" id="logList" ref={ref}>
-      {logs.map((l, i) => (
-        <li key={`${l.ts_ms}-${i}`} className={l.level} title={l.target}>
-          <span>{new Date(l.ts_ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span>
-          <span>{l.level}</span>
-          <span>{l.message}</span>
-        </li>
-      ))}
-    </ol>
   );
 }

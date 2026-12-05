@@ -702,6 +702,15 @@ pub(super) const MIGRATIONS: &[Step] = &[
             person TEXT,
             added_ms INTEGER NOT NULL);",
     ),
+    // 40: Settings → Activity keeps less: only websites and the AI (devices
+    // connecting and oxbot's own calls go), and never which model answered
+    // or its tokens (see `store::net_log`).
+    Step::Sql(
+        "DELETE FROM net_log WHERE kind IN ('device', 'oxbot');
+        UPDATE net_log
+           SET detail = json_remove(detail, '$.model', '$.tokens_in', '$.tokens_out'),
+               label = CASE WHEN kind = 'ai' THEN 'asked the AI' ELSE label END;",
+    ),
 ];
 
 /// Migration 29. Skipped if the column is already there (a database

@@ -55,8 +55,8 @@ describe("format", () => {
 
   it("swapped details in words", () => {
     expect(swappedText({})).toBe("");
-    expect(swappedText({ email: 2, person: 1, phone: 0 })).toBe("swapped out: 2 emails, 1 name");
-    expect(swappedText({ thing: 3 })).toBe("swapped out: 3 things");
+    expect(swappedText({ email: 2, person: 1, phone: 0 })).toBe("masked 2 emails, 1 name");
+    expect(swappedText({ thing: 3 })).toBe("masked 3 things");
   });
 
   it("setup: ready, and what to list", () => {

@@ -106,6 +106,15 @@ pub struct NetRow {
     /// Websites: how many other sites the pages pulled from.
     #[serde(default)]
     pub other_hosts: u32,
+    /// How many exchanges the row holds: repeats (the same bot, the same
+    /// site or the AI, minutes apart) are one row. Older homes send none
+    /// (one).
+    #[serde(default = "one")]
+    pub count: u32,
+}
+
+fn one() -> u32 {
+    1
 }
 
 /// Today's sums (since local midnight), over the rows the viewer may see

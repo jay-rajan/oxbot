@@ -6,7 +6,7 @@ import { local } from "./store";
 const server = (msg: ServerMsg) => ({ kind: "server", msg }) as const;
 const totals: NetTotals = { today_rows: 1, today_up: 10, today_down: 20, today_cost_usd: 0 };
 function row(id: number): NetRow {
-  return { id, ts_ms: id, kind: "ai", who: "Recipes", bot: null, person: null, host: "openrouter.ai", label: "", bytes_up: 1, bytes_down: 2, cost_usd: null, swapped: {}, ms: 100, outcome: "ok", other_hosts: 0 };
+  return { id, ts_ms: id, kind: "ai", who: "Recipes", bot: null, person: null, host: "openrouter.ai", label: "", bytes_up: 1, bytes_down: 2, cost_usd: null, swapped: {}, ms: 100, outcome: "ok", other_hosts: 0, count: 1 };
 }
 
 describe("activity", () => {
