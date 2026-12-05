@@ -703,7 +703,8 @@ fn bot_notes_schemas() -> Vec<Value> {
                 something lasting about your job that you'd otherwise have to find or ask again (\"Walmart \
                 pickup is at the Erin Mills store\", \"the family buys 2% milk\"). Your notes come with every \
                 request, and everyone who uses you can see them. Not for one task's details, and not for \
-                anything private about one person. One fact per note. With for: \"family\", it goes to the \
+                anything private about one person unless they ask you to remember it. When someone asks you \
+                to remember something, always save it. One fact per note. With for: \"family\", it goes to the \
                 family's memory instead, which every bot gets: use that when they tell you something about \
                 the family or someone in it that other bots should know too (an allergy, a diet, a child's \
                 school and grade, where they shop), or say it's for everyone.",

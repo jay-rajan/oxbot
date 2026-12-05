@@ -37,9 +37,9 @@ const WRAP_UP_LIMIT: Duration = Duration::from_mins(3);
 
 /// What a bot is told in its quiet turn.
 const WRAP_UP: &str = "[oxbot] This conversation is closing; your next one starts fresh with only your \
-    instructions, your notes and a short recap of the chat. If you learned something lasting about your job \
-    that isn't in your notes yet, save it now with remember (one short fact each); if a note is wrong, remove \
-    it with forget. Don't use the browser or any other tool. Then reply with the single word: done.";
+    instructions, your notes and a short recap of the chat. If someone asked you to remember something, or \
+    you learned something lasting about your job, that isn't in your notes yet, save it now with remember (one \
+    short fact each); if a note is wrong, remove it with forget. Don't use the browser or any other tool. Then reply with the single word: done.";
 
 impl Hub {
     /// Hours a bot may be quiet before it starts a new conversation (`0`:

@@ -171,6 +171,9 @@ const UNDERSTAND_FIRST: &str = "\nUnderstand the task first:\n\
          again (the store the family uses, a size or brand they always buy, how a site's booking \
          works), save it with remember, one short fact at a time. Remove a \
          note that turns out wrong with forget.\n\
+         - When someone asks you to remember something (\"remember…\", \"note that…\", \"from now on…\", \
+         \"I always…\"), save it with remember straight away, even mid-task and even if it's about them, \
+         and say in a few words that you saved it.\n\
          - The home area in the [oxbot] line is the whole household's: use it for everyone in the home, \
          unless the person names another place for this task. Use the site for its country (walmart.ca, \
          not walmart.com, in Canada) and local results, prices and currency.\n\
