@@ -49,8 +49,40 @@ final class OxbotPush: NSObject, UNUserNotificationCenterDelegate, MessagingDele
       return
     }
     FirebaseApp.configure()
-    // Firebase hears Apple's registration itself (its app delegate proxy).
     Messaging.messaging().delegate = self
+    // Apple's registration is handed to Firebase here, not left to its app
+    // delegate proxy, which doesn't always reach Tauri's app delegate.
+    hearRegistration()
+    NSLog("oxbot push: Firebase started")
+  }
+
+  /// Adds Apple's two registration answers to the app delegate's class
+  /// (Tauri's own has neither): the device token goes to Firebase, which
+  /// then gives its token (`didReceiveRegistrationToken`).
+  private func hearRegistration() {
+    guard let delegate = UIApplication.shared.delegate else {
+      NSLog("oxbot push: no app delegate")
+      return
+    }
+    let cls: AnyClass = type(of: delegate)
+    let registered: @convention(block) (AnyObject, UIApplication, Data) -> Void = { _, _, token in
+      NSLog("oxbot push: Apple gave a device token")
+      Messaging.messaging().apnsToken = token
+    }
+    let failed: @convention(block) (AnyObject, UIApplication, NSError) -> Void = { _, _, error in
+      NSLog("oxbot push: Apple refused to register: %@", error.localizedDescription)
+    }
+    let pairs: [(Selector, Any, String)] = [
+      (#selector(UIApplicationDelegate.application(_:didRegisterForRemoteNotificationsWithDeviceToken:)), registered, "v@:@@"),
+      (#selector(UIApplicationDelegate.application(_:didFailToRegisterForRemoteNotificationsWithError:)), failed, "v@:@@"),
+    ]
+    for (selector, block, types) in pairs {
+      let imp = imp_implementationWithBlock(block)
+      if !class_addMethod(cls, selector, imp, types) {
+        // Already there (Firebase's proxy): replaced, so ours runs.
+        class_replaceMethod(cls, selector, imp, types)
+      }
+    }
   }
 
   /// The token and any waiting tap, again (the plugin asked).
@@ -65,6 +97,7 @@ final class OxbotPush: NSObject, UNUserNotificationCenterDelegate, MessagingDele
 
   func messaging(_ messaging: Messaging, didReceiveRegistrationToken fcmToken: String?) {
     guard let fcmToken = fcmToken, !fcmToken.isEmpty else { return }
+    NSLog("oxbot push: Firebase gave its token")
     token = fcmToken
     NotificationCenter.default.post(name: tokenNote, object: fcmToken)
   }
