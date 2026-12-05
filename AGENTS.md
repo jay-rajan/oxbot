@@ -98,6 +98,35 @@ about a day, with no store involved.
   `home_image` for everyone.
 - The home must keep working with apps already in families' hands (above).
 
+### Database migrations are one way: take care
+
+A home image with a new step in `crates/oxbot-core/src/store/migrations.rs`
+upgrades the family's `oxbot.db` the first time it starts, and an older
+image then refuses to open it ("this database was upgraded by a newer
+oxbot") and restarts every few seconds: the family's home is down. Accounts
+puts the current `home_image` back whenever a home sleeps or wakes, so this
+happens by itself after a test, or after a rollback. On Dec 5, 2026 a test
+image with migration 40 took our own home down for half an hour this way.
+
+- **Avoid a migration when you can.** Prefer changes old code reads fine:
+  a new column with a default, a new table, a new JSON field old code
+  ignores. Never reshape or drop what the current image reads.
+- **Never put an image with a new migration on a real home as a test**
+  (not even our own): test migrations with `cargo test`, the e2e tests and
+  a local Mac build. To test the rest of the change on a home, use a build
+  without the migration.
+- **Before releasing one, build its rollback image first:** the current
+  production commit plus a step that accepts the new version (marks it back,
+  when the new step changed no table's shape; see the tag
+  `rollback-before-step40`). Tag the image in the registry so cleanup keeps
+  it, and say in the release notes that the release is one way.
+- **A step that rebuilds tables (`Step::Rebuild`) saves `oxbot.db.v<N>.bak`
+  first;** a data-only step (`Step::Sql`) doesn't, so its rollback image is
+  the only way back. SSH to homes is closed: there is no fixing the file by
+  hand.
+- After a release with a migration, watch every home's logs for a day for
+  "couldn't open" or a container restarting.
+
 ## Rules for bots
 
 What every bot is told, and what the home holds it to. The home enforces
