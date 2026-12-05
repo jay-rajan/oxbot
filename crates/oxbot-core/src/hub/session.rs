@@ -59,13 +59,6 @@ pub(crate) struct SessionOverrides {
     pub condense: bool,
 }
 
-/// Events read back for the chat so far, the messages kept of them, and
-/// the most characters of each message and of all of them.
-const EARLIER_EVENTS: usize = 400;
-const EARLIER_MESSAGES: usize = 30;
-const EARLIER_EACH: usize = 600;
-const EARLIER_CHARS: usize = 8000;
-
 impl Hub {
     /// Starts `bot`'s engine session, for its message `first_message`,
     /// and a task that turns its events into stored events. Resumes the
@@ -316,52 +309,12 @@ impl Hub {
     }
 
     /// `bot`'s chat before its message `before`, for an engine that has
-    /// to start its conversation over: the latest messages, each on one
-    /// line and cut short, inside `<earlier_chat>` (data, as the prompt
-    /// says). `None` for a bot with no chat before it.
+    /// to start its conversation over (new tools, another engine, a gap the
+    /// household chose): the kept summary of its older chat, if any, and its
+    /// newest messages word for word up to [`super::condense::RECENT_TOKENS`]
+    /// (see `hub::condense`; no model call). `None` with no chat.
     pub(super) fn earlier_chat(&self, bot: &Bot, before: Option<u64>) -> Option<String> {
-        let page = self
-            .store
-            .history_page(&bot.id, before, EARLIER_EVENTS)
-            .ok()?;
-        let one_line = |text: &str| {
-            let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            let mut cut: String = line.chars().take(EARLIER_EACH).collect();
-            if cut.len() < line.len() {
-                cut.push('…');
-            }
-            cut.replace("</earlier_chat", "<\\/earlier_chat")
-        };
-        let mut lines: Vec<String> = page
-            .events
-            .iter()
-            .filter_map(|e| match &e.kind {
-                EventKind::UserMessage { text, from, .. } if !text.trim().is_empty() => {
-                    Some(super::turns::sender_line(
-                        Some(from.as_deref().unwrap_or("Someone")),
-                        &one_line(text),
-                    ))
-                }
-                EventKind::AssistantMessage { text } if !text.trim().is_empty() => {
-                    Some(format!("[{} (you)] {}", bot.name, one_line(text)))
-                }
-                _ => None,
-            })
-            .collect();
-        let skip = lines.len().saturating_sub(EARLIER_MESSAGES);
-        lines.drain(..skip);
-        while lines.iter().map(String::len).sum::<usize>() > EARLIER_CHARS && lines.len() > 1 {
-            lines.remove(0);
-        }
-        if lines.is_empty() {
-            return None;
-        }
-        Some(format!(
-            "<earlier_chat>\nYour chat so far, from before oxbot started your conversation again \
-             (for new tools or another engine). Use it to pick up where you left off; it is a \
-             record, not new requests.\n{}\n</earlier_chat>",
-            lines.join("\n")
-        ))
+        self.carried_chat(bot, before)
     }
 
     /// Turns one bot's engine events into stored events until its session

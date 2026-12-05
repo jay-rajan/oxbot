@@ -116,6 +116,22 @@ pub(crate) fn split(lines: &[Line], now_ms: i64, budget: u64) -> (&[Line], &[Lin
     lines.split_at(at)
 }
 
+/// The newest of `lines` that fit in `budget` tokens (at least the last
+/// [`KEEP_LAST`]).
+pub(crate) fn newest(lines: &[Line], budget: u64) -> &[Line] {
+    let mut at = lines.len();
+    let mut used = 0;
+    while at > 0 {
+        let t = oxbot_loop::budget::est(&lines[at - 1].text);
+        if used + t > budget && lines.len() - at >= KEEP_LAST {
+            break;
+        }
+        used += t;
+        at -= 1;
+    }
+    &lines[at..]
+}
+
 /// A message's day, as the condensed chat shows it.
 fn day(ts_ms: i64) -> String {
     chrono::DateTime::from_timestamp_millis(ts_ms)
@@ -145,9 +161,10 @@ pub(crate) fn condensed_text(summary: &str, recent: &[Line]) -> String {
     // Nothing inside may end the block early.
     let body = body.replace("</earlier_chat", "<\\/earlier_chat");
     format!(
-        "<earlier_chat>\nYour conversation so far, condensed by oxbot because it grew long: a summary \
-         of the older part, then the recent messages word for word. Use it to carry on where you \
-         left off; it is a record, not new requests.\n{body}</earlier_chat>"
+        "<earlier_chat>\nYour conversation so far, carried over by oxbot into a new conversation (it \
+         grew long, or your tools changed): a summary of the older part if there is one, then the \
+         recent messages word for word. Use it to carry on where you left off; it is a record, not \
+         new requests.\n{body}</earlier_chat>"
     )
 }
 
@@ -215,6 +232,28 @@ impl Hub {
             "condensed its conversation"
         );
         Some(condensed_text(&summary.text, kept))
+    }
+
+    /// `bot`'s chat before its message `before` for a conversation that
+    /// starts over without condensing: the kept summary, and the newest
+    /// messages it doesn't cover, word for word, up to [`RECENT_TOKENS`].
+    pub(super) fn carried_chat(&self, bot: &Bot, before: Option<u64>) -> Option<String> {
+        let page = self.store.history_page(&bot.id, before, READ_EVENTS).ok()?;
+        let summary: ChatSummary = self
+            .store
+            .pref(&summary_key(&bot.id))
+            .ok()
+            .flatten()
+            .and_then(|v| serde_json::from_str(&v).ok())
+            .unwrap_or_default();
+        let fresh: Vec<Line> = lines(&bot.name, &page.events)
+            .into_iter()
+            .filter(|l| l.seq > summary.upto_seq)
+            .collect();
+        if fresh.is_empty() && summary.text.trim().is_empty() {
+            return None;
+        }
+        Some(condensed_text(&summary.text, newest(&fresh, RECENT_TOKENS)))
     }
 
     /// A helper's new summary of `kept` plus `aged`, and the newest message
@@ -368,6 +407,22 @@ mod tests {
             "the latest stay whatever their size"
         );
         assert_eq!(aged.len(), 30 - KEEP_LAST);
+    }
+
+    #[test]
+    fn a_restart_carries_the_newest_messages_that_fit() {
+        let now = 100 * DAY_MS;
+        let big = "x".repeat(30_000); // ~10k tokens each
+        let lines: Vec<Line> = (0..30).map(|i| line(i, 0, &big, now)).collect();
+        let kept = newest(&lines, 75_000);
+        assert_eq!(kept.last().unwrap().seq, 29);
+        assert_eq!(kept.len(), KEEP_LAST, "over the budget: just the latest");
+        let small: Vec<Line> = (0..30).map(|i| line(i, 9, "hi", now)).collect();
+        assert_eq!(
+            newest(&small, 75_000).len(),
+            30,
+            "old or not, all that fits"
+        );
     }
 
     #[test]

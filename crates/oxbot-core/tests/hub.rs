@@ -1404,7 +1404,7 @@ async fn a_bot_given_new_tools_starts_over_with_the_chat_so_far() {
     let (_, seen) = last.split_once("\n=====\n").unwrap();
     let (recap, now) = seen.split_once("</earlier_chat>").expect("a recap");
     assert!(
-        recap.starts_with("<earlier_chat>\nYour chat so far"),
+        recap.starts_with("<earlier_chat>\nYour conversation so far"),
         "{recap}"
     );
     assert!(recap.contains("] the gate code is 4521"), "{recap}");
