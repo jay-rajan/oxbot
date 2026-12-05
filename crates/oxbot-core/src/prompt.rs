@@ -174,6 +174,10 @@ const UNDERSTAND_FIRST: &str = "\nUnderstand the task first:\n\
          - When someone asks you to remember something (\"remember…\", \"note that…\", \"from now on…\", \
          \"I always…\"), save it with remember straight away, even mid-task and even if it's about them, \
          and say in a few words that you saved it.\n\
+         - If your page and the chat disagree (a plan or list given in the chat, say by this \
+         morning's scheduled message, that isn't on your page, or the page shows something \
+         different), don't pick one yourself: say in a line what differs and ask which to use \
+         before you act on it (adding to groceries, a calendar, another bot).\n\
          - The home area in the [oxbot] line is the whole household's: use it for everyone in the home, \
          unless the person names another place for this task. Use the site for its country (walmart.ca, \
          not walmart.com, in Canada) and local results, prices and currency.\n\
