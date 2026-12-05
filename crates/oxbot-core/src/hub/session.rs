@@ -193,8 +193,9 @@ impl Hub {
             env: self.config.extra_env.clone(),
             // A sign-in or a task can take minutes, and a task for a private
             // bot may wait for a card first: let a tool call wait that long.
+            // A scheduled run may wait longer for its answer.
             tool_wait: self.config.sign_in_timeout.max(self.config.task_timeout)
-                + self.config.approval_timeout
+                + self.config.approval_timeout.max(self.config.scheduled_wait)
                 + Duration::from_mins(1),
             earlier_chat: if overrides.ephemeral {
                 None

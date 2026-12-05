@@ -33,6 +33,39 @@ export interface DeviceBridge {
    *  having typed `confirm`), then goes back to the start screen. Refuses
    *  in plain words. A phone app made before this has none. */
   deleteFamily?(confirm: string): Promise<void>;
+  /** Push notifications, for a family's cloud home. A phone app made
+   *  before this has none. */
+  push?: PushBridge;
+}
+
+/** Whether the phone lets the app show notifications: "prompt" if it
+ *  hasn't been asked (asking shows the phone's question), "unavailable"
+ *  where there are none (a build without them). */
+export type PushPermission = "granted" | "denied" | "prompt" | "unavailable";
+
+/** What a phone is told about, kept by accounts for this phone. */
+export interface PushSwitches {
+  all: boolean;
+  results: boolean;
+  asks: boolean;
+  kids: boolean;
+}
+
+export interface PushBridge {
+  /** The phone's permission, and whether this home sends notifications
+   *  at all (`cloud`: a family's cloud home; a Mac home doesn't). */
+  state(): Promise<{ permission: PushPermission; cloud: boolean }>;
+  /** Asks the phone's own question (once; after that it answers where it
+   *  stands). Allowed, the phone starts getting notifications. */
+  ask(): Promise<PushPermission>;
+  /** Opens the phone's notification settings for this app. */
+  openSettings(): Promise<void>;
+  /** This phone's switches, from accounts; `change` saves those first.
+   *  Refuses in plain words. */
+  settings(change?: Partial<PushSwitches>): Promise<PushSwitches>;
+  /** Hears taps on notifications: the bot's id and what kind ("result",
+   *  "ask", "kid"). Returns a stop function. */
+  onTap(fn: (bot: string, kind: string) => void): () => void;
 }
 
 declare global {

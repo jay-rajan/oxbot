@@ -167,6 +167,16 @@ function installDevice(homeComputer, person) {
   // Who hears how far a Records sync is (the link's own, or one asked for).
   const recordsFns = new Set();
   const recordsProgress = (p) => { for (const fn of recordsFns) { try { fn(p.done, p.total); } catch (e) { console.warn(e); } } };
+  // Who hears a tapped notification; one tapped before anyone listens (the
+  // one that opened the app) is kept for the first.
+  const tapFns = new Set();
+  let tapKept = null;
+  const taps = new T.Channel();
+  taps.onmessage = (t) => {
+    if (!tapFns.size) { tapKept = t; return; }
+    for (const fn of tapFns) { try { fn(t.bot, t.kind); } catch (e) { console.warn(e); } }
+  };
+  T.invoke("push_watch", { taps }).catch((e) => console.warn("oxbot device: push:", e));
   // Opening the app (or coming back to it) wakes a sleeping home computer,
   // so it's ready by the time something is asked; the page's own checks
   // while it stays open don't.
@@ -239,6 +249,21 @@ function installDevice(homeComputer, person) {
     deleteFamily: async (confirm) => { await T.invoke("cloud_delete_family", { confirm }); location.reload(); },
     // This app's own version (the store's, e.g. 1.0.2), for Settings → About.
     appVersion: () => T.invoke("plugin:app|version"),
+    // Push notifications, for a family's cloud home: where the phone's
+    // permission stands ({permission, cloud}), asking it, the phone's own
+    // notification settings, this phone's switches (kept by accounts;
+    // `change` saves some first), and taps on notifications: fn(bot, kind).
+    push: {
+      state: () => T.invoke("push_state"),
+      ask: () => T.invoke("push_ask"),
+      openSettings: () => T.invoke("push_open_settings"),
+      settings: (change) => T.invoke("push_settings", { change: change || null }),
+      onTap: (fn) => {
+        tapFns.add(fn);
+        if (tapKept) { const t = tapKept; tapKept = null; fn(t.bot, t.kind); }
+        return () => tapFns.delete(fn);
+      },
+    },
   };
   // A home computer not yet updated reads the bridge by its old name.
   window.oxbotGate = { socket: window.oxbotDevice.socket, farm: homeComputer, person };

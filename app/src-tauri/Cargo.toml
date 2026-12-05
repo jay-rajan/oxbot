@@ -30,6 +30,7 @@ phone-window = [
   "dep:rqrr",
   "dep:serde",
   "dep:tauri-plugin-open-record",
+  "dep:tauri-plugin-push",
 ]
 
 [dependencies]
@@ -61,6 +62,7 @@ oxbot-device = { workspace = true, optional = true }
 rqrr = { version = "0.11.0", default-features = false, optional = true }
 serde = { workspace = true, optional = true }
 tauri-plugin-open-record = { path = "../../crates/tauri-plugin-open-record", optional = true }
+tauri-plugin-push = { path = "../../crates/tauri-plugin-push", optional = true }
 
 # The phone app (Android and iPhone): a device only.
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
@@ -74,6 +76,8 @@ serde_json.workspace = true
 tauri = { version = "2.12.5", features = [] }
 # Opens the family's Records, kept on the phone, in the phone's own apps.
 tauri-plugin-open-record = { path = "../../crates/tauri-plugin-open-record" }
+# Push notifications (a cloud home): the permission, the Firebase token, taps.
+tauri-plugin-push = { path = "../../crates/tauri-plugin-push" }
 # Reads the pairing QR code on the phone itself (pure Rust): no Google
 # Play services or ML Kit, which would talk to Google.
 rqrr = { version = "0.11.0", default-features = false }

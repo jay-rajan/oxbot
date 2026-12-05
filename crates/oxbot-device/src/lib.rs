@@ -17,12 +17,15 @@
 //! - [`fetch`] gets a page from the home computer; [`connect`] opens the WebSocket.
 //! - [`cloud`] signs in to oxbot's cloud (a rented computer): the answer
 //!   is a pairing link, as if read from a QR code.
+//! - [`push`] gives a cloud home's accounts this phone's push token and
+//!   its notification switches.
 //! - [`copy::ChatCopy`] keeps the phone's own copy of its chats, for
 //!   reading away from home.
 
 pub mod cloud;
 pub mod copy;
 pub mod page;
+pub mod push;
 pub mod records;
 
 use std::sync::Arc;

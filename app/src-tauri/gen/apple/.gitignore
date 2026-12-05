@@ -1,3 +1,6 @@
 xcuserdata/
 build/
 Externals/
+
+# Firebase's settings, copied in by the build scripts (not in git).
+GoogleService-Info.plist

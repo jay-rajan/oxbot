@@ -7,6 +7,13 @@ plugins {
     id("rust")
 }
 
+// Push notifications: Firebase's settings for the app, copied in by the
+// build scripts (scripts/android-apply.sh) and not in git. Without them the
+// app builds and runs, with no push notifications.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 val tauriProperties = Properties().apply {
     val propFile = file("tauri.properties")
     if (propFile.exists()) {

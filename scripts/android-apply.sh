@@ -9,6 +9,10 @@
 # (the device key and the chat copy), the local-network permission Android 17
 # needs, the camera for scanning the pairing code, and MainActivity asking
 # for the local-network permission. `cargo test` checks them too.
+#
+# Applying also copies in Firebase's settings for push notifications
+# (scripts/firebase.sh): Test_google-services.json, which covers both the
+# real app's id and the test app's.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 gen="$root/app/src-tauri/gen/android/app/src/main"
@@ -66,4 +70,10 @@ if ! cmp -s "$ours" "$activity"; then
   mkdir -p "$(dirname "$activity")"
   cp "$ours" "$activity"
   echo "Put oxbot's MainActivity.kt back"
+fi
+
+if [ "$mode" != "--check" ]; then
+  . "$root/scripts/firebase.sh"
+  firebase_copy "$root/app/src-tauri/gen/android/app/google-services.json" \
+    Test_google-services.json google-services.json
 fi

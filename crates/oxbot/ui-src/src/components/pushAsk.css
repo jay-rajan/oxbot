@@ -1,0 +1,11 @@
+/* The offer of notifications: a card near the bottom, above the message box
+   and the phone's tab bar, like the toast. */
+.banner.push-offer {
+  position: fixed; z-index: 9; left: var(--s-3); right: var(--s-3);
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  max-width: 440px; margin: 0 auto;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-pop);
+  animation: push-offer-up var(--slow) var(--ease);
+}
+@keyframes push-offer-up { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .banner.push-offer { animation: none; } }

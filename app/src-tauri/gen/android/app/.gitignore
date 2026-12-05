@@ -4,3 +4,5 @@
 /tauri.build.gradle.kts
 /proguard-tauri.pro
 /tauri.properties
+# Firebase's settings, copied in by the build scripts (not in git).
+/google-services.json

@@ -40,6 +40,10 @@ put_back() {
   rm -rf "$kept"
 }
 trap put_back EXIT
+# Firebase's settings for push notifications (scripts/firebase.sh): part of
+# the released app, so no build without them.
+. "$root/scripts/firebase.sh"
+OXBOT_FIREBASE_REQUIRED=1 firebase_copy "$apple/GoogleService-Info.plist" GoogleService-Info.plist
 # The app carries the screens built from ui-src: never an old copy.
 (cd "$root/crates/oxbot/ui-src" && npm run build)
 archive="$apple/build/oxbot-desktop_iOS.xcarchive"

@@ -7,9 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		011470F4D124E57165A89640 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 5996353A44C5E8A28D9BF7C2 /* GoogleService-Info.plist */; };
 		0202D8A6026EC4609081D4B2 /* assets in Resources */ = {isa = PBXBuildFile; fileRef = E6FC1FF1BB0D3165C7E095A4 /* assets */; };
 		1382116B3F26BDDE9385B178 /* MetalKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 42807DE23B5123E700DBF1A2 /* MetalKit.framework */; };
 		59AEBFE8BFCA60C397A6296A /* main.mm in Sources */ = {isa = PBXBuildFile; fileRef = BF6BA1E63ABAFAAD3B3DEC20 /* main.mm */; };
+		5D541541EA13311936CBF337 /* Push.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C110404AA7EE66CDBB93AFC /* Push.swift */; };
 		5DD699FEB642BE640BCD4833 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 205D4840F2EA15A979196284 /* Security.framework */; };
 		71AF1DD8BF7729C42D67DD76 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 74962CA8C7E29CC75F97B58C /* CoreGraphics.framework */; };
 		75491386407E14FDC9125B62 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 25E5EEDB3E7917E6B989B3D7 /* UIKit.framework */; };
@@ -18,16 +20,20 @@
 		91E487ADEA6CAB06E1CBA8F6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 971BE2E7A5ABF718BA6B5C1A /* Assets.xcassets */; };
 		D9D1C4D2F681E95FCC0372EF /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FF5A195EFB0835B16B713257 /* WebKit.framework */; };
 		DB8C321431AA2AB1E7B0C7E7 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F33B768CCD8BC8C9130A8E2E /* QuartzCore.framework */; };
+		DE613579E12CFA4A7E11A946 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = 86ECD1C93A2B286ADB0B73A4 /* FirebaseMessaging */; };
 		EECF22E210B3B01E78E0221A /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 2CC9099A9B8512AFB3B6280D /* LaunchScreen.storyboard */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		06942B101F2281D3D13A06DD /* oxbot-desktop_iOS.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "oxbot-desktop_iOS.entitlements"; sourceTree = "<group>"; };
+		0C110404AA7EE66CDBB93AFC /* Push.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Push.swift; sourceTree = "<group>"; };
 		19434B9C5910161E22A78870 /* device.rs */ = {isa = PBXFileReference; path = device.rs; sourceTree = "<group>"; };
 		205D4840F2EA15A979196284 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		25E5EEDB3E7917E6B989B3D7 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
 		2CC9099A9B8512AFB3B6280D /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
+		33D4C0849C520EDC9EAC0A38 /* oxbot-desktop_iOS.release.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = "oxbot-desktop_iOS.release.entitlements"; sourceTree = "<group>"; };
 		42807DE23B5123E700DBF1A2 /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
+		5996353A44C5E8A28D9BF7C2 /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 		74962CA8C7E29CC75F97B58C /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
 		8B14314FAB9660C5BE30D861 /* main.rs */ = {isa = PBXFileReference; path = main.rs; sourceTree = "<group>"; };
 		971BE2E7A5ABF718BA6B5C1A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -52,6 +58,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				7BA2F13E1C737EF529C51FF5 /* libapp.a in Frameworks */,
+				DE613579E12CFA4A7E11A946 /* FirebaseMessaging in Frameworks */,
 				71AF1DD8BF7729C42D67DD76 /* CoreGraphics.framework in Frameworks */,
 				867C3F05B4B0784426A6181A /* Metal.framework in Frameworks */,
 				1382116B3F26BDDE9385B178 /* MetalKit.framework in Frameworks */,
@@ -115,6 +122,7 @@
 			children = (
 				E6FC1FF1BB0D3165C7E095A4 /* assets */,
 				971BE2E7A5ABF718BA6B5C1A /* Assets.xcassets */,
+				5996353A44C5E8A28D9BF7C2 /* GoogleService-Info.plist */,
 				2CC9099A9B8512AFB3B6280D /* LaunchScreen.storyboard */,
 				6A8B70DE9B5F0019254FD3FF /* Externals */,
 				9AD339D865A9AA223379C130 /* oxbot-desktop_iOS */,
@@ -130,6 +138,7 @@
 			children = (
 				A1A822A2C0C8C0AFC753823D /* Info.plist */,
 				06942B101F2281D3D13A06DD /* oxbot-desktop_iOS.entitlements */,
+				33D4C0849C520EDC9EAC0A38 /* oxbot-desktop_iOS.release.entitlements */,
 			);
 			path = "oxbot-desktop_iOS";
 			sourceTree = "<group>";
@@ -153,6 +162,7 @@
 			isa = PBXGroup;
 			children = (
 				BF6BA1E63ABAFAAD3B3DEC20 /* main.mm */,
+				0C110404AA7EE66CDBB93AFC /* Push.swift */,
 				49A1F712D888AC647F021434 /* bindings */,
 			);
 			path = "oxbot-desktop";
@@ -176,6 +186,7 @@
 			);
 			name = "oxbot-desktop_iOS";
 			packageProductDependencies = (
+				86ECD1C93A2B286ADB0B73A4 /* FirebaseMessaging */,
 			);
 			productName = "oxbot-desktop_iOS";
 			productReference = FAD1073BD944D4549A73B78A /* oxbot-desktop_iOS.app */;
@@ -204,6 +215,9 @@
 			);
 			mainGroup = 88571C7E37A9BA559882C8B1;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				332D417EDA7A37132A4AA58F /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 22EAB4796CFF43BA01752A11 /* Products */;
 			projectDirPath = "";
@@ -220,6 +234,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				91E487ADEA6CAB06E1CBA8F6 /* Assets.xcassets in Resources */,
+				011470F4D124E57165A89640 /* GoogleService-Info.plist in Resources */,
 				EECF22E210B3B01E78E0221A /* LaunchScreen.storyboard in Resources */,
 				0202D8A6026EC4609081D4B2 /* assets in Resources */,
 			);
@@ -256,6 +271,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5D541541EA13311936CBF337 /* Push.swift in Sources */,
 				59AEBFE8BFCA60C397A6296A /* main.mm in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -422,7 +438,7 @@
 					arm64,
 				);
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = "oxbot-desktop_iOS/oxbot-desktop_iOS.entitlements";
+				CODE_SIGN_ENTITLEMENTS = "oxbot-desktop_iOS/oxbot-desktop_iOS.release.entitlements";
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				DEVELOPMENT_TEAM = "3P46AD5J2K";
 				ENABLE_BITCODE = NO;
@@ -468,6 +484,25 @@
 			defaultConfigurationName = debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		332D417EDA7A37132A4AA58F /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = exactVersion;
+				version = 13.2.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		86ECD1C93A2B286ADB0B73A4 /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 332D417EDA7A37132A4AA58F /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 783E103CA6B2BE9D13AAF417 /* Project object */;
 }

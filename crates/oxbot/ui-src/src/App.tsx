@@ -19,6 +19,7 @@ import { SettingsDialog } from "./screens/Settings/SettingsDialog";
 import { BotPage } from "./screens/BotPage/BotPage";
 import { ExploreDialog } from "./screens/Explore/ExploreDialog";
 import { Tour } from "./components/Tour";
+import { PushAsk } from "./components/PushAsk";
 import { FileDialog } from "./screens/Notes/FileDialog";
 import { NOTES_BOT } from "./screens/Chat/actions";
 import { NewBotDialog } from "./screens/Sidebar/NewBotDialog";
@@ -55,6 +56,7 @@ export function App() {
       {current === NOTES_BOT ? <FileDialog bot={NOTES_BOT} /> : null}
       <ExploreDialog />
       <Tour />
+      <PushAsk />
       <BotSettingsDialog />
       <ReportDialog />
       <SettingsDialog />

@@ -422,7 +422,7 @@ impl Hub {
                 "request_sign_in needs a web address on the internet (https://…), not one on the home computer or the home network.".to_owned(),
             );
         };
-        let minutes = self.config.sign_in_timeout.as_secs() / 60;
+        let minutes = self.answer_wait(bot, self.config.sign_in_timeout).as_secs() / 60;
         match self
             .sign_in_card(bot, &shared, url, site.clone(), why, None)
             .await
@@ -501,7 +501,8 @@ impl Hub {
             tracing::warn!(%bot, %err, "couldn't open the sign-in window");
         }
 
-        let outcome = match tokio::time::timeout(self.config.sign_in_timeout, rx).await {
+        let wait = self.answer_wait(bot, self.config.sign_in_timeout);
+        let outcome = match tokio::time::timeout(wait, rx).await {
             Ok(Ok(true)) => SignInOutcome::Done,
             Ok(Ok(false) | Err(_)) => SignInOutcome::Cancelled,
             Err(_) => {

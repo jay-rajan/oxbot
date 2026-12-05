@@ -23,7 +23,8 @@ OXBOT_ANDROID_PASS=$(security find-generic-password -s "oxbot android key" -w) |
 export OXBOT_ANDROID_PASS
 export OXBOT_ACCOUNTS_URL="${OXBOT_ACCOUNTS_URL:-https://oxbot-accounts-1041415695754.northamerica-northeast2.run.app}"
 . "$root/scripts/android-env.sh"
-"$root/scripts/android-apply.sh"
+# Push notifications are part of the released app: no build without them.
+OXBOT_FIREBASE_REQUIRED=1 "$root/scripts/android-apply.sh"
 # The app carries the screens built from ui-src: never an old copy.
 (cd "$root/crates/oxbot/ui-src" && npm run build)
 cd "$root/app/src-tauri"

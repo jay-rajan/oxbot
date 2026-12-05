@@ -582,7 +582,7 @@ impl Hub {
             Outcome::TimedOut => Decision::Deny(format!(
                 "The user didn't answer within {} minutes, so oxbot said no. Tell them what you \
                  wanted to do, and stop.",
-                self.config.approval_timeout.as_secs() / 60
+                self.answer_wait(&bot.id, self.config.approval_timeout).as_secs() / 60
             )),
             Outcome::Denied => Decision::Deny(format!(
                 "The user said no to: {} {}. Don't try another way; tell them what you wanted to \
@@ -651,7 +651,8 @@ impl Hub {
         // A schedule's run waits here: its person hears it needs them.
         self.scheduled_run_waiting(bot_id, "is waiting for your OK");
 
-        let outcome = match tokio::time::timeout(self.config.approval_timeout, rx).await {
+        let wait = self.answer_wait(bot_id, self.config.approval_timeout);
+        let outcome = match tokio::time::timeout(wait, rx).await {
             Ok(Ok(Answer::AllowOnce)) => Outcome::Allowed,
             Ok(Ok(Answer::AlwaysAllow)) => Outcome::AllowedAlways,
             Ok(Ok(Answer::Deny) | Err(_)) => Outcome::Denied,

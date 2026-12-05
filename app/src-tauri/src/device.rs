@@ -23,6 +23,8 @@
 //! code, see [`oxbot_device::cloud`]; the answer pairs like a scanned code),
 //! "Join a family" (a code or link from someone in the family), and, for
 //! the advanced, their own Mac running oxbot.
+//!
+//! A phone paired with a cloud home gets push notifications: see [`push`].
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -38,6 +40,8 @@ use tauri::{AppHandle, Manager as _, State};
 
 use crate::links::{self, Link};
 use tokio::sync::{Mutex, mpsc};
+
+mod push;
 
 /// How often the link checks the home computer is still there.
 const HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(15);
@@ -223,7 +227,7 @@ async fn forget(app: &AppHandle, device: &Device) {
     } else if let Ok(path) = data_path(app, "chats.db") {
         let _ = std::fs::remove_file(path);
     }
-    for name in [SAVED_FILE, OLD_SAVED_FILE, "page.html"] {
+    for name in [SAVED_FILE, OLD_SAVED_FILE, "page.html", push::TOKEN_FILE] {
         if let Ok(path) = data_path(app, name) {
             let _ = std::fs::remove_file(path);
         }
@@ -465,6 +469,13 @@ async fn pair_with(app: &AppHandle, device: &Device, link: &PairLink) -> Result<
         copy.wipe();
     }
     *device.paired.lock().await = Some(paired);
+    // A new pairing: accounts hears this phone's push token again (if the
+    // phone already allows notifications).
+    if let Ok(file) = data_path(app, push::TOKEN_FILE) {
+        let _ = std::fs::remove_file(file);
+    }
+    let (app, device) = (app.clone(), Arc::clone(&app.state::<Arc<Device>>()));
+    tauri::async_runtime::spawn(async move { push::sync_token(&app, &device).await });
     Ok(status)
 }
 
@@ -679,6 +690,7 @@ async fn device_forget(app: AppHandle, device: State<'_, Arc<Device>>) -> Result
 #[tauri::command]
 async fn device_sign_out(app: AppHandle, device: State<'_, Arc<Device>>) -> Result<(), String> {
     if let Some(paired) = paired(&app, &device).await? {
+        push::clear(&paired).await;
         oxbot_device::sign_out(&paired).await.map_err(|e| match e {
             DeviceError::Unreachable => {
                 "Can't reach your computer to sign out. Try again when it's reachable.".to_owned()
@@ -964,12 +976,15 @@ fn view_intent(
 
 /// Opens the device window.
 pub fn run() -> anyhow::Result<()> {
-    let builder = tauri::Builder::default().plugin(tauri_plugin_open_record::init());
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_open_record::init())
+        .plugin(tauri_plugin_push::init());
     // Safari opens web links on an iPhone (see `open_outside`).
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(tauri_plugin_opener::init());
     builder
         .manage(Arc::new(Device::default()))
+        .manage(Arc::new(push::Push::default()))
         // The window is made here, not in the config, to keep it on
         // oxbot's page: web links (a report's sources, links in a chat)
         // open in the phone's browser instead.
@@ -1004,6 +1019,7 @@ pub fn run() -> anyhow::Result<()> {
                     }
                 })
                 .build()?;
+            push::start(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1025,7 +1041,12 @@ pub fn run() -> anyhow::Result<()> {
             cloud_sign_in,
             cloud_signup_check,
             cloud_pair_again,
-            cloud_delete_family
+            cloud_delete_family,
+            push::push_state,
+            push::push_ask,
+            push::push_open_settings,
+            push::push_settings,
+            push::push_watch
         ])
         .run(tauri::generate_context!())
         .context("couldn't run the app")

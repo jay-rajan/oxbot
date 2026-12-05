@@ -11,6 +11,8 @@ import "./tour.css";
 export const TOUR_DUE = "oxbotTourDue";
 /** Asks for the tour again (Settings). */
 export const TOUR_EVENT = "oxbot:tour";
+/** Said when the tour closes (finished or skipped). */
+export const TOUR_CLOSED = "oxbot:tourClosed";
 
 export interface Step {
   title: string;
@@ -107,6 +109,7 @@ export function Tour() {
     setOpen(false);
     setBox(null);
     dispatch(local("ui/side", { open: false }));
+    globalThis.dispatchEvent(new Event(TOUR_CLOSED));
   }, [dispatch]);
 
   // Set the screen up for the step, then find what it points at (a step

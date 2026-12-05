@@ -38,6 +38,23 @@ if [ "${OXBOT_IOS_TEST:-}" = 1 ]; then
   done
   config='{"identifier":"ai.laughtr.oxbot.test"}'
 fi
+# OXBOT_IOS_PROFILE: sign with this provisioning profile (its name, e.g.
+# "oxbot") instead of Xcode's automatic signing. Push needs a profile made
+# for the app: the wildcard one Xcode falls back to without an account
+# can't have it. Undone afterwards, like the test build's changes.
+if [ -n "${OXBOT_IOS_PROFILE:-}" ]; then
+  pbx="$apple/oxbot-desktop.xcodeproj/project.pbxproj"
+  if [ ! -f "$kept/1" ]; then cp "$pbx" "$kept/1"; printf '%s' "$pbx" > "$kept/1.path"; fi
+  sed -i '' "s/CODE_SIGN_IDENTITY = \"iPhone Developer\";/CODE_SIGN_IDENTITY = \"iPhone Developer\"; CODE_SIGN_STYLE = Manual; PROVISIONING_PROFILE_SPECIFIER = \"$OXBOT_IOS_PROFILE\";/" "$pbx"
+fi
+# Firebase's settings for push notifications (scripts/firebase.sh): the test
+# app has its own (its own bundle id).
+. "$root/scripts/firebase.sh"
+if [ "${OXBOT_IOS_TEST:-}" = 1 ]; then
+  firebase_copy "$apple/GoogleService-Info.plist" Test_GoogleService-Info.plist
+else
+  firebase_copy "$apple/GoogleService-Info.plist" GoogleService-Info.plist
+fi
 # The app carries the screens built from ui-src (crates/oxbot/ui-dist): build
 # them now, so the app never ships an old copy.
 (cd "$root/crates/oxbot/ui-src" && npm run build)

@@ -502,6 +502,16 @@ impl Hub {
         }
     }
 
+    /// How long `bot` waits for an answer (`usual`): longer while a
+    /// scheduled run of it waits, since nobody may be looking.
+    pub(super) fn answer_wait(&self, bot: &BotId, usual: std::time::Duration) -> std::time::Duration {
+        if lock(&self.scheduler.active).contains_key(bot) {
+            usual.max(self.config.scheduled_wait)
+        } else {
+            usual
+        }
+    }
+
     /// Forgets `bot`'s run in progress (the bot is being deleted).
     pub(super) fn forget_scheduled_run(&self, bot: &BotId) {
         lock(&self.scheduler.active).remove(bot);

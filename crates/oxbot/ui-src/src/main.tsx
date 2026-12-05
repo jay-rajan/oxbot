@@ -14,6 +14,7 @@ import { deviceBridge, sessionStore, takeKey } from "./web/address";
 import { LOGO } from "./components/brand";
 import { enableTestBridge, expose, exposeFn } from "./web/testBridge";
 import { fitToVisible } from "./web/viewport";
+import { openFromPush } from "./web/push";
 import "./theme/tokens.css";
 import "./theme/base.css";
 import "./components/ui/index";
@@ -111,6 +112,8 @@ const app: AppApi = {
   key,
   phone: device ? { ...(device.homeComputer ? { homeComputer: device.homeComputer } : {}), ...(device.person ? { person: device.person } : {}) } : null,
 };
+// A tapped notification opens its bot's chat (the phone app).
+device?.push?.onTap((bot) => openFromPush(app, bot));
 // A message sent while the home computer slept goes once it's connected.
 let lastStatus = store.getState().connection.status;
 store.subscribe(() => {

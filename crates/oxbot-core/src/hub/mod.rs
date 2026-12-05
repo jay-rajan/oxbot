@@ -51,6 +51,7 @@ mod profiles;
 mod ready;
 mod reports;
 mod rules;
+mod push;
 mod schedules;
 mod scripts;
 mod sections;
@@ -81,6 +82,7 @@ pub use pace::Pace;
 pub use profiles::{PREF_HOME_AREA, PREF_HOME_AREA_USE};
 pub use schedules::PREF_KEEP_AWAKE;
 pub use sections::{MAX_SECTION_NAME, MAX_SECTIONS};
+pub use push::{Push, PushKind};
 pub use sign_ins::signs_in;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -115,6 +117,10 @@ pub struct HubConfig {
     pub approval_timeout: Duration,
     /// How long a bot waits for the user to sign in.
     pub sign_in_timeout: Duration,
+    /// How long a scheduled run waits for an OK or a sign-in (at least
+    /// the two above): nobody may be looking, and the push takes a while
+    /// to be seen.
+    pub scheduled_wait: Duration,
     /// How long the Assistant waits for a bot to finish a task it gave.
     pub task_timeout: Duration,
     /// Bots idle this long are stopped (and the browser, once nobody has
@@ -188,6 +194,7 @@ impl HubConfig {
             browser: None,
             approval_timeout: Duration::from_mins(10),
             sign_in_timeout: Duration::from_mins(10),
+            scheduled_wait: Duration::from_mins(60),
             task_timeout: Duration::from_mins(10),
             idle_stop: Duration::from_mins(15),
             extra_env: Vec::new(),

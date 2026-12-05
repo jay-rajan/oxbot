@@ -1,5 +1,6 @@
 // Settings: one fixed-size window, six tabs down the side (General,
 // Websites, People, Memory, Schedules, Activity); only the right side scrolls.
+// A phone paired with a family's cloud home also has Notifications.
 // On a phone it opens to a menu of the six, and each opens as its own page
 // with a back arrow, like a phone's own settings. Opened with
 // `ui/open {dialog:"settings", arg?}` (arg: a tab id, or "addDevice", which
@@ -15,6 +16,7 @@ import { expose } from "../../web/testBridge";
 import { ActivityTab, askNet } from "./ActivityTab";
 import { GeneralTab, useAppVersion } from "./GeneralTab";
 import { MemoryTab } from "./MemoryTab";
+import { NotificationsTab, usePushOffered } from "./NotificationsTab";
 import { DeleteFamily, PeopleTab, SignOut } from "./PeopleTab";
 import { SchedulesTab } from "./SchedulesTab";
 import { UsageTab } from "./UsageTab";
@@ -24,6 +26,7 @@ import "./settings.css";
 
 const TABS: (readonly [SettingsTab, string, string?])[] = [
   ["setGeneral", "General"],
+  ["setNotify", "Notifications", "notifyTab"],
   ["setUsage", "Usage", "usageTab"],
   ["setSignins", "Websites"],
   ["setPeople", "People", "peopleTab"],
@@ -42,6 +45,12 @@ const ICONS: Record<SettingsTab, ReactNode> = {
       <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
       <circle cx="16" cy="7" r="2" />
       <circle cx="10" cy="17" r="2" />
+    </svg>
+  ),
+  setNotify: (
+    <svg {...line}>
+      <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" />
+      <path d="M10 20.5a2 2 0 0 0 4 0" />
     </svg>
   ),
   setUsage: (
@@ -88,7 +97,7 @@ const ICONS: Record<SettingsTab, ReactNode> = {
 };
 
 /** The phone's first page: each part of Settings, with a word on what's in it. */
-function SettingsMenu({ go, pop }: { go: (tab: SettingsTab) => void; pop: boolean }) {
+function SettingsMenu({ tabs, go, pop }: { tabs: typeof TABS; go: (tab: SettingsTab) => void; pop: boolean }) {
   const owner = useSel((s) => !!s.connection.settings?.owner);
   const sites = useSel((s) => s.home.homeSites.length + (owner ? s.home.mySites.length : 0));
   const people = useSel((s) => s.home.people.length);
@@ -98,6 +107,7 @@ function SettingsMenu({ go, pop }: { go: (tab: SettingsTab) => void; pop: boolea
   const appVersion = useAppVersion();
   const about: Record<SettingsTab, string> = {
     setGeneral: "AI, notifications, about",
+    setNotify: "Scheduled results, OKs and sign-ins",
     setUsage: "AI use this month, by bot",
     setSignins: sites ? `${sites} signed in` : "Sites your bots sign in to",
     setPeople: people ? `${people} of 6 people · join by QR code` : "Add the family; they join by QR code",
@@ -109,7 +119,7 @@ function SettingsMenu({ go, pop }: { go: (tab: SettingsTab) => void; pop: boolea
   return (
     <div className={pop ? "settings-menu pop" : "settings-menu"}>
       <nav className="set-card" aria-label="Settings">
-        {TABS.map(([id, name]) => (
+        {tabs.map(([id, name]) => (
           <button key={id} type="button" className="set-row nav" data-tab={id} onClick={() => go(id)}>
             <span className="set-icon">{ICONS[id]}</span>
             <span className="set-text">
@@ -139,6 +149,9 @@ export function SettingsDialog() {
   const profilesChanged = useSel((s) => s.home.profilesChanged);
   const arg = useSel((s) => (s.ui.dialog === "settings" ? s.ui.dialogArg : null));
   const phone = useMedia(PHONE);
+  // Notifications: only on a phone paired with a family's cloud home.
+  const pushOffered = usePushOffered();
+  const tabs = pushOffered ? TABS : TABS.filter(([id]) => id !== "setNotify");
   // On a phone: the menu, or one page. Opening to a named page skips the menu.
   const [paged, setPaged] = useState(false);
   // How the last move went, so it slides that way (none on opening: the sheet rises).
@@ -191,7 +204,7 @@ export function SettingsDialog() {
               <IconButton label="Back to Settings" id="appBack" className="set-back" onClick={back}>
                 <BackIcon />
               </IconButton>
-              {TABS.find(([id]) => id === tab)?.[1] ?? "Settings"}
+              {tabs.find(([id]) => id === tab)?.[1] ?? "Settings"}
             </>
           ) : (
             "Settings"
@@ -206,6 +219,7 @@ export function SettingsDialog() {
         <WakeNote />
         {onMenu ? (
           <SettingsMenu
+            tabs={tabs}
             pop={phone && move === "pop"}
             go={(id) => {
               dispatch(local("activity/tab", { tab: id }));
@@ -219,7 +233,7 @@ export function SettingsDialog() {
           label="Settings"
           vertical
           className="settings-tabs"
-          tabs={TABS}
+          tabs={tabs}
           value={tab}
           onChange={(id) => {
             if (tab === id) {
@@ -232,6 +246,7 @@ export function SettingsDialog() {
         />
         <div className={phone && move === "push" ? "settings-panes push" : "settings-panes"} hidden={onMenu}>
           <GeneralTab hidden={tab !== "setGeneral"} />
+          {pushOffered ? <NotificationsTab hidden={!open || tab !== "setNotify"} /> : null}
           <UsageTab hidden={!open || tab !== "setUsage"} />
           <WebsitesTab hidden={tab !== "setSignins"} />
           <PeopleTab hidden={tab !== "setPeople"} />
