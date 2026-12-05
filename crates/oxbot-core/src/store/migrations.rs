@@ -1197,7 +1197,14 @@ pub(super) fn migrate(
     can_back_up: bool,
 ) -> Result<(), StoreError> {
     let done: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    let done = usize::try_from(done).unwrap_or(0);
+    let mut done = usize::try_from(done).unwrap_or(0);
+    // Repair (one-off): a test build's step 40 only deleted Activity rows
+    // and trimmed their JSON; no table changed shape, so 39 reads it.
+    if done == 40 && MIGRATIONS.len() == 39 {
+        conn.execute_batch("PRAGMA user_version = 39")?;
+        tracing::warn!("repair: database marked 39 again (step 40 changed no tables)");
+        done = 39;
+    }
     if done > MIGRATIONS.len() {
         return Err(StoreError::Newer {
             found: done,
