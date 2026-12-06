@@ -334,6 +334,7 @@ mod tests {
             text: "Mail: 3 new letters".into(),
             waiting,
             person_id: person.to_string(),
+            outcome: String::new(),
         };
         let mut seen = Waiting::default();
         assert_eq!(

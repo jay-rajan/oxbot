@@ -1344,11 +1344,13 @@ impl Client {
                 text,
                 waiting,
                 person_id,
+                outcome,
             } => ServerMsg::Notify {
                 bot: self.outer(&bot)?,
                 text,
                 waiting,
                 person_id,
+                outcome,
             },
             ServerMsg::Schedules { bot, schedules } => ServerMsg::Schedules {
                 bot: bot.and_then(|b| self.outer(&b)),
@@ -3511,6 +3513,7 @@ mod tests {
             text: "Shared: done".into(),
             waiting: false,
             person_id: sam.to_string(),
+            outcome: "done".into(),
         };
         let sent = forward(line("shared"), &mut real).unwrap();
         let json = serde_json::to_string(&sent).unwrap();

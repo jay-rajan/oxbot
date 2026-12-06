@@ -190,18 +190,21 @@ impl Hub {
         let _ = self.updates.send(ServerMsg::SchedulesChanged);
     }
 
-    /// A line for `person`'s devices about `bot`; `waiting`: it waits for
-    /// them.
-    fn notify_person(&self, person: &PersonId, bot: &BotId, text: String) {
-        self.notify_person_as(person, bot, text, false);
+    /// A line for `person`'s devices about how `bot`'s scheduled run ended
+    /// (`outcome`: `done`, `failed` or `skipped`, for its push).
+    fn notify_person(&self, person: &PersonId, bot: &BotId, text: String, outcome: &str) {
+        self.notify_person_as(person, bot, text, false, outcome);
     }
 
-    fn notify_person_as(&self, person: &PersonId, bot: &BotId, text: String, waiting: bool) {
+    /// A line for `person`'s devices about `bot`; `waiting`: it waits for
+    /// them.
+    fn notify_person_as(&self, person: &PersonId, bot: &BotId, text: String, waiting: bool, outcome: &str) {
         let _ = self.updates.send(ServerMsg::Notify {
             bot: bot.to_string(),
             text,
             waiting,
             person_id: person.to_string(),
+            outcome: outcome.to_owned(),
         });
     }
 
@@ -339,6 +342,7 @@ impl Hub {
                 &s.person,
                 &bot.id,
                 format!("{}: skipped a scheduled run ({why})", bot.name),
+                "skipped",
             );
             return;
         }
@@ -427,6 +431,7 @@ impl Hub {
                         person,
                         &bot.id,
                         format!("{}: a scheduled run couldn't start ({err})", bot.name),
+                        "failed",
                     );
                 }
                 "failed"
@@ -480,7 +485,7 @@ impl Hub {
             _ if ok => format!("{name}: finished its scheduled task"),
             _ => format!("{name}: its scheduled task stopped; open its chat to see why"),
         };
-        self.notify_person(&run.person, bot, text);
+        self.notify_person(&run.person, bot, text, if ok { "done" } else { "failed" });
     }
 
     /// A scheduled run of `bot` is waiting (`what`, e.g. "is waiting for
@@ -498,7 +503,7 @@ impl Hub {
         };
         if let Some(person) = person {
             let text = format!("{} needs you: it {what}", self.bot_name(bot));
-            self.notify_person_as(&person, bot, text, true);
+            self.notify_person_as(&person, bot, text, true, "");
         }
     }
 

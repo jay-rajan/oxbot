@@ -60,9 +60,16 @@ impl Hub {
                 bot,
                 waiting: false,
                 person_id,
+                outcome,
                 ..
             } if viewer.is_person(Some(person_id), None) => {
-                (PushKind::Result, bot, "New from a scheduled run".to_owned())
+                // How it ended, never what it says (that shows in the app).
+                let body = match outcome.as_str() {
+                    "failed" => "Its scheduled task didn't finish: open it to see why",
+                    "skipped" => "Skipped a scheduled run",
+                    _ => "Finished its scheduled task",
+                };
+                (PushKind::Result, bot, body.to_owned())
             }
             ServerMsg::ApprovalNeeded(card) if answers(card, viewer) => match card.kind {
                 ApprovalKind::KidMessage => (
@@ -137,11 +144,23 @@ mod tests {
             text: "Fractions are due Monday".into(),
             waiting: false,
             person_id: jay.id.to_string(),
+            outcome: "done".into(),
         };
         let push = hub.push_for(&result, &jay_phone).unwrap();
         assert_eq!(push.kind, PushKind::Result);
         assert_eq!(push.title, "Study Planner");
         assert!(!push.body.contains("Fractions"), "{}", push.body);
+        assert_eq!(push.body, "Finished its scheduled task");
+        // How it ended shows, so a failed run isn't mistaken for a result.
+        let ended = |outcome: &str| ServerMsg::Notify {
+            bot: "assistant".into(),
+            text: "Study Planner: its scheduled task stopped".into(),
+            waiting: false,
+            person_id: jay.id.to_string(),
+            outcome: outcome.into(),
+        };
+        assert_eq!(hub.push_for(&ended("failed"), &jay_phone).unwrap().body, "Its scheduled task didn't finish: open it to see why");
+        assert_eq!(hub.push_for(&ended("skipped"), &jay_phone).unwrap().body, "Skipped a scheduled run");
         assert_eq!(hub.push_for(&result, &sam), None);
 
         // Waiting: its card or sign-in is the push, not this line.
@@ -150,6 +169,7 @@ mod tests {
             text: "Study Planner needs you".into(),
             waiting: true,
             person_id: jay.id.to_string(),
+            outcome: String::new(),
         };
         assert_eq!(hub.push_for(&waiting, &jay_phone), None);
 

@@ -1865,6 +1865,10 @@ pub enum ServerMsg {
         /// get it).
         #[serde(skip)]
         person_id: String,
+        /// Server only, never sent: how the run ended, for its push:
+        /// `done`, `failed` or `skipped` (empty while it waits).
+        #[serde(skip)]
+        outcome: String,
     },
     /// Something the client asked for went wrong.
     Error {
