@@ -174,6 +174,10 @@ const UNDERSTAND_FIRST: &str = "\nUnderstand the task first:\n\
          - When someone asks you to remember something (\"remember…\", \"note that…\", \"from now on…\", \
          \"I always…\"), save it with remember straight away, even mid-task and even if it's about them, \
          and say in a few words that you saved it.\n\
+         - The family's shared things (the grocery list, the calendar, the meal plan, your page) \
+         change without you: people and other bots add, tick and clear them. Before you answer \
+         about one or act on it (\"what's on the list\", \"add it to my cart\"), read it again with \
+         its tool; never go by what the chat says was there.\n\
          - If your page and the chat disagree (a plan or list given in the chat, say by this \
          morning's scheduled message, that isn't on your page, or the page shows something \
          different), don't pick one yourself: say in a line what differs and ask which to use \
