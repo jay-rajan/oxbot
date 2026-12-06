@@ -48,6 +48,24 @@ pub(super) fn keep_signed_in_site(
     }
 }
 
+/// When each bot last heard "already signed in" for a site: a second ask
+/// within [`ASKED_AGAIN`] shows the card.
+static ALREADY: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<(String, String), std::time::Instant>>> =
+    std::sync::LazyLock::new(Default::default);
+const ASKED_AGAIN: std::time::Duration = std::time::Duration::from_mins(10);
+
+/// Whether `bot` heard "already signed in" for `site` lately (and notes
+/// that it hears it now if not).
+fn asked_again(bot: &BotId, site: &str) -> bool {
+    let key = (bot.to_string(), site.to_owned());
+    let mut seen = lock(&ALREADY);
+    let again = seen.get(&key).is_some_and(|at| at.elapsed() < ASKED_AGAIN);
+    if !again {
+        seen.insert(key, std::time::Instant::now());
+    }
+    again
+}
+
 impl Hub {
     /// The sites `owner`'s browser signed in to through oxbot, newest first.
     #[must_use]
@@ -423,6 +441,21 @@ impl Hub {
                 "request_sign_in needs a web address on the internet (https://…), not one on the home computer or the home network.".to_owned(),
             );
         };
+        // Already signed in (on the list, its cookies in the browser): no
+        // card the first time, the bot goes on. Asked again soon after, the
+        // site really did sign it out: the card then.
+        if self.signed_in_to(&shared, &site).await && !asked_again(bot, &site) {
+            tracing::info!(%bot, %site, "already signed in; no sign-in card");
+            return (
+                true,
+                format!(
+                    "The browser is already signed in to {site}: no need to sign in. Carry on \
+                     with what you were doing. Only if the site's own page still says you're \
+                     signed out (its Sign in button where your account should be), call \
+                     request_sign_in again for it."
+                ),
+            );
+        }
         let minutes = self.answer_wait(bot, self.config.sign_in_timeout).as_secs() / 60;
         match self
             .sign_in_card(bot, &shared, url, site.clone(), why, None)

@@ -10,6 +10,7 @@
 //! it's someone else's task) waits, and starts as the next turn as soon as
 //! the bot is free: none is dropped.
 
+use std::fmt::Write as _;
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -530,6 +531,20 @@ impl Hub {
             self.local_now(),
             &self.config.zone.name(),
         ));
+        // The sites its browser is signed in to, so it neither asks again
+        // nor goes on without an account it has.
+        if let Some(shared) = self.browser_of(bot)
+            && let Ok(sites) = self.store.sites(&shared.owner)
+            && !sites.is_empty()
+        {
+            let names: Vec<&str> = sites.iter().map(|s| s.site.as_str()).collect();
+            notes.push_str("\n\n");
+            let _ = write!(
+                notes,
+                "[oxbot] Your browser is signed in to: {}. Use those accounts; don't ask to sign in to them again.",
+                names.join(", ")
+            );
+        }
         // Links it gave last time that don't open (see `links`).
         if let Some(note) = Self::take_link_note(&bot.id) {
             notes.push_str("\n\n");
