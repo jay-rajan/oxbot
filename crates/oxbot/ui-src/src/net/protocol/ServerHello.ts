@@ -25,4 +25,9 @@ started_ms: number,
  * End-to-end test mode (a debug build started for tests): only then
  * does the page give the tests their names (`window.send`…).
  */
-test: boolean, };
+test: boolean, 
+/**
+ * Newer messages this server understands, so a newer app sends them
+ * only to a server that does ([`FEATURES`]); none from an older one.
+ */
+features: Array<string>, };

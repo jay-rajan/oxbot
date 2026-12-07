@@ -22,6 +22,9 @@ export interface ConnectionState {
   serverVersion: string;
   /** When the server started; a change means it restarted. */
   startedMs: number | null;
+  /** Newer messages the server understands (its hello's `features`): a
+   *  newer app sends them only to a server that lists them. */
+  features: readonly string[];
   settings: AppSettings | null;
 }
 
@@ -34,6 +37,7 @@ export const initialConnection: ConnectionState = {
   serverName: "",
   serverVersion: "",
   startedMs: null,
+  features: [],
   settings: null,
 };
 
@@ -51,6 +55,7 @@ function onServer(state: ConnectionState, msg: ServerMsg): ConnectionState {
         serverName: msg.server_name,
         serverVersion: msg.server_version,
         startedMs: msg.started_ms,
+        features: msg.features ?? [],
       };
     case "settings":
       return { ...state, settings: untagged(msg) };

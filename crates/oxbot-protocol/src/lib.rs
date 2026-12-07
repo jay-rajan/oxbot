@@ -49,7 +49,14 @@ pub struct ServerHello {
     /// does the page give the tests their names (`window.send`…).
     #[serde(default)]
     pub test: bool,
+    /// Newer messages this server understands, so a newer app sends them
+    /// only to a server that does ([`FEATURES`]); none from an older one.
+    #[serde(default)]
+    pub features: Vec<String>,
 }
+
+/// What [`ServerHello::features`] lists: `watch` ([`ClientMsg::Watch`]).
+pub const FEATURES: [&str; 1] = ["watch"];
 
 impl ServerHello {
     /// Builds a hello for this build of oxbot, for a server that started at
@@ -62,6 +69,7 @@ impl ServerHello {
             server_version: env!("CARGO_PKG_VERSION").to_owned(),
             started_ms,
             test: false,
+            features: FEATURES.iter().map(|f| (*f).to_owned()).collect(),
         }
     }
 

@@ -96,6 +96,8 @@ if (device) {
 let watched: string | null | undefined;
 const sayWatching = () => {
   const s = store.getState();
+  // An older home doesn't know "watch" (it would answer "bad message").
+  if (!s.connection.features.includes("watch")) return;
   const bot = !document.hidden && s.connection.status === "open" ? s.ui.current : null;
   if (bot === watched) return;
   if (s.connection.status !== "open") {

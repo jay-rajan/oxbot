@@ -1542,6 +1542,13 @@ async fn serve_client(
                         }
                         handle(msg, &state, &mut client, &out_tx).await
                     }
+                    // A message from a newer app this server doesn't know:
+                    // let it pass quietly (the app only sends what the
+                    // hello's features list, but never an error for it).
+                    Err(err) if err.to_string().starts_with("unknown variant") => {
+                        tracing::debug!(%err, "a message this server doesn't know; ignored");
+                        Vec::new()
+                    }
                     Err(err) => vec![ServerMsg::Error { message: format!("bad message: {err}") }],
                 },
                 Some(Ok(Message::Close(_)) | Err(_)) | None => break,

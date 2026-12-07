@@ -43,6 +43,7 @@ describe("connection reducer", () => {
         server_version: "0.1.0",
         started_ms: 42,
         test: false,
+      features: [],
       }),
     );
     expect(next.serverName).toBe("jays-mac");
