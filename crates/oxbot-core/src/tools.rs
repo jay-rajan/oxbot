@@ -287,18 +287,21 @@ fn tools(set: ToolSet) -> Vec<Value> {
         "name": SIGN_IN_TOOL,
         "description": "Ask the user to sign in to a website in the shared browser. oxbot shows them an approval \
             request; they open the page in a normal Chrome window on the home computer and sign in themselves. Waits (up to \
-            about 10 minutes) until they're done. Use it only when the person asked you to use their own account or \
-            data on that site (\"check my Spirit of Math\", \"order from my Costco account\"), or for a CAPTCHA \
-            or 2-step prompt on a page you need. When a page only offers an account (a free download behind a \
-            sign-up, a site that wants you to log in), skip it, use another source, and tell them at the end. \
-            Every bot then stays signed in. Afterwards, reload the page and carry on.",
+            about 10 minutes) until they're done. First ask yourself: are you acting in the person's own account there \
+            (adding to their cart, ordering, booking, checking their things: \"check my Spirit of Math\", \"order from \
+            my Costco account\")? Only looking around (prices, products, recipes, opening hours) works signed out: \
+            don't sign in for that. Also for a CAPTCHA or 2-step prompt on a page you need. When a page only offers an \
+            account (a free download behind a sign-up, a site that wants you to log in), skip it, use another source, \
+            and tell them at the end. Already signed in, oxbot says so and you carry on: every bot stays signed in. \
+            Afterwards, reload the page and carry on.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "url": { "type": "string", "description": "The sign-in page (or the page that needs sign-in)." },
-                "why": { "type": "string", "description": "Why you need it, in a few words, e.g. \"to search your September mail\"." }
+                "why": { "type": "string", "description": "Why you need it, in a few words, e.g. \"to search your September mail\"." },
+                "for_them": { "type": "boolean", "description": "True when you act in the person's own account there (their cart, an order, a booking, their own things); false when you'd only be looking around." }
             },
-            "required": ["url", "why"]
+            "required": ["url", "why", "for_them"]
         }
     })];
     list.extend(schedule_schemas(set.central));

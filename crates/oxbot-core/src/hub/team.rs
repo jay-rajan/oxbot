@@ -122,7 +122,11 @@ impl Hub {
             return (false, why);
         }
         match tool {
-            tools::SIGN_IN_TOOL => self.request_sign_in(bot, &text("url"), &text("why")).await,
+            tools::SIGN_IN_TOOL => {
+                let for_them = args.get("for_them").and_then(Value::as_bool);
+                self.request_sign_in(bot, &text("url"), &text("why"), for_them)
+                    .await
+            }
             tools::PLAN_TASK_TOOL => {
                 self.plan_task(bot, &text("site"), &text("place"), &text("plan"))
                     .await

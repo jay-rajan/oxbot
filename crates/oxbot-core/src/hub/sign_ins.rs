@@ -427,7 +427,17 @@ impl Hub {
     /// A bot asks the user to sign in at `url`. Shows its people a card and
     /// waits until they're done, give up, or don't answer in time. Returns
     /// whether they signed in, and what to tell the bot.
-    pub async fn request_sign_in(&self, bot: &BotId, url: &str, why: &str) -> (bool, String) {
+    ///
+    /// `for_them`: whether the bot acts in the person's account there (their
+    /// cart, an order, a booking, their own things). `Some(false)`, only
+    /// looking around, gets no card: most sites can be browsed signed out.
+    pub async fn request_sign_in(
+        &self,
+        bot: &BotId,
+        url: &str,
+        why: &str,
+        for_them: Option<bool>,
+    ) -> (bool, String) {
         let Some(shared) = self
             .bot(bot.as_str())
             .ok()
@@ -435,12 +445,15 @@ impl Hub {
         else {
             return (false, "This oxbot has no browser.".to_owned());
         };
-        let Some(site) = web_host(url).filter(|_| !oxbot_browser::is_home_network(url)) else {
+        let Some(host) = web_host(url).filter(|_| !oxbot_browser::is_home_network(url)) else {
             return (
                 false,
                 "request_sign_in needs a web address on the internet (https://…), not one on the home computer or the home network.".to_owned(),
             );
         };
+        // The list and the cookies go by the main site (www.walmart.ca is
+        // walmart.ca): asked by a page's host, it was never found.
+        let site = site_of(&host);
         // Already signed in (on the list, its cookies in the browser): no
         // card the first time, the bot goes on. Asked again soon after, the
         // site really did sign it out: the card then.
@@ -456,9 +469,22 @@ impl Hub {
                 ),
             );
         }
+        // Only looking around: no sign-in.
+        if for_them == Some(false) {
+            tracing::info!(%bot, %site, "a sign-in only to browse; no card");
+            return (
+                false,
+                format!(
+                    "No sign-in for {site}: you're only looking around, and that works signed out \
+                     (prices, products, recipes, opening hours). Carry on without signing in. Sign \
+                     in only to act in the person's own account there (their cart, an order, a \
+                     booking, their own things), or if the site refuses to show anything signed out."
+                ),
+            );
+        }
         let minutes = self.answer_wait(bot, self.config.sign_in_timeout).as_secs() / 60;
         match self
-            .sign_in_card(bot, &shared, url, site.clone(), why, None)
+            .sign_in_card(bot, &shared, url, host.clone(), why, None)
             .await
         {
             SignInOutcome::Done => (
@@ -955,6 +981,59 @@ mod tests {
         assert_eq!(lists, [None, Some(jay.id.to_string())]);
         home.browser.shutdown().await;
         own.browser.shutdown().await;
+    }
+
+    #[tokio::test]
+    async fn a_page_on_www_counts_as_signed_in_and_browsing_needs_no_sign_in() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bots = tmp.path().join("bots");
+        std::fs::create_dir_all(&bots).unwrap();
+        let tools = oxbot_browser::ToolsConfig::in_home(&tmp.path().join("home"));
+        let hub = Hub::new(
+            vec![],
+            crate::store::Store::open_in_memory().unwrap(),
+            crate::HubConfig {
+                browser: Some(oxbot_browser::Tools::new(tools)),
+                ..crate::HubConfig::new(&bots)
+            },
+        );
+        let jay = hub.owner_person("Jay").unwrap();
+        let phone = Viewer::person(jay.id.clone(), "Jay", false);
+        let groceries = hub
+            .create_bot_as("Groceries", "", Some(&phone), false)
+            .await
+            .unwrap();
+        let groceries = BotId::new(&groceries.id).unwrap();
+        // Signed in at walmart.ca (the list keeps the main site); the bot
+        // asks from www.walmart.ca. No browser here: the list decides.
+        hub.store
+            .add_site(&BrowserOwner::Home, "walmart.ca")
+            .unwrap();
+        let (ok, said) = hub
+            .request_sign_in(
+                &groceries,
+                "https://www.walmart.ca/en/cart",
+                "to fill your cart",
+                Some(true),
+            )
+            .await;
+        assert!(
+            ok && said.contains("already signed in to walmart.ca"),
+            "{said}"
+        );
+        // Only looking around somewhere else: no card, carry on signed out.
+        let (ok, said) = hub
+            .request_sign_in(
+                &groceries,
+                "https://www.costco.ca/",
+                "to compare prices",
+                Some(false),
+            )
+            .await;
+        assert!(
+            !ok && said.starts_with("No sign-in for costco.ca"),
+            "{said}"
+        );
     }
 
     #[tokio::test]
