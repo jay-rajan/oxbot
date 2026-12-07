@@ -4,7 +4,7 @@
 // days (calendar.css).
 import { useEffect, useMemo, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, Fab, IconButton, MenuIcon, Segmented, vars } from "../../components/ui";
+import { Button, IconButton, MenuIcon, Segmented, vars } from "../../components/ui";
 import type { HomeEventInfo } from "../../net/protocol";
 import {
   addDays,
@@ -257,7 +257,6 @@ export function CalendarView() {
           </Button>
         </p>
       </div>
-      <Fab id="newEvent" label="New event" onClick={() => add(view === "day" ? day : day < from || day > to ? from : day)} />
       <EventDialog draft={draft} onClose={() => setDraft(null)} />
       <DeletedDialog open={showDeleted} onClose={() => setShowDeleted(false)} />
     </main>

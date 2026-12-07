@@ -38,11 +38,13 @@ export function App() {
   const weekStartsOn = useSel((s) => s.connection.settings?.week_start);
   setWeekStart(weekStartsOn);
   const mode = useHomeMode();
+  // No AI (the Family Planner): no message box under a Home view.
+  const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   useSavedHomeMode();
   return (
     <>
       {/* A Home view sits beside the chat on a wide screen (calendar.css). */}
-      <div className={page === "chat" ? "app" : `app home mode-${mode}`}>
+      <div className={page === "chat" ? "app" : `app home mode-${mode}${aiOff ? " ai-off" : ""}`}>
         <Sidebar />
         {page === "calendar" ? <CalendarView /> : null}
         {page === "notes" ? <NotesView /> : null}

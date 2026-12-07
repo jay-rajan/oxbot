@@ -40,6 +40,8 @@
   .phone-tab {
     display: grid; justify-items: center; align-content: center; gap: 2px; min-width: 0;
     border: 0; background: none; color: var(--muted); font-family: inherit; font-size: var(--text-xs); padding: 0; cursor: pointer;
+    /* The pill shows which is open: no flash of the phone's own. */
+    -webkit-tap-highlight-color: transparent;
   }
   .phone-tab > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* The open one: its icon on a pill, its name in ink and bolder. */

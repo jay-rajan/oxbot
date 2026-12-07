@@ -3,7 +3,7 @@
 // meals need to the same list.
 import { useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Fab, IconButton, MenuIcon } from "../../components/ui";
+import { IconButton, MenuIcon } from "../../components/ui";
 import { local } from "../../state/store";
 import { HomeMode } from "../Calendar/HomeMode";
 import { HomeIcon } from "../Sidebar/HomeIcon";
@@ -36,9 +36,12 @@ export function GroceriesView() {
         <HomeMode where="view" view="List" />
       </header>
       <div className="cal-body">
+        {/* Adding by hand, inside the list (the message box is for asking). */}
+        <button type="button" className="page-add" id="groceryAdd" aria-label="Add to Groceries" title="Add to Groceries" onClick={() => setAdding(true)}>
+          +
+        </button>
         <Groceries />
       </div>
-      <Fab id="groceryAdd" label="Add to Groceries" onClick={() => setAdding(true)} />
       <AddGroceries open={adding} onClose={() => setAdding(false)} />
     </main>
   );

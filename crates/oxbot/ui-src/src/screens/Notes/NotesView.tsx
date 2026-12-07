@@ -7,7 +7,7 @@
 // Records chat beside it.
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, Dialog, DialogFrame, Fab, IconButton, Input, MenuIcon } from "../../components/ui";
+import { Button, Dialog, DialogFrame, IconButton, Input, MenuIcon } from "../../components/ui";
 import type { HomeNoteInfo } from "../../net/protocol";
 import { byYearTopic, dayFrom, search, topics as topicsOf } from "../../state/notes";
 import { local } from "../../state/store";
@@ -162,6 +162,10 @@ export function NotesView() {
         ) : null}
       </div>
       <div className="cal-body notes-body">
+        {/* Adding by hand, inside the page (the message box is for asking). */}
+        <button type="button" className="page-add" id="addRecord" aria-label="Add a record" title="Add a record" onClick={() => setChoosing(true)}>
+          +
+        </button>
         {!loaded ? null : !notes.length ? (
           <p className="cal-empty">
             Nothing kept yet. Tap + to add a bill, a report or a school form, or attach one in the Records chat. You choose whether the AI may read it.
@@ -215,9 +219,7 @@ export function NotesView() {
             </section>
           ))
         )}
-        <div className="fab-room" />
       </div>
-      <Fab id="addRecord" label="Add a record" onClick={() => setChoosing(true)} />
       <Dialog id="recordAdd" open={choosing} onClose={() => setChoosing(false)} size="lg" className="dlg-page" labelledBy="recordAddTitle">
         <DialogFrame titleId="recordAddTitle" title="Add a record" onClose={() => setChoosing(false)}>
           <p className="add-lead">A bill, a report, a school form, an ID. Records files it by what it is, when and who it's about.</p>

@@ -220,3 +220,28 @@
 
 /* Room under the last events for the +, and Recently deleted out of the way. */
 .cal-foot { display: flex; justify-content: center; margin: var(--s-4) 0 calc(56px + var(--s-6)); }
+
+/* A Home view alone (Calendar, Plan, List, Records): its bot's message box
+   at the foot, and anything waiting for an answer (an OK, a sign-in), so
+   asking needs no switch to Chat; the replies are in Chat. Not without AI
+   (the Family Planner): adding is by hand, inside the page. */
+.app.home.mode-full:not(.ai-off) { grid-template-rows: minmax(0, 1fr) auto; }
+.app.home.mode-full:not(.ai-off) > .chat { display: flex; grid-column: 2; grid-row: 2; max-height: 55dvh; border: 0; border-top: 1px solid var(--line); }
+.app.home.mode-full:not(.ai-off) > .chat > :not(.composer):not(#cards):not(.waiting) { display: none; }
+@media (max-width: 720px) {
+  .app.home.mode-full:not(.ai-off) > .chat { grid-column: 1; }
+}
+
+/* Adding by hand inside a page (Groceries, Records), in place of a
+   floating +: the Calendar's and Meal Plan's dashed box with its +, at the
+   top, full width. */
+.page-add {
+  display: block; width: 100%; min-height: var(--control-sm); margin: 0 0 var(--s-3); padding: 0;
+  border: 1px dashed var(--line); border-radius: var(--r-sm); background: none;
+  color: var(--faint); font-family: inherit; font-size: inherit; text-align: center; cursor: pointer;
+}
+.page-add:hover { color: var(--ink); border-color: var(--line-strong); }
+.page-add:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Groceries' list keeps its own padding: its box lines up with it. */
+.groceries-view .page-add { width: calc(100% - 2 * var(--s-4)); max-width: calc(720px - 2 * var(--s-4)); margin: var(--s-3) var(--s-4) 0; }
+

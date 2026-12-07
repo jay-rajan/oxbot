@@ -33,7 +33,6 @@ export function Groceries() {
           ))}
         </>
       )}
-      <div className="fab-room" />
     </div>
   );
 }
