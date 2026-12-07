@@ -1,4 +1,4 @@
-//! Usage alerts: when use passes 50%, then 80%, then all of one of the
+//! Usage alerts: when use passes 90%, then all of one of the
 //! household's `OpenRouter` limits (free requests today, paid spending
 //! this month, the key's credit, a bot's requests today), every client is told
 //! once per level per window, and the server posts a Mac notification. The
@@ -33,28 +33,26 @@ fn alerted(name: &str) -> bool {
 /// shift a little between reports.
 const SAME_WINDOW_MS: i64 = 30 * 60 * 1000;
 
-/// Preference: tell the user when usage passes 50% and 80% (`1` or `0`).
+/// Preference: tell the user when usage passes 90% (`1` or `0`).
 pub const PREF_USAGE_ALERTS: &str = "usage_alerts";
 
-/// The level `used` (0 to 1) has passed, if any: 50, 80, or 100 when used
-/// up.
+/// The level `used` (0 to 1) has passed, if any: 90, or 100 when used up.
+/// (50% and 80% alerted too until Dec 2026: too many for a family.)
 fn level_of(used: f64) -> Option<u8> {
     if used >= 1.0 {
         Some(100)
-    } else if used >= 0.8 {
-        Some(80)
-    } else if used >= 0.5 {
-        Some(50)
+    } else if used >= 0.9 {
+        Some(90)
     } else {
         None
     }
 }
 
 /// What a window the meter just measured does to its alert row `prev`, at
-/// `now_ms`. A new level in the same window alerts; a jump past both
-/// alerts once, at 80. A later reset time is a new window, which starts
-/// over; an earlier one is an old report and is ignored. With no reset
-/// time to go by, the alert re-arms once usage drops below 50%.
+/// `now_ms`. A new level in the same window alerts. A later reset time is
+/// a new window, which starts over; an earlier one is an old report and is
+/// ignored. With no reset time to go by, the alert re-arms once usage drops
+/// below 90%.
 pub(crate) fn decide(prev: Option<&LimitAlert>, w: &LimitWindow, now_ms: i64) -> AlertChange {
     if !alerted(&w.name) {
         return AlertChange::Keep;
@@ -297,29 +295,29 @@ mod tests {
     fn each_level_alerts_once_per_window() {
         assert_eq!(
             run(&[
-                (0.49, IN_3H),
                 (0.5, IN_3H),
-                (0.55, IN_3H),
-                (0.8, IN_3H),
+                (0.85, IN_3H),
+                (0.89, IN_3H),
+                (0.9, IN_3H),
                 (0.95, IN_3H)
             ]),
-            [50, 80]
+            [90]
         );
-        assert_eq!(run(&[(0.85, IN_3H), (1.0, IN_3H), (1.2, IN_3H)]), [80, 100]);
+        assert_eq!(run(&[(0.92, IN_3H), (1.0, IN_3H), (1.2, IN_3H)]), [90, 100]);
     }
 
     #[test]
     fn openrouter_windows_also_alert_when_used_up() {
         let mut row: Option<LimitAlert> = None;
         let mut levels = Vec::new();
-        for used in [0.5, 0.8, 1.0, 1.0] {
+        for used in [0.5, 0.8, 0.9, 1.0, 1.0] {
             let w = window("openrouter_bot_daily:scout", used, IN_3H);
             if let AlertChange::Record(a) = decide(row.as_ref(), &w, NOW) {
                 levels.push(a.level);
                 row = Some(a);
             }
         }
-        assert_eq!(levels, [50, 80, 100]);
+        assert_eq!(levels, [90, 100]);
         let a = row.unwrap();
         let alert = usage_alert(&a, NOW, &|_| "Scout".to_owned());
         assert_eq!(
@@ -345,8 +343,8 @@ mod tests {
     }
 
     #[test]
-    fn a_jump_past_both_levels_alerts_once() {
-        assert_eq!(run(&[(0.3, IN_3H), (0.85, IN_3H), (0.9, IN_3H)]), [80]);
+    fn a_jump_to_used_up_alerts_once() {
+        assert_eq!(run(&[(0.3, IN_3H), (1.0, IN_3H), (1.1, IN_3H)]), [100]);
     }
 
     #[test]
@@ -354,27 +352,27 @@ mod tests {
         let next = IN_3H + 5 * 3600;
         assert_eq!(
             run(&[
-                (0.6, IN_3H),
-                (0.6, IN_3H + 600),
-                (0.6, IN_3H - 600),
-                (0.6, next)
+                (0.92, IN_3H),
+                (0.92, IN_3H + 600),
+                (0.92, IN_3H - 600),
+                (0.92, next)
             ]),
-            [50, 50]
+            [90, 90]
         );
-        // A new window below 50% alerts only once it passes 50%.
-        assert_eq!(run(&[(0.6, IN_3H), (0.1, next), (0.55, next)]), [50, 50]);
+        // A new window below 90% alerts only once it passes 90%.
+        assert_eq!(run(&[(0.92, IN_3H), (0.1, next), (0.95, next)]), [90, 90]);
     }
 
     #[test]
     fn an_older_report_is_ignored() {
         let next = IN_3H + 5 * 3600;
-        assert_eq!(run(&[(0.6, next), (0.85, IN_3H)]), [50]);
+        assert_eq!(run(&[(0.92, next), (1.0, IN_3H)]), [90]);
     }
 
     #[test]
-    fn with_no_reset_time_it_rearms_below_half() {
-        assert_eq!(run(&[(0.6, 0), (0.7, 0), (0.6, 0)]), [50]);
-        assert_eq!(run(&[(0.6, 0), (0.3, 0), (0.6, 0)]), [50, 50]);
+    fn with_no_reset_time_it_rearms_below_ninety() {
+        assert_eq!(run(&[(0.92, 0), (0.95, 0), (0.92, 0)]), [90]);
+        assert_eq!(run(&[(0.92, 0), (0.3, 0), (0.92, 0)]), [90, 90]);
     }
 
     #[test]
@@ -386,7 +384,7 @@ mod tests {
         assert_eq!(decide(None, &old, NOW), AlertChange::Keep, "retired");
         assert!(matches!(
             decide(None, &spend, NOW),
-            AlertChange::Record(LimitAlert { level: 80, .. })
+            AlertChange::Record(LimitAlert { level: 90, .. })
         ));
     }
 

@@ -10,7 +10,7 @@ export type UsageAlert = {
  */
 limit: string, 
 /**
- * The level passed: 50, 80 or 100.
+ * The level passed: 90 or 100 (50 and 80 before Dec 2026).
  */
 level: number, 
 /**

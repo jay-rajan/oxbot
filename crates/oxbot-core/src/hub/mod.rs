@@ -17,7 +17,7 @@
 //! user with an [`Approval`] card before a change or an upload), serves
 //! oxbot's own `request_sign_in` tool (a [`SignInRequest`] card and a
 //! visible Chrome window) and `save_report` (research reports, see
-//! [`crate::report`]), keeps the meter (alerting at 50% and 80% of the
+//! [`crate::report`]), keeps the meter (alerting at 90% of the
 //! household's `OpenRouter` limits) and the people who send messages, and
 //! broadcasts every change to connected clients as [`ServerMsg`]s.
 

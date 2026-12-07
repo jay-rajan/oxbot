@@ -205,7 +205,7 @@ export function UsageAlerts() {
         disabled={!!settings && !settings.admin}
         onChange={(e) => send({ type: "set_usage_alerts", on: e.target.checked })}
       >
-        Tell me when AI use passes 50% and 80% of a limit
+        Tell me when AI use passes 90% of a limit
       </Switch>
       {/* A bot waiting for an OK or a sign-in while oxbot is hidden always notifies. */}
       <Hint id="notifyHint">

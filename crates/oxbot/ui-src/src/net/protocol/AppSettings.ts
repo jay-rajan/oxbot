@@ -49,7 +49,7 @@ week_start: WeekStart,
  */
 home_country: string, 
 /**
- * Whether oxbot tells the user when use passes 50% and 80% of the
+ * Whether oxbot tells the user when use passes 90% of the
  * household's `OpenRouter` limits.
  */
 usage_alerts: boolean, 

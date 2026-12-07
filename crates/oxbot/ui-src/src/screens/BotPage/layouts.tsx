@@ -192,7 +192,7 @@ function Link({ href, children }: { href?: string | undefined; children: ReactNo
 
 export function ItemRow({ item, ctx }: { item: Item; ctx: Ctx }) {
   return (
-    <div className={cx("vw-card", "vw-item", item.done && "done")}>
+    <div className={cx("vw-card", "vw-item", item.done && "vw-done")}>
       <div className="vw-row">
         {item.check ? (
           <button

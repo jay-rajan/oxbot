@@ -617,7 +617,7 @@ pub enum ClientMsg {
         /// On or off.
         on: bool,
     },
-    /// Home computer only: turn the alerts at 50% and 80% of the household's
+    /// Home computer only: turn the alerts at 90% of the household's
     /// `OpenRouter` limits on or off. The asker gets the new
     /// [`ServerMsg::Settings`].
     SetUsageAlerts {
@@ -1629,7 +1629,7 @@ pub enum ServerMsg {
         /// The notes.
         notes: Vec<BotNoteInfo>,
     },
-    /// Use passed 50% or 80% (or all) of one of the household's
+    /// Use passed 90% (or all) of one of the household's
     /// `OpenRouter` limits. Sent to everyone once per level per window, and
     /// on connect for a window's latest alert until the window resets.
     /// Never sent while alerts are off.
@@ -1884,7 +1884,7 @@ pub struct UsageAlert {
     /// oxbot's name for the window, e.g. `openrouter_free_daily` or
     /// `openrouter_bot_daily:<bot>`.
     pub limit: String,
-    /// The level passed: 50, 80 or 100.
+    /// The level passed: 90 or 100 (50 and 80 before Dec 2026).
     pub level: u8,
     /// How much was used when it passed it, from 0 to 1.
     pub used: f64,
@@ -1934,7 +1934,7 @@ pub struct AppSettings {
     /// nobody has chosen it. Administrators change it.
     #[serde(default)]
     pub home_country: String,
-    /// Whether oxbot tells the user when use passes 50% and 80% of the
+    /// Whether oxbot tells the user when use passes 90% of the
     /// household's `OpenRouter` limits.
     #[serde(default = "yes")]
     pub usage_alerts: bool,

@@ -13,7 +13,7 @@ pub struct LimitAlert {
     pub name: String,
     /// When that window resets (ms since the Unix epoch; 0 if unknown).
     pub resets_at_ms: i64,
-    /// The highest level alerted: 50, 80 or 100.
+    /// The highest level alerted: 90 or 100 (50 or 80 before Dec 2026).
     pub level: u8,
     /// How much was used when it alerted, from 0 to 1.
     pub used: f64,

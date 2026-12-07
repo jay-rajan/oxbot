@@ -26,7 +26,7 @@
 .vw-item .vw-title a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); }
 /* Opens the page in the phone's browser. */
 .vw-item .vw-title a::after { content: " ↗"; color: var(--accent); text-decoration: none; display: inline-block; margin-left: 2px; }
-.vw-item.done .vw-title { text-decoration: line-through; color: var(--faint); }
+.vw-item.vw-done .vw-title { text-decoration: line-through; color: var(--faint); }
 .vw-time { font-size: var(--text-xs); color: var(--muted); flex: none; min-width: 2.8em; }
 .vw-value { flex: none; }
 .vw-box { width: 22px; height: 22px; flex: none; border-radius: var(--r-sm); border: 1.5px solid var(--line-strong); background: var(--surface); color: var(--on-ink); display: grid; place-items: center; font-size: var(--text-sm); cursor: pointer; padding: 0; }
