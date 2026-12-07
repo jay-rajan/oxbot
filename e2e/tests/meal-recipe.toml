@@ -50,6 +50,17 @@ click = "Save"
 [[step]]
 wait_for = "Red lentil dal"
 [[step]]
+click = "Red lentil dal"
+note = "The dish's screen: Recipe above the notes, the link not in them, and no Who it's for"
+[[step]]
+expect_js = "(() => { const d = document.getElementById('mealDialog'); return !!d && d.innerText.includes('Open in the chat') && ![...d.querySelectorAll('textarea')].some((t) => t.value.includes('oxbot://')) && !d.innerText.includes(\"Who it's for\"); })()"
+shot = "dish-recipe-row"
+[[step]]
+click = "Save"
+note = "Saving keeps the link"
+[[step]]
+wait_for = "Red lentil dal"
+[[step]]
 expect_js = "([...document.querySelectorAll('button.meal-recipe')].find((b) => b.offsetParent && b.getAttribute('aria-label') === 'The recipe for Red lentil dal').click(), true)"
 note = "Recipe opens that chat at the reply"
 [[step]]

@@ -48,7 +48,6 @@ export function MealsView() {
           <div key={m.id} className="meal-dish">
             <button type="button" className="meal" title={m.meal.notes || m.meal.title} onClick={() => setDraft({ day, slot, meal: m })}>
               <span className="meal-title">{m.meal.title}</span>
-              {m.meal.people.length ? <span className="meal-who">{m.meal.people.join(", ")}</span> : null}
             </button>
             {/* A recipe from a bot's chat opens the chat at that reply; a
                 recipe page opens in the phone's browser. */}

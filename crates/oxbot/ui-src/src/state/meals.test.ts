@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GroceryInfo, MealInfo } from "../net/protocol";
-import { byAisle, byDaySlot, chatRecipe, recipeLink, writtenRecipe } from "./meals";
+import { byAisle, byDaySlot, chatRecipe, recipeLink, splitChatRecipe, writtenRecipe } from "./meals";
 
 const meal = (id: number, day: string, slot: string, title: string): MealInfo => ({
   id,
@@ -59,5 +59,13 @@ describe("chatRecipe", () => {
     expect(chatRecipe("https://example.com/dal")).toBeNull();
     expect(chatRecipe("2 portions")).toBeNull();
     expect(chatRecipe(undefined)).toBeNull();
+  });
+});
+
+describe("splitChatRecipe", () => {
+  it("takes the chat-recipe line out of the notes", () => {
+    expect(splitChatRecipe("Recipe in the chat: oxbot://chat/home-meals/98\nFamily size")).toEqual({ line: "Recipe in the chat: oxbot://chat/home-meals/98", rest: "Family size" });
+    expect(splitChatRecipe("2 portions")).toEqual({ line: null, rest: "2 portions" });
+    expect(splitChatRecipe(undefined)).toEqual({ line: null, rest: "" });
   });
 });

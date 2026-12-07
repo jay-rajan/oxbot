@@ -67,3 +67,6 @@ button.meal-recipe { background: none; border: 0; font-family: inherit; cursor: 
 .grocery-x { all: unset; cursor: pointer; padding: 0 var(--s-2); font-size: var(--text-lg); color: var(--muted); border-radius: var(--r-sm); }
 .grocery-x:hover { color: var(--ink); background: var(--sunken); }
 .grocery-x:focus-visible { outline: 2px solid var(--focus); }
+/* The dish's Recipe, above its notes. */
+.meal-recipe-row { display: flex; flex-direction: column; gap: var(--s-1); }
+.meal-recipe-line { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }

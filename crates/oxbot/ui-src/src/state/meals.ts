@@ -84,6 +84,16 @@ export function chatRecipe(notes: string | undefined): { bot: string; seq: numbe
   return m?.[1] && m[2] ? { bot: m[1], seq: Number(m[2]) } : null;
 }
 
+/** A dish's notes as its chat-recipe line (if any) and the rest: the
+ *  dish's screen shows the first as Recipe, above the notes. */
+export function splitChatRecipe(notes: string | undefined): { line: string | null; rest: string } {
+  const lines = (notes ?? "").split("\n");
+  const at = lines.findIndex((l) => /^\s*Recipe in the chat:\s*oxbot:\/\/chat\//i.test(l));
+  if (at < 0) return { line: null, rest: (notes ?? "").trim() };
+  const line = lines[at]?.trim() ?? null;
+  return { line, rest: lines.filter((_, i) => i !== at).join("\n").trim() };
+}
+
 /** Whether a dish's notes hold a recipe written out (no link): several
  *  lines, or its ingredients named. */
 export function writtenRecipe(notes: string | undefined): boolean {
