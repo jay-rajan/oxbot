@@ -8,6 +8,7 @@ import { type App as AppApi, AppContext } from "./app/context";
 import { Held } from "./net/held";
 import { connect, socketUrl } from "./net/socket";
 import { sendWhenAwake } from "./screens/Chat/actions";
+import { keepDrafts } from "./state/drafts";
 import { createStore, local } from "./state/store";
 import { keepCached, loadCache } from "./state/cache";
 import { deviceBridge, sessionStore, takeKey } from "./web/address";
@@ -34,6 +35,8 @@ const PARK_AFTER_MS = 30_000;
 // the home sends changes (state/cache.ts).
 const store = createStore((device && loadCache(globalThis.localStorage)) || undefined);
 if (device) keepCached(store, globalThis.localStorage);
+// Each bot's unsent typing, kept on this device.
+keepDrafts(store, globalThis.localStorage);
 // "Updating…" goes once the home's catch-up has had a moment to arrive.
 const UPDATED_AFTER_MS = 2500;
 let updatedTimer: ReturnType<typeof setTimeout> | undefined;

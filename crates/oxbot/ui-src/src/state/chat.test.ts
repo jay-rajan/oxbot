@@ -1,3 +1,4 @@
+import { draftsOf } from "./drafts";
 import { describe, expect, it } from "vitest";
 import type { BotEvent, BotInfo, ServerMsg } from "../net/protocol";
 import { type ChatState, KEEP_PAGES, PAGE, chatReducer, initialChat, uploading } from "./chat";
@@ -172,5 +173,32 @@ describe("chat", () => {
     const s = run([local("chat/dictating", { at: { before: "", after: "" } }), { kind: "status", status: "closed" }]);
     expect(s.failedOnce).toBe(true);
     expect(s.dictating).toBeNull();
+  });
+});
+
+describe("each bot keeps what was typed in its box", () => {
+  it("puts it away on switching, and brings it back to its own bot only", () => {
+    let s = chatReducer(initialChat, local("ui/select", { bot: "recipes" }));
+    s = chatReducer(s, local("chat/input", { text: "dal for tonight" }));
+    s = chatReducer(s, local("ui/select", { bot: "home-meals" }));
+    expect(s.input).toBe("");
+    s = chatReducer(s, local("chat/input", { text: "plan Tuesday" }));
+    s = chatReducer(s, local("ui/select", { bot: "recipes" }));
+    expect(s.input).toBe("dal for tonight");
+    expect(s.texts).toEqual({ "home-meals": "plan Tuesday" });
+    // Sent: gone from that bot only.
+    s = chatReducer(s, local("chat/sent", { bot: "recipes", text: "dal for tonight" }));
+    s = chatReducer(s, local("ui/select", { bot: "home-meals" }));
+    expect(s.input).toBe("plan Tuesday");
+    s = chatReducer(s, local("ui/select", { bot: "recipes" }));
+    expect(s.input).toBe("");
+  });
+
+  it("takes back what this device kept, the open bot's in the box", () => {
+    let s = chatReducer(initialChat, local("ui/select", { bot: "recipes" }));
+    s = chatReducer(s, local("chat/texts", { texts: { recipes: "half typed", news: "later" } }));
+    expect(s.input).toBe("half typed");
+    expect(s.texts).toEqual({ news: "later" });
+    expect(draftsOf(s.texts, s.current, s.input)).toEqual({ news: "later", recipes: "half typed" });
   });
 });

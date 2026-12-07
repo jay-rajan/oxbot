@@ -81,8 +81,11 @@ export interface ChatState {
   /** Files waiting to be sent, per bot. */
   drafts: Readonly<Record<string, Chip[]>>;
   chipSeq: number;
-  /** The message box's text. */
+  /** The message box's text (the open bot's). */
   input: string;
+  /** What was typed in each other bot's box and not sent: back in the box
+   *  when that bot opens again, never in another's. */
+  texts: Readonly<Record<string, string>>;
   /** While dictating: the text before and after the cursor. */
   dictating: { before: string; after: string } | null;
   /** Where the cursor goes after dictation changed the box; `n` counts. */
@@ -107,6 +110,7 @@ export const initialChat: ChatState = {
   drafts: {},
   chipSeq: 0,
   input: "",
+  texts: {},
   dictating: null,
   caret: null,
   notice: null,
@@ -364,7 +368,17 @@ export function chatReducer(state: ChatState, action: Action): ChatState {
       const prev = state.current && state.bots[state.current];
       if (prev && state.current !== id) next = withBot(next, state.current as string, trim(prev));
       if (id) next = withBot(next, id, { ...chatOf(next, id), meters: id === state.current ? chatOf(next, id).meters : [] });
-      return { ...next, current: id };
+      if (id === state.current) return { ...next, current: id };
+      // Each bot keeps what was typed in its box: put away, and the newly
+      // opened one's back.
+      const texts = { ...state.texts };
+      if (state.current) {
+        if (state.input.trim()) texts[state.current] = state.input;
+        else delete texts[state.current];
+      }
+      const input = (id && texts[id]) || "";
+      if (id) delete texts[id];
+      return { ...next, current: id, texts, input, dictating: null };
     }
     case "chat/subscribed": {
       const bot = action.bot as string;
@@ -377,6 +391,17 @@ export function chatReducer(state: ChatState, action: Action): ChatState {
     }
     case "chat/input":
       return { ...state, input: action.text as string };
+    case "chat/texts": {
+      // Kept on this device from before: the open bot's goes in its box.
+      const kept = { ...((action.texts as Record<string, string>) ?? {}), ...state.texts };
+      const open = state.current;
+      if (open && kept[open] && !state.input) {
+        const input = kept[open] as string;
+        delete kept[open];
+        return { ...state, texts: kept, input };
+      }
+      return { ...state, texts: kept };
+    }
     case "chat/dictating":
       return { ...state, dictating: (action.at as ChatState["dictating"]) ?? null };
     case "chat/notice":

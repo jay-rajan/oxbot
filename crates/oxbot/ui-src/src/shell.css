@@ -42,9 +42,11 @@
     border: 0; background: none; color: var(--muted); font-family: inherit; font-size: var(--text-xs); padding: 0; cursor: pointer;
   }
   .phone-tab > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .phone-tab[aria-current="true"] { color: var(--ink); font-weight: var(--weight-mid); }
-  .phone-tab .avatar { width: 24px; height: 24px; display: grid; place-items: center; }
-  .phone-tab .avatar svg { width: 100%; height: 100%; }
+  /* The open one: its icon on a pill, its name in ink and bolder. */
+  .phone-tab[aria-current="true"] { color: var(--ink); font-weight: var(--weight-bold); }
+  .phone-tab .avatar { width: 56px; height: 30px; border-radius: 15px; display: grid; place-items: center; transition: background var(--fast) var(--ease); }
+  .phone-tab[aria-current="true"] .avatar { background: var(--selected); }
+  .phone-tab .avatar svg { width: 24px; height: 24px; }
   .phone-tab:not([aria-current="true"]) .avatar { opacity: .6; }
   .phone-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   /* Typing: the keyboard is up, so the bar steps aside for the message box. */

@@ -1,12 +1,12 @@
 /* The round red + (Fab.tsx): bottom right of its page, clear of the phone's
    home indicator. Its page is position: relative. */
-.fab-spot { position: absolute; right: var(--s-4); bottom: max(var(--s-4), env(safe-area-inset-bottom)); z-index: 2; }
+.fab-spot { position: absolute; right: var(--s-4); bottom: calc(max(var(--s-4), env(safe-area-inset-bottom)) + var(--s-5)); z-index: 2; }
 .fab.icon-button { width: 56px; height: 56px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow-pop); }
 .fab.icon-button:hover:not(:disabled) { background: var(--accent-hover); color: var(--accent-ink); }
 .fab.icon-button:active:not(:disabled) { background: var(--accent-pressed); }
 .fab.icon-button svg { width: 26px; height: 26px; }
 /* Room under a page's last row so the + never covers it. */
-.fab-room { height: calc(56px + var(--s-6)); }
+.fab-room { height: calc(56px + var(--s-6) + var(--s-5)); }
 
 /* A full-page "Add …" screen: a line about it, then big choices to tap. */
 .add-lead { margin: 0 0 var(--s-4); color: var(--muted); }
