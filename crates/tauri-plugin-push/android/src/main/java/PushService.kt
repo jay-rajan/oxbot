@@ -19,6 +19,12 @@ class PushService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // A silent push: the home has something new. The app catches up if
+        // it's running (in the background too); if not, it does on opening.
+        if (message.data["kind"] == "sync") {
+            PushPlugin.syncRequested()
+            return
+        }
         val shown = message.notification ?: return
         if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return
         PushPlugin.makeChannel(this)

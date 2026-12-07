@@ -51,6 +51,12 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
             instance?.send(JSObject().put("event", "token").put("token", token))
         }
 
+        /** A silent push asks for a catch-up (PushService). */
+        fun syncRequested() {
+            val plugin = instance ?: return
+            plugin.activity.runOnUiThread { plugin.send(JSObject().put("event", "sync")) }
+        }
+
         /** The channel, made once (Android 8+). */
         fun makeChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -207,6 +213,12 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
         } catch (e: Exception) {
             invoke.reject("The phone's settings couldn't be opened.")
         }
+    }
+
+    /** The catch-up is done (an iPhone needs to know; here nothing to do). */
+    @Command
+    fun syncDone(invoke: Invoke) {
+        invoke.resolve()
     }
 
     @Command

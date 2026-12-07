@@ -12,9 +12,13 @@ import UserNotifications
 //   OxbotPushToken (object: the token), OxbotPushTap (userInfo: bot, kind):
 //     from the app's piece, as they happen;
 //   OxbotPushAsk: from here, for the token and any tap from before;
-//   OxbotPushTapTaken: from here, a tap was handed on.
+//   OxbotPushTapTaken: from here, a tap was handed on;
+//   OxbotPushSync: from the app's piece, a silent push asks for a catch-up;
+//   OxbotPushSyncDone: from here, the catch-up is done.
 
 let tokenNote = Notification.Name("OxbotPushToken")
+let syncNote = Notification.Name("OxbotPushSync")
+let syncDoneNote = Notification.Name("OxbotPushSyncDone")
 let tapNote = Notification.Name("OxbotPushTap")
 let askNote = Notification.Name("OxbotPushAsk")
 let tapTakenNote = Notification.Name("OxbotPushTapTaken")
@@ -28,6 +32,8 @@ class PushPlugin: Plugin {
   private var waiting: [Invoke] = []
   private var watcher: Channel?
   private var pending: JsonObject?
+  /// A sync push that came before anyone watched (the app was started for it).
+  private var pendingSync = false
 
   override init() {
     super.init()
@@ -43,6 +49,9 @@ class PushPlugin: Plugin {
       let kind = note.userInfo?["kind"] as? String ?? ""
       center.post(name: tapTakenNote, object: nil)
       DispatchQueue.main.async { self?.send(["event": "tap", "bot": bot, "kind": kind]) }
+    }
+    center.addObserver(forName: syncNote, object: nil, queue: nil) { [weak self] _ in
+      DispatchQueue.main.async { self?.send(["event": "sync"]) }
     }
     center.post(name: askNote, object: nil)
   }
@@ -61,6 +70,8 @@ class PushPlugin: Plugin {
       watcher.send(event)
     } else if event["event"] as? String == "tap" {
       pending = event
+    } else if event["event"] as? String == "sync" {
+      pendingSync = true
     }
   }
 
@@ -71,6 +82,11 @@ class PushPlugin: Plugin {
       if let tap = self.pending {
         args.handler.send(tap)
         self.pending = nil
+      }
+      if self.pendingSync {
+        let sync: JsonObject = ["event": "sync"]
+        args.handler.send(sync)
+        self.pendingSync = false
       }
       invoke.resolve()
     }
@@ -191,6 +207,12 @@ extension PushPlugin {
     } else {
       photos()
     }
+  }
+
+  /// The catch-up for a sync push is done: the phone may put the app to sleep.
+  @objc public func syncDone(_ invoke: Invoke) {
+    NotificationCenter.default.post(name: syncDoneNote, object: nil)
+    invoke.resolve()
   }
 
   /// The app's page in the phone's Settings (camera, photos, notifications).

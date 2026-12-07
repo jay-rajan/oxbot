@@ -55,6 +55,9 @@ pub enum Event {
         /// The token.
         token: String,
     },
+    /// A silent push: the home has something new for this phone. The app
+    /// catches up, then calls [`sync_done`].
+    Sync,
 }
 
 /// The plugin's handle to its native part, kept as app state.
@@ -233,6 +236,17 @@ pub async fn open_app_settings<R: Runtime>(app: &AppHandle<R>) -> Result<(), Str
         let _ = app;
         Err("The phone's settings are for the phone app".to_owned())
     }
+}
+
+/// The catch-up for a [`Event::Sync`] is done: an iPhone puts the app back
+/// to sleep (and stops waiting for it).
+pub async fn sync_done<R: Runtime>(app: &AppHandle<R>) {
+    #[cfg(mobile)]
+    if let Ok(native) = native(app) {
+        let _ = native.0.run_mobile_plugin_async::<()>("syncDone", ()).await;
+    }
+    #[cfg(not(mobile))]
+    let _ = app;
 }
 
 /// Hears taps and new tokens from now on. A tap from before (the one that

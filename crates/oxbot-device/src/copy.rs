@@ -288,6 +288,19 @@ impl ChatCopy {
         Ok(())
     }
 
+    /// The newest event kept for each bot: where a catch-up starts from.
+    ///
+    /// # Errors
+    /// The file can't be read.
+    pub fn last_seqs(&self) -> Result<Vec<(String, u64)>, CopyError> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT bot, MAX(seq) FROM events GROUP BY bot")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        rows.map(|r| r.map(|(bot, seq)| (bot, u64::try_from(seq).unwrap_or(0))))
+            .collect()
+    }
+
     /// What to show while away from the home computer, in the order the page expects:
     /// hello, settings, people, sections, bots, each bot's events, then the
     /// reports kept (the page holds them until one is opened).
@@ -460,6 +473,25 @@ mod tests {
         assert!(replay[0].contains("\"bots\""));
         assert!(replay[1].contains("\"seq\":1"));
         assert!(replay[2].contains("\"seq\":2"));
+    }
+
+    #[test]
+    fn knows_where_each_bot_is_to_catch_up_from() {
+        let (_dir, mut copy) = copy();
+        copy.record(
+            &bots(&[("recipes", false, None), ("news", false, None)]),
+            NOW,
+        )
+        .unwrap();
+        copy.record(&event("recipes", 4, NOW, true), NOW).unwrap();
+        copy.record(&event("recipes", 7, NOW, false), NOW).unwrap();
+        copy.record(&event("news", 2, NOW, true), NOW).unwrap();
+        let mut seqs = copy.last_seqs().unwrap();
+        seqs.sort();
+        assert_eq!(
+            seqs,
+            vec![("news".to_owned(), 2), ("recipes".to_owned(), 7)]
+        );
     }
 
     #[test]

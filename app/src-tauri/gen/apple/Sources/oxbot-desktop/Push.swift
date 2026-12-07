@@ -7,7 +7,9 @@
 //   OxbotPushToken (object: the token), OxbotPushTap (userInfo: bot, kind):
 //     from here, as they happen;
 //   OxbotPushAsk: from the plugin, for the token and any tap from before;
-//   OxbotPushTapTaken: from the plugin, a tap was handed on.
+//   OxbotPushTapTaken: from the plugin, a tap was handed on;
+//   OxbotPushSync: from here, a silent push asks for a catch-up (the app
+//     has ~30 s in the background); OxbotPushSyncDone: from the plugin, done.
 //
 // Firebase needs GoogleService-Info.plist in the app, copied in by the build
 // scripts (scripts/ios-cloud-build.sh); without it there are no pushes and
@@ -22,12 +24,21 @@ private let tokenNote = Notification.Name("OxbotPushToken")
 private let tapNote = Notification.Name("OxbotPushTap")
 private let askNote = Notification.Name("OxbotPushAsk")
 private let tapTakenNote = Notification.Name("OxbotPushTapTaken")
+private let syncNote = Notification.Name("OxbotPushSync")
+private let syncDoneNote = Notification.Name("OxbotPushSyncDone")
+/// How long a catch-up may take before the phone is told it's done anyway
+/// (Apple allows about 30 s).
+private let syncLongest: TimeInterval = 25
 
 final class OxbotPush: NSObject, UNUserNotificationCenterDelegate, MessagingDelegate {
   static let shared = OxbotPush()
   private var token: String?
   /// A tap the plugin hasn't taken yet (the one that opened the app).
   private var pendingTap: [String: String]?
+  /// What to tell the phone when the catch-up is done (main thread only).
+  private var syncFinish: ((UIBackgroundFetchResult) -> Void)?
+  /// A sync push the plugin hasn't taken yet (the app was started for it).
+  private var pendingSync = false
 
   /// Before the app starts: everything else once it has launched.
   func start() {
@@ -39,6 +50,27 @@ final class OxbotPush: NSObject, UNUserNotificationCenterDelegate, MessagingDele
     center.addObserver(forName: tapTakenNote, object: nil, queue: nil) { _ in
       self.pendingTap = nil
     }
+    center.addObserver(forName: syncDoneNote, object: nil, queue: nil) { _ in
+      DispatchQueue.main.async { self.syncFinished() }
+    }
+  }
+
+  /// A silent push (`kind: sync`): the plugin catches up, then says done.
+  fileprivate func syncPushed(_ finish: @escaping (UIBackgroundFetchResult) -> Void) {
+    DispatchQueue.main.async {
+      self.syncFinish?(.noData)
+      self.syncFinish = finish
+      self.pendingSync = true
+      NotificationCenter.default.post(name: syncNote, object: nil)
+      DispatchQueue.main.asyncAfter(deadline: .now() + syncLongest) { self.syncFinished() }
+    }
+  }
+
+  private func syncFinished() {
+    pendingSync = false
+    let finish = syncFinish
+    syncFinish = nil
+    finish?(.newData)
   }
 
   private func launched() {
@@ -72,7 +104,19 @@ final class OxbotPush: NSObject, UNUserNotificationCenterDelegate, MessagingDele
     let failed: @convention(block) (AnyObject, UIApplication, NSError) -> Void = { _, _, error in
       NSLog("oxbot push: Apple refused to register: %@", error.localizedDescription)
     }
+    // A silent push: kind "sync" asks for a catch-up; anything else is done.
+    let pushed: @convention(block) (
+      AnyObject, UIApplication, NSDictionary, @escaping (UIBackgroundFetchResult) -> Void
+    ) -> Void = { _, _, info, finish in
+      if info["kind"] as? String == "sync" {
+        NSLog("oxbot push: a sync push: catching up")
+        OxbotPush.shared.syncPushed(finish)
+      } else {
+        finish(.noData)
+      }
+    }
     let pairs: [(Selector, Any, String)] = [
+      (#selector(UIApplicationDelegate.application(_:didReceiveRemoteNotification:fetchCompletionHandler:)), pushed, "v@:@@@?"),
       (#selector(UIApplicationDelegate.application(_:didRegisterForRemoteNotificationsWithDeviceToken:)), registered, "v@:@@"),
       (#selector(UIApplicationDelegate.application(_:didFailToRegisterForRemoteNotificationsWithError:)), failed, "v@:@@"),
     ]
@@ -92,6 +136,10 @@ final class OxbotPush: NSObject, UNUserNotificationCenterDelegate, MessagingDele
     }
     if let tap = pendingTap {
       NotificationCenter.default.post(name: tapNote, object: nil, userInfo: tap)
+    }
+    if pendingSync {
+      pendingSync = false
+      NotificationCenter.default.post(name: syncNote, object: nil)
     }
   }
 

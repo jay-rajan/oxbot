@@ -160,6 +160,7 @@ pub(super) fn start(app: &AppHandle) {
                         sync_token(&app, &device).await;
                     });
                 }
+                Event::Sync => super::catch_up::on_sync(&app),
             }
         })
         .await;

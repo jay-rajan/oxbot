@@ -4,6 +4,10 @@
 <dict>
 	<key>CFBundleDisplayName</key>
 	<string>Oxbot Family</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Oxbot uses the camera to scan pairing codes and to take photos you send to your bots.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
