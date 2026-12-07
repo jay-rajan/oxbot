@@ -76,6 +76,22 @@ document.addEventListener("visibilitychange", () => {
     if (document.hidden && held.changes() === 0 && store.getState().connection.status === "open") socket.park();
   }, PARK_AFTER_MS);
 });
+// The chat on screen, so the home sends its bot's live page pictures while
+// it browses (none in the background). Said again after a reconnect: the
+// home forgets it with the connection.
+let watched: string | null | undefined;
+const sayWatching = () => {
+  const s = store.getState();
+  const bot = !document.hidden && s.connection.status === "open" ? s.ui.current : null;
+  if (bot === watched) return;
+  if (s.connection.status !== "open") {
+    watched = undefined;
+    return;
+  }
+  if (socket.send({ type: "watch", bot })) watched = bot;
+};
+store.subscribe(sayWatching);
+document.addEventListener("visibilitychange", sayWatching);
 // On a phone, what's sent while the home computer sleeps or starts.
 const held = new Held();
 let heldWas = store.getState().connection.status;

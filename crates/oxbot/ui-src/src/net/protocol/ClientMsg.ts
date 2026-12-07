@@ -37,7 +37,11 @@ before_ms: number | null,
  * Most rows (default [`DEFAULT_NET_ROWS`], at most
  * [`MAX_NET_ROWS`]).
  */
-limit: number | null, } | { "type": "subscribe", 
+limit: number | null, } | { "type": "watch", 
+/**
+ * Bot id.
+ */
+bot: string | null, } | { "type": "subscribe", 
 /**
  * Bot id.
  */

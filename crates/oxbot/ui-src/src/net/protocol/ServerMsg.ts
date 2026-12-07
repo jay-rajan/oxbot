@@ -89,7 +89,23 @@ bot: string,
 /**
  * The new text.
  */
-text: string, } | { "type": "activity", 
+text: string, } | { "type": "peek", 
+/**
+ * Bot id.
+ */
+bot: string, 
+/**
+ * The page's address.
+ */
+url: string, 
+/**
+ * Its title.
+ */
+title: string, 
+/**
+ * A `data:image/jpeg;base64,…` URL.
+ */
+image: string, } | { "type": "activity", 
 /**
  * Bot id.
  */

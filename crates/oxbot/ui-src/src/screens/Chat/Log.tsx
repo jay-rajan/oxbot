@@ -132,6 +132,32 @@ function ReportCard({ e }: { e: Extract<BotEvent, { kind: "report" }> }) {
   );
 }
 
+/** The page a bot is browsing right now, refreshed every few seconds while
+ *  this chat is on screen: what it's doing, as it does it. Tap to see it
+ *  full screen. Gone when the turn ends (the reply takes its place). */
+function LivePeek({ peek }: { peek: { url: string; title: string; image: string } }) {
+  const [big, setBig] = useState(false);
+  let site = peek.url;
+  try {
+    site = new URL(peek.url).host.replace(/^www\./, "");
+  } catch {}
+  return (
+    <figure className="page-shot live-peek" aria-live="off">
+      <figcaption>
+        <span className="kicker">
+          <span className="live-dot" aria-hidden="true" /> Live
+        </span>
+        <span className="where">{peek.title || site}</span>
+        <span className="site">{site}</span>
+      </figcaption>
+      <button type="button" className="shot" aria-label="See the page it's on full screen" onClick={() => setBig(true)}>
+        <img src={peek.image} alt={`The page it's on now: ${peek.title || site}`} />
+      </button>
+      {big ? <PictureViewer src={peek.image} alt={`The page it's on now: ${peek.title || site}`} onClose={() => setBig(false)} /> : null}
+    </figure>
+  );
+}
+
 /** The signed-in page a bot ended a browsing turn on (a dashboard, a
  *  cart, a school report): what it read its answer from, which the person
  *  can't simply open from a link. Tap to see it full screen and zoom in. A device keeps only
@@ -455,6 +481,7 @@ export function Log() {
             <MdView text={b.draft} />
           </div>
         ) : null}
+        {b.busy && b.peek ? <LivePeek peek={b.peek} /> : null}
         {b.busy && !b.stream ? (
           <div className="typing">
             <span className="ttt"><Board /></span>

@@ -202,3 +202,17 @@ describe("each bot keeps what was typed in its box", () => {
     expect(draftsOf(s.texts, s.current, s.input)).toEqual({ news: "later", recipes: "half typed" });
   });
 });
+
+describe("the live page picture", () => {
+  const peek = { type: "peek" as const, bot: "shop", url: "https://www.walmart.ca/en/cart", title: "Cart", image: "data:image/jpeg;base64,AA" };
+  const ev = (seq: number, kind: BotEvent["kind"], extra: object = {}) =>
+    server({ type: "event", bot: "shop", seq, ts_ms: seq, kind, ...extra } as unknown as ServerMsg);
+  it("shows while the bot works, and goes when its turn ends", () => {
+    let s = run([ev(1, "user_message", { text: "fill my cart", files: [] }), server(peek)]);
+    expect(s.bots.shop?.peek?.title).toBe("Cart");
+    s = run([ev(2, "turn_done", { ok: true, duration_ms: 1 })], s);
+    expect(s.bots.shop?.peek).toBeNull();
+    s = run([server(peek)], s);
+    expect(s.bots.shop?.peek).toBeNull();
+  });
+});

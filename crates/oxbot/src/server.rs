@@ -1014,6 +1014,9 @@ struct Client {
     visible: std::collections::HashSet<String>,
     /// Bot id → last `seq` sent.
     subs: HashMap<String, u64>,
+    /// The bot whose chat this connection has on screen: it gets that
+    /// bot's live page pictures ([`ServerMsg::Peek`]).
+    watching: Option<String>,
     /// This connection's number (for dictation).
     conn: u64,
     /// The home computer owner (the home computer, or the home computer's person on their device): gets
@@ -1053,6 +1056,7 @@ impl Client {
             assistant,
             visible,
             subs: HashMap::new(),
+            watching: None,
             conn: 0,
             owner: false,
             setup_checked: None,
@@ -1110,6 +1114,9 @@ impl Client {
             ClientMsg::Subscribe { bot, since } => ClientMsg::Subscribe {
                 bot: self.inner(bot),
                 since,
+            },
+            ClientMsg::Watch { bot } => ClientMsg::Watch {
+                bot: bot.map(|b| self.inner(b)),
             },
             ClientMsg::OpenBot { bot, limit } => ClientMsg::OpenBot {
                 bot: self.inner(bot),
@@ -1281,6 +1288,17 @@ impl Client {
                 bot: self.outer(&bot)?,
                 text,
             },
+            ServerMsg::Peek {
+                bot,
+                url,
+                title,
+                image,
+            } => ServerMsg::Peek {
+                bot: self.outer(&bot)?,
+                url,
+                title,
+                image,
+            },
             ServerMsg::Browser { bot, state } => ServerMsg::Browser {
                 bot: self.outer(&bot)?,
                 state,
@@ -1418,6 +1436,8 @@ async fn connection(
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     // Dictation stops with the connection that started it.
     let _dictation = StopDictation(Arc::clone(&state.dictation), conn);
+    // Nor does it watch a chat any more once it's gone.
+    let _watching = StopWatching(Arc::clone(&state.hub), conn);
     serve_client(
         socket,
         &state,
@@ -1577,6 +1597,15 @@ fn usage_now(state: &AppState) -> Vec<ServerMsg> {
         .collect()
 }
 
+/// Forgets the chat a connection watched when it ends.
+struct StopWatching(Arc<Hub>, u64);
+
+impl Drop for StopWatching {
+    fn drop(&mut self) {
+        self.0.watch(self.1, None);
+    }
+}
+
 /// Stops a connection's dictation when it ends.
 struct StopDictation(Arc<crate::dictation::Dictation>, u64);
 
@@ -1710,6 +1739,16 @@ async fn handle(
         },
         ClientMsg::Subscribe { .. } | ClientMsg::OpenBot { .. } | ClientMsg::Older { .. } => {
             handle_history(msg, state, client)
+        }
+        // The chat on screen: its bot's live page pictures come here.
+        ClientMsg::Watch { bot } => {
+            let bot = bot.filter(|b| client.sees(b));
+            client.watching.clone_from(&bot);
+            state.hub.watch(
+                client.conn,
+                bot.and_then(|b| oxbot_core::BotId::new(b).ok()),
+            );
+            Vec::new()
         }
         ClientMsg::Cancel { bot } => match state.hub.bot_for(&bot, &viewer) {
             Ok(_) => reply(state.hub.cancel(&bot).await),
@@ -2894,6 +2933,10 @@ fn forward(msg: ServerMsg, client: &mut Client) -> Option<ServerMsg> {
             Some(ServerMsg::Event(e))
         }
         ServerMsg::Delta { ref bot, .. } => client.subs.contains_key(bot).then_some(msg),
+        // A live page picture: only to a connection with that chat on screen.
+        ServerMsg::Peek { ref bot, .. } => {
+            (client.watching.as_deref() == Some(bot.as_str()) && client.sees(bot)).then_some(msg)
+        }
         // A bot's rules also go only to those who may manage it: see
         // [`for_viewer`].
         ServerMsg::AllowRules { ref bot, .. } if client.sees(bot) => Some(msg),
@@ -3285,6 +3328,24 @@ mod tests {
         );
         assert!(forward(event("a", 3), &mut client).is_some());
         assert_eq!(client.subs["a"], 3);
+    }
+
+    #[test]
+    fn a_live_page_picture_goes_only_to_the_chat_on_screen() {
+        let mut client = Client::new(
+            Viewer::home_computer("Jay"),
+            &[info("shop", None, false), info("news", None, false)],
+        );
+        let peek = |bot: &str| ServerMsg::Peek {
+            bot: bot.to_owned(),
+            url: "https://www.walmart.ca/en/cart".to_owned(),
+            title: "Cart".to_owned(),
+            image: "data:image/jpeg;base64,AA".to_owned(),
+        };
+        assert!(forward(peek("shop"), &mut client).is_none(), "no chat on screen");
+        client.watching = Some("shop".to_owned());
+        assert!(forward(peek("shop"), &mut client).is_some());
+        assert!(forward(peek("news"), &mut client).is_none(), "another bot's");
     }
 
     #[test]

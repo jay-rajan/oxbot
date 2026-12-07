@@ -264,6 +264,7 @@ impl View {
             | ServerMsg::Devices { .. }
             | ServerMsg::Door(_)
             | ServerMsg::Activity { .. }
+            | ServerMsg::Peek { .. }
             | ServerMsg::Browser { .. }
             | ServerMsg::BotCreated(_)
             | ServerMsg::Settings(_)

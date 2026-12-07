@@ -95,6 +95,14 @@ pub enum ClientMsg {
         #[serde(default)]
         limit: Option<u32>,
     },
+    /// This connection has `bot`'s chat on screen now (`None`: none, or the
+    /// app went to the background): it gets that bot's live page pictures
+    /// ([`ServerMsg::Peek`]) while it browses.
+    Watch {
+        /// Bot id.
+        #[serde(default)]
+        bot: Option<String>,
+    },
     /// Start receiving a bot's events. The server first replays stored events
     /// with `seq > since`, then streams new ones. If more than [`MAX_PAGE`]
     /// were missed, it sends one [`ServerMsg::History`] of the latest page
@@ -1472,6 +1480,20 @@ pub enum ServerMsg {
         bot: String,
         /// The new text.
         text: String,
+    },
+    /// The page a bot is browsing now, for whoever has its chat on screen
+    /// ([`ClientMsg::Watch`]): every few seconds while it browses for
+    /// someone (not a schedule's run). Not stored; never a sign-in or
+    /// payment page.
+    Peek {
+        /// Bot id.
+        bot: String,
+        /// The page's address.
+        url: String,
+        /// Its title.
+        title: String,
+        /// A `data:image/jpeg;base64,…` URL.
+        image: String,
     },
     /// What a bot is doing right now, for a live "Working…" line. Not
     /// stored; cleared by the turn's [`EventKind::TurnDone`].

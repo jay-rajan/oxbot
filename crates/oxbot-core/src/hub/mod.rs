@@ -47,6 +47,7 @@ mod net_log;
 mod notes;
 mod pace;
 mod people;
+mod peek;
 mod plans;
 mod profiles;
 mod ready;
@@ -381,6 +382,10 @@ pub struct Hub {
     me: std::sync::Weak<Hub>,
     approvals: WaitingApprovals,
     sign_ins: Waiting<SignInRequest, bool>,
+    /// Which bot's chat each connection has on screen (see [`peek`]).
+    watching: std::sync::Mutex<HashMap<u64, BotId>>,
+    /// Bots whose live page pictures are being sent now.
+    peeking: std::sync::Mutex<std::collections::HashSet<BotId>>,
     next_id: AtomicU64,
     /// Bots whose session is being started (which can take a while the
     /// first time, while the browser tool installs).
@@ -506,6 +511,8 @@ impl Hub {
             notices_closed: std::sync::Mutex::new(HashSet::new()),
             approvals: std::sync::Mutex::new(BTreeMap::new()),
             sign_ins: std::sync::Mutex::new(BTreeMap::new()),
+            watching: std::sync::Mutex::default(),
+            peeking: std::sync::Mutex::default(),
             next_id: AtomicU64::new(1),
             updates,
             seqs,

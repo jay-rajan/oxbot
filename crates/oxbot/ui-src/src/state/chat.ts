@@ -41,6 +41,9 @@ export interface BotChat {
   draft: string | null;
   /** What it's doing, e.g. "Working…". */
   activity: string | null;
+  /** The page it's browsing now, as the home last sent it while this chat
+   *  was on screen (never kept; gone when the turn ends). */
+  peek: { url: string; title: string; image: string } | null;
   /** Meters shown in the open chat, each after the event it came after. */
   meters: { after: number; meter: Meter }[];
   /** Counts history pages received (the screen pages back after each). */
@@ -136,6 +139,7 @@ export function newBotChat(): BotChat {
     stream: null,
     draft: null,
     activity: null,
+    peek: null,
     meters: [],
     histN: 0,
   };
@@ -167,10 +171,10 @@ function withBot(state: ChatState, bot: string, b: BotChat): ChatState {
 /** What a stored event says about the bot's state (and the files it took). */
 function applyEvent(state: ChatState, b: BotChat, e: BotEvent): { state: ChatState; b: BotChat } {
   if (e.kind === "user_message") {
-    b = { ...b, busy: true, activity: "Working…" };
+    b = { ...b, busy: true, activity: "Working…", peek: null };
     if (e.files?.length) state = filesSent(state, e.bot, e.files);
   }
-  if (e.kind === "turn_done") b = { ...b, busy: false, activity: null, draft: null };
+  if (e.kind === "turn_done") b = { ...b, busy: false, activity: null, draft: null, peek: null };
   if (e.kind === "assistant_message") b = { ...b, stream: null, draft: null };
   return { state, b };
 }
@@ -288,6 +292,12 @@ function onServer(state: ChatState, msg: ServerMsg): ChatState {
     case "delta": {
       const b = chatOf(state, msg.bot);
       return withBot(state, msg.bot, { ...b, stream: (b.stream ?? "") + msg.text, draft: null });
+    }
+    case "peek": {
+      // Only while it works: a late picture after the turn ended is dropped.
+      const b = chatOf(state, msg.bot);
+      if (!b.busy) return state;
+      return withBot(state, msg.bot, { ...b, peek: { url: msg.url, title: msg.title, image: msg.image } });
     }
     case "activity": {
       const b = chatOf(state, msg.bot);

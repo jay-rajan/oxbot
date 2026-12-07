@@ -63,6 +63,12 @@
   display: flex; flex-direction: column; gap: var(--s-3);
   padding: var(--s-5) max(var(--s-5), env(safe-area-inset-right)) var(--s-4) var(--s-5);
 }
+/* The page a bot is browsing now: a smaller live picture with a pulsing dot. */
+.live-peek { max-width: min(420px, 85%); }
+.live-peek .live-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 4px; vertical-align: 1px; animation: live-pulse 1.4s ease-in-out infinite; }
+@keyframes live-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .live-peek .live-dot { animation: none; } }
+
 /* A message opened from elsewhere (a Meal Plan recipe): marked a moment. */
 .msg.jumped { animation: jumped 2.6s ease-out; }
 @keyframes jumped { 0%, 40% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
