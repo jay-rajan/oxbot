@@ -1,5 +1,5 @@
 name = "Chat: a down arrow back to the latest"
-about = "Scrolled well up in a chat, a round down arrow shows at the foot of it; a new message while away puts a dot on it; tapping it goes back to the latest and it goes away."
+about = "Scrolled well up in a chat, a round down arrow shows at the foot of it, in the middle; a new message while away puts a dot on it; tapping it goes back to the latest and it goes away."
 covers = ["crates/oxbot/ui-src/src/screens/Chat/**"]
 
 [[step]]
