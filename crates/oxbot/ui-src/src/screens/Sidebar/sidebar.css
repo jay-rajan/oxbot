@@ -42,7 +42,7 @@
   margin: 0 calc(-1 * var(--s-1)); padding: 0 calc(var(--s-1) + var(--s-2));
 }
 .bots .note-text { padding: var(--s-2); overflow-wrap: anywhere; }
-.bots .new-section { align-self: flex-start; margin-top: var(--s-1); }
+.bots .new-section { align-self: flex-start; margin-bottom: var(--s-1); }
 
 .group { display: flex; flex-direction: column; gap: 2px; border-radius: var(--r-md); }
 .group + .group { margin-top: var(--s-3); }

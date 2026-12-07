@@ -221,6 +221,17 @@ export function BotList({
       onDragEnd={endDrag}
       onScroll={() => closeMenu()}
     >
+      {/* On top of the list, so it is found without scrolling past every bot. */}
+      {side.groupBy === "sections" && !searching ? (
+        <Button
+          kind="quiet"
+          size="sm"
+          className="new-section"
+          onClick={() => askName({ title: "New section", value: "", max: 40, done: (name) => send({ type: "create_section", name, bot: null }) })}
+        >
+          + New section
+        </Button>
+      ) : null}
       {groups.map((g, n) => {
         const open = searching || !side.collapsed.includes(g.key);
         const titleId = `groupTitle${n}`;
@@ -278,16 +289,6 @@ export function BotList({
         );
       })}
       {searching && groups.length === 0 ? <Note>{`No bot called “${side.query.trim()}”.`}</Note> : null}
-      {side.groupBy === "sections" && !searching ? (
-        <Button
-          kind="quiet"
-          size="sm"
-          className="new-section"
-          onClick={() => askName({ title: "New section", value: "", max: 40, done: (name) => send({ type: "create_section", name, bot: null }) })}
-        >
-          + New section
-        </Button>
-      ) : null}
     </nav>
   );
 }
