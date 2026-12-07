@@ -148,8 +148,10 @@ enum Wire {
     /// The home computer is asleep and the link wasn't asked to wake it: the
     /// page shows the phone's copies until the person sends something.
     Asleep,
-    /// Waking the home computer first (a cloud home asleep): it takes a while.
-    Waking,
+    /// Waking the home computer first (a cloud home asleep): it takes a
+    /// while. `updates`: this phone missed something there (accounts says),
+    /// so the page shows that it's updating.
+    Waking { updates: bool },
     /// Records being copied to this phone: `done` of `total`.
     Records { done: usize, total: usize },
     /// Connected to the home computer.
@@ -765,16 +767,17 @@ async fn device_open(
     };
     show_kept(&app, &device, &paired.person, &events);
     let asleep = oxbot_device::needs_wake(&paired.home_computer);
-    // Not asked to wake it: only if this phone missed something there
-    // (accounts says, without waking it), to catch up.
-    let catch_up = asleep
-        && !wake.unwrap_or(true)
+    // Whether this phone missed something there (accounts says, without
+    // waking it): the page says it's updating; and not asked to wake it,
+    // the home is woken only then, to catch up.
+    let missed = asleep
         && oxbot_device::missed_anything(&paired.home_computer)
             .await
             .unwrap_or_else(|err| {
                 tracing::info!(%err, "couldn't ask whether this phone missed anything");
                 false
             });
+    let catch_up = !wake.unwrap_or(true) && missed;
     if catch_up {
         tracing::info!("this phone missed something: waking the home computer to catch up");
     }
@@ -788,7 +791,7 @@ async fn device_open(
     let sleeps = paired.home_computer.wake.is_some();
     tauri::async_runtime::spawn(async move {
         if asleep {
-            let _ = events.send(Wire::Waking);
+            let _ = events.send(Wire::Waking { updates: missed });
         }
         let socket = match oxbot_device::connect(&paired).await {
             Ok((host, socket)) => {

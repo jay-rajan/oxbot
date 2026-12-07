@@ -20,6 +20,7 @@ import { BotPage } from "./screens/BotPage/BotPage";
 import { ExploreDialog } from "./screens/Explore/ExploreDialog";
 import { Tour } from "./components/Tour";
 import { MediaAsk } from "./components/MediaAsk";
+import { Updating } from "./components/Updating";
 import { PushAsk } from "./components/PushAsk";
 import { FileDialog } from "./screens/Notes/FileDialog";
 import { NOTES_BOT } from "./screens/Chat/actions";
@@ -67,6 +68,7 @@ export function App() {
       <CaseDialog />
       <CompareDialog />
       <PiecesDialog />
+      <Updating />
       <Toast />
     </>
   );

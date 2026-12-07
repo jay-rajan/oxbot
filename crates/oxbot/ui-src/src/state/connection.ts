@@ -14,6 +14,9 @@ export interface ConnectionState {
   /** Other changes made on a phone while it slept, waiting to go (sending
    *  them woke it; see net/held.ts). */
   heldChanges: number;
+  /** New things are on their way from the home (a phone that missed some,
+   *  waking it): the top of the screen says "Updating…" until they're in. */
+  updating: boolean;
   /** The server's name, e.g. the Mac's name; empty until `hello`. */
   serverName: string;
   serverVersion: string;
@@ -27,6 +30,7 @@ export const initialConnection: ConnectionState = {
   everConnected: false,
   sendWhenOpen: false,
   heldChanges: 0,
+  updating: false,
   serverName: "",
   serverVersion: "",
   startedMs: null,
@@ -68,11 +72,17 @@ export function connectionReducer(
     const n = typeof action.n === "number" ? action.n : 0;
     return n === state.heldChanges ? state : { ...state, heldChanges: n };
   }
+  if (action.kind === "local" && action.type === "connection/updating") {
+    const on = action.on === true;
+    return on === state.updating ? state : { ...state, updating: on };
+  }
   if (action.kind !== "status") return state;
   if (action.status === state.status) return state;
   return {
     ...state,
     status: action.status,
     everConnected: state.everConnected || action.status === "open",
+    // Nothing's coming while it's off.
+    updating: state.updating && (action.status === "open" || action.status === "waking" || action.status === "connecting"),
   };
 }

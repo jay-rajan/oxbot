@@ -1,3 +1,4 @@
+import { local } from "./store";
 import { describe, expect, it } from "vitest";
 import type { AppSettings, ServerMsg } from "../net/protocol";
 import { connectionReducer, initialConnection } from "./connection";
@@ -70,5 +71,18 @@ describe("connection reducer", () => {
     expect(
       connectionReducer(initialConnection, server({ type: "bots", bots: [] })),
     ).toBe(initialConnection);
+  });
+
+  it("says it's updating while new things come, and stops when the link goes", () => {
+    let s = connectionReducer(initialConnection, local("connection/updating", { on: true }));
+    expect(s.updating).toBe(true);
+    s = connectionReducer(s, { kind: "status", status: "waking" });
+    expect(s.updating).toBe(true);
+    s = connectionReducer(s, { kind: "status", status: "open" });
+    expect(s.updating).toBe(true);
+    s = connectionReducer(s, local("connection/updating", { on: false }));
+    expect(s.updating).toBe(false);
+    s = connectionReducer(connectionReducer(s, local("connection/updating", { on: true })), { kind: "status", status: "asleep" });
+    expect(s.updating).toBe(false);
   });
 });

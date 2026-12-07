@@ -44,6 +44,7 @@ const socket = connect({
   // A phone in the background can't reach the network anyway: wait until
   // it's opened again (visibilitychange below) instead of draining battery.
   holdRetries: () => Boolean(device) && document.hidden,
+  onUpdates: () => store.dispatch(local("connection/updating", { on: true })),
 });
 window.addEventListener("online", () => socket.reconnectNow());
 // In the background a while, it hangs up: a connection nobody looks at
@@ -64,7 +65,14 @@ document.addEventListener("visibilitychange", () => {
 // On a phone, what's sent while the home computer sleeps or starts.
 const held = new Held();
 let heldWas = store.getState().connection.status;
+// "Updating…" goes once the home's catch-up has had a moment to arrive.
+const UPDATED_AFTER_MS = 2500;
+let updatedTimer: ReturnType<typeof setTimeout> | undefined;
 socket.onStatus((status) => {
+  clearTimeout(updatedTimer);
+  if (status === "open" && store.getState().connection.updating) {
+    updatedTimer = setTimeout(() => store.dispatch(local("connection/updating", { on: false })), UPDATED_AFTER_MS);
+  }
   const was = heldWas;
   heldWas = status;
   store.dispatch({ kind: "status", status });

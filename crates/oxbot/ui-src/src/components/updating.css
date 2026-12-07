@@ -1,0 +1,25 @@
+/* A pill at the top, below the phone's status bar: it never covers more
+   than a sliver, and taps go through to what's under it. */
+.updating-pill {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  left: 50%;
+  transform: translate(-50%, -8px);
+  z-index: 60;
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 12.5px;
+  font-weight: 500;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.updating-pill.on {
+  opacity: 0.92;
+  transform: translate(-50%, 0);
+}
+@media (prefers-reduced-motion: reduce) {
+  .updating-pill { transition: none; }
+}
