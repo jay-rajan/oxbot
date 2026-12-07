@@ -1,0 +1,26 @@
+name = "Chat: a down arrow back to the latest"
+about = "Scrolled well up in a chat, a round down arrow shows at the foot of it; a new message while away puts a dot on it; tapping it goes back to the latest and it goes away."
+covers = ["crates/oxbot/ui-src/src/screens/Chat/**"]
+
+[[step]]
+click = "Recipes"
+[[step]]
+expect = "Red lentil dal"
+note = "The seeded chat shows, at the bottom: no arrow"
+[[step]]
+expect_js = "!document.getElementById('toLatest')"
+[[step]]
+expect_js = "(() => { const log = document.getElementById('log'); const pad = document.createElement('div'); pad.id = 'e2ePad'; pad.style.minHeight = '3000px'; pad.style.flex = 'none'; log.prepend(pad); log.scrollTop = 0; log.dispatchEvent(new Event('scroll')); return true; })()"
+note = "A long chat (tall space above), read from the top"
+[[step]]
+expect_js = "!!document.getElementById('toLatest')"
+shot = "arrow"
+note = "The arrow shows, without a dot"
+[[step]]
+expect_js = "!document.querySelector('.to-latest-dot')"
+[[step]]
+click = "Go to the latest"
+[[step]]
+expect_js = "(() => { const log = document.getElementById('log'); return log.scrollHeight - log.scrollTop - log.clientHeight < 40 && !document.getElementById('toLatest'); })()"
+timeout_ms = 3000
+note = "Back at the latest; the arrow is gone"

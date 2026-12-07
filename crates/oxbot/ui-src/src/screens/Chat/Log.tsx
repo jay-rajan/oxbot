@@ -311,6 +311,11 @@ export function Log() {
   // they scroll up to read, it stays where they are.
   const atBottom = useRef(true);
   const fromBottom = useRef(0);
+  // Scrolled well up: a down arrow takes them back to the latest, with a
+  // dot when something new came in meanwhile.
+  const [away, setAway] = useState(false);
+  const [unseen, setUnseen] = useState(false);
+  const seenCount = useRef(0);
   const shown = useRef<{ bot: string | null; firstSeq: number }>({ bot: null, firstSeq: 0 });
 
   const people = peopleList.length ? Object.fromEntries(peopleList.map((p) => [p.name, p.color])) : EMPTY_PEOPLE;
@@ -328,7 +333,11 @@ export function Log() {
   const scrollDown = useCallback((force = false) => {
     const log = ref.current;
     if (!log) return;
-    if (force || atBottom.current) { log.scrollTop = log.scrollHeight; atBottom.current = true; }
+    if (force || atBottom.current) {
+      log.scrollTop = log.scrollHeight;
+      atBottom.current = true;
+      setAway(false);
+    }
     fromBottom.current = log.scrollHeight - log.scrollTop;
   }, []);
 
@@ -351,6 +360,18 @@ export function Log() {
     fromBottom.current = log.scrollHeight - log.scrollTop;
   });
 
+  // Something new while scrolled up: the arrow gets its dot.
+  const count = b.events.length + (b.stream ? 1 : 0);
+  useEffect(() => {
+    if (!away) {
+      seenCount.current = count;
+      setUnseen(false);
+    } else if (count > seenCount.current) setUnseen(true);
+  }, [away, count]);
+  useEffect(() => {
+    if (current) setAway(false);
+  }, [current]);
+
   // After a history page for the open chat: page back if near the top.
   useEffect(() => {
     if (!current || !b.histN) return;
@@ -370,7 +391,9 @@ export function Log() {
   const onScroll = () => {
     const log = ref.current;
     if (!log) return;
-    atBottom.current = log.scrollHeight - log.scrollTop - log.clientHeight < 160;
+    const below = log.scrollHeight - log.scrollTop - log.clientHeight;
+    atBottom.current = below < 160;
+    setAway(below > 400);
     fromBottom.current = log.scrollHeight - log.scrollTop;
     maybeLoadOlder(app, log);
   };
@@ -417,10 +440,29 @@ export function Log() {
     );
   }
 
+  const toLatest = () => {
+    const log = ref.current;
+    if (!log) return;
+    atBottom.current = true;
+    setAway(false);
+    const smooth = !globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    log.scrollTo({ top: log.scrollHeight, behavior: smooth ? "smooth" : "auto" });
+  };
+
   return (
     // biome-ignore lint: a picture finishing loading scrolls the chat (load doesn't bubble)
     <div className="log" id="log" aria-live="polite" ref={ref} onScroll={onScroll} onLoadCapture={() => scrollDown()}>
       {body}
+      {away && current ? (
+        <div className="to-latest">
+          <button type="button" id="toLatest" className="to-latest-btn" aria-label={unseen ? "New messages: go to the latest" : "Go to the latest"} title="Go to the latest" onClick={toLatest}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 5v14M6 13l6 6 6-6" />
+            </svg>
+            {unseen ? <span className="to-latest-dot" /> : null}
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
