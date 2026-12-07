@@ -267,13 +267,13 @@ in Secret Manager (oxbot-platform).
   **Oxbot Family** (`ai.laughtr.oxbot`, app 4975890871343131206). Testing →
   Internal testing → list "Family testers" (up to 100 Google accounts).
   Testers join at https://play.google.com/apps/internaltest/4701298514951054918
-  (only accounts on the list). Version codes used: 1 (1.0, Nov 21), 2 (1.0.1), 3–5 (1.0.2), 6 (1.0.3), 7 (1.0.4, Dec 5: closed testing).
+  (only accounts on the list). Version codes used: 1 (1.0, Nov 21), 2 (1.0.1), 3–5 (1.0.2), 6 (1.0.3), 7 (1.0.4, Dec 5: closed testing), 8 (1.0.5, Dec 7).
 - **Apple:** individual team "Jayadev Rajan" (3P46AD5J2K). App Store
   Connect app **Oxbot Family** (`ai.laughtr.oxbot`, Apple ID 6841252254, SKU
   oxbot-family); its App ID is registered in Certificates, Identifiers &
   Profiles (explicit; the debug builds use the wildcard `*`). TestFlight
   builds: Tauri numbers them `<bundleVersion>.<build>` (`1.1` for build 1),
-  so the next upload is build 2 (`1.2`). Uploaded: 1.0.1 (1.1), 1.0.2 (builds 2–4), 1.0.3 (5); next: 1.0.4 (6). Internal
+  so the next upload is build 2 (`1.2`). Uploaded: 1.0.1 (1.1), 1.0.2 (builds 2–4), 1.0.3 (5); 1.0.4 (6), 1.0.5 (7, Dec 7; its name becomes "Oxbot: The Family Assistant"); next: 8. Internal
   group "Laughtr team" (automatic distribution; the account holder);
   Test Information has the description, feedback email support@laughtr.ai
   and the privacy URL. The old app
