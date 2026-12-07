@@ -44,7 +44,7 @@ export function App() {
   return (
     <>
       {/* A Home view sits beside the chat on a wide screen (calendar.css). */}
-      <div className={page === "chat" ? "app" : `app home mode-${mode}${aiOff ? " ai-off" : ""}`}>
+      <div className={page === "chat" ? "app" : `app home mode-${mode} page-${page}${aiOff ? " ai-off" : ""}`}>
         <Sidebar />
         {page === "calendar" ? <CalendarView /> : null}
         {page === "notes" ? <NotesView /> : null}
