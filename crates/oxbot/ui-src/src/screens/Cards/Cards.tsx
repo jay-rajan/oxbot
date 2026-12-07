@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { FLAT, panFrom, pinchFrom, toggleAt, toPage, type View } from "./zoom";
 import { useApp, useSel } from "../../app/context";
 import { Banner, Button, type ButtonKind, Card, Checkbox, cx, Field, Input, Select, TextArea, vars } from "../../components/ui";
-import type { Answer, ClientMsg, ScheduleEdit, SignInInput } from "../../net/protocol";
+import type { Answer, ClientMsg, ScheduleEdit, SignInField, SignInInput } from "../../net/protocol";
 import {
   type CardApproval,
   type CardSignIn,
@@ -218,6 +218,35 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
     setText("");
   };
   const zoomed = view.s > 1;
+  // Typing into whatever is tapped on the page, and its keys.
+  const typeOnPage = (
+    <>
+      <div className="signin-type">
+          <Input
+            id={`signin-text-${id}`}
+            value={text}
+            placeholder="Tap a field above, then type here"
+            autoComplete="off"
+            enterKeyHint="send"
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                sendText();
+              }
+            }}
+          />
+          <Btn label="Send" kind="primary" onClick={sendText} />
+        </div>
+        <div className="signin-keys">
+          <Btn label="Type only" kind="quiet" onClick={typeOnly} />
+          <Btn label="Tab" kind="quiet" onClick={() => input({ kind: "key", key: "Tab" })} />
+          <Btn label="⌫" kind="quiet" onClick={() => input({ kind: "key", key: "Backspace" })} />
+          <Btn label="▲" kind="quiet" onClick={() => input({ kind: "scroll", dy: -400 })} />
+          <Btn label="▼" kind="quiet" onClick={() => input({ kind: "scroll", dy: 400 })} />
+        </div>
+    </>
+  );
   return (
     <div className={cx("signin-view", full && "full")}>
       {frame ? (
@@ -281,30 +310,17 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
           Opening a sign-in window…
         </div>
       )}
-      <div className="signin-type">
-        <Input
-          id={`signin-text-${id}`}
-          value={text}
-          placeholder="Tap a field above, then type here"
-          autoComplete="off"
-          enterKeyHint="send"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              sendText();
-            }
-          }}
-        />
-        <Btn label="Send" kind="primary" onClick={sendText} />
-      </div>
-      <div className="signin-keys">
-        <Btn label="Type only" kind="quiet" onClick={typeOnly} />
-        <Btn label="Tab" kind="quiet" onClick={() => input({ kind: "key", key: "Tab" })} />
-        <Btn label="⌫" kind="quiet" onClick={() => input({ kind: "key", key: "Backspace" })} />
-        <Btn label="▲" kind="quiet" onClick={() => input({ kind: "scroll", dy: -400 })} />
-        <Btn label="▼" kind="quiet" onClick={() => input({ kind: "scroll", dy: 400 })} />
-      </div>
+      {frame?.fields?.length ? <SignInForm key={frame.url} fields={frame.fields} url={frame.url} input={input} /> : null}
+      {/* With the page's own boxes above, tapping and typing on the page is
+          for what they don't cover (a picture to tap, a code elsewhere). */}
+      {frame?.fields?.some((f) => f.kind !== "remember") ? (
+        <details className="signin-more">
+          <summary>Tap and type on the page instead</summary>
+          {typeOnPage}
+        </details>
+      ) : (
+        typeOnPage
+      )}
       {/* Full screen covers the card: its answers are here too, always in
           sight at the bottom. */}
       {full ? (
@@ -314,6 +330,76 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** The site's name from a page's address ("walmart.ca"). */
+function siteOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "the site";
+  }
+}
+
+const FIELD_NAME: Record<string, string> = { username: "Email or username", password: "Password", code: "Code" };
+
+/** The page's sign-in boxes as the device's own fields: typed here, sent
+ *  into those boxes on the page, then the form. A password manager can
+ *  fill them. The site's own "remember me" as a tick, set on the page as
+ *  chosen. */
+function SignInForm({ fields, url, input }: { fields: SignInField[]; url: string; input: (i: SignInInput) => void }) {
+  const boxes = fields.filter((f) => f.kind !== "remember");
+  const remember = fields.find((f) => f.kind === "remember");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [keep, setKeep] = useState(true);
+  const site = siteOf(url);
+  if (!boxes.length) return null;
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    for (const f of boxes) {
+      const v = values[f.id];
+      if (v) input({ kind: "fill", field: f.id, text: v });
+    }
+    if (remember && keep !== remember.checked) input({ kind: "check", field: remember.id, on: keep });
+    const last = boxes[boxes.length - 1];
+    if (last) input({ kind: "submit", field: last.id });
+    setValues({});
+  };
+  return (
+    <form className="signin-form" onSubmit={submit} autoComplete="on">
+      {boxes.map((f) => (
+        <Field key={f.id} label={f.label || FIELD_NAME[f.kind] || "Text"}>
+          <Input
+            id={`signin-${f.kind}-${f.id.replace(/\W/g, "-")}`}
+            name={f.kind}
+            type={f.kind === "password" ? "password" : "text"}
+            autoComplete={f.kind === "password" ? "current-password" : f.kind === "code" ? "one-time-code" : "username"}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            inputMode={f.kind === "username" && /mail/i.test(f.label) ? "email" : undefined}
+            placeholder={f.filled ? "Already filled on the page: type to replace" : undefined}
+            value={values[f.id] ?? ""}
+            onChange={(e) => {
+              const v = e.target.value;
+              setValues((all) => ({ ...all, [f.id]: v }));
+            }}
+          />
+        </Field>
+      ))}
+      {remember ? (
+        <Checkbox checked={keep} onChange={() => setKeep((k) => !k)}>
+          {`Keep me signed in on ${site} (the site's own “${remember.label || "Remember me"}”)`}
+        </Checkbox>
+      ) : null}
+      <Button kind="primary" type="submit">
+        Sign in
+      </Button>
+      <p className="signin-private">
+        {`What you type goes only to your family's home computer, straight into ${site}. The AI never sees it, and oxbot doesn't keep it.`}
+      </p>
+    </form>
   );
 }
 

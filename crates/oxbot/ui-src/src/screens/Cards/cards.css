@@ -80,6 +80,13 @@
 @keyframes signin-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .signin-spin { animation: none; } }
 .signin-again { border-color: var(--danger); color: var(--danger); }
+/* The page's own sign-in boxes as fields here (a password manager fills
+   them), the site's "remember me", Sign in, and where it all goes. */
+.signin-form { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.signin-form .btn { justify-self: start; }
+.signin-private { margin: 0; font-size: var(--text-xs); color: var(--muted); }
+.signin-more > summary { cursor: pointer; font-size: var(--text-sm); color: var(--muted); padding: 4px 0; }
+.signin-more[open] { display: grid; gap: 8px; }
 .signin-type { display: flex; gap: 6px; align-items: center; }
 .signin-type input { flex: 1 1 auto; min-width: 0; }
 .signin-keys { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }

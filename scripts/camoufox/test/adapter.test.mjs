@@ -514,3 +514,61 @@ test(
     assert.match(adapter.page().url(), /#inbox\/a1$/);
   },
 );
+
+test(
+  "a sign-in page's boxes are found, filled, ticked and sent without reading them",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-fields-"));
+    let posted = "";
+    const server = createServer((req, res) => {
+      if (req.method === "POST") {
+        let body = "";
+        req.on("data", (c) => (body += c));
+        req.on("end", () => {
+          posted = body;
+          res.end("<!doctype html><title>Welcome</title><p>Hi</p>");
+        });
+        return;
+      }
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(
+        `<!doctype html><title>Sign in</title><form method="post" action="/login">` +
+          `<label>Email address <input type="email" name="email" value="old@example.com"></label>` +
+          `<label>Password <input type="password" name="pw"></label>` +
+          `<label><input type="checkbox" name="remember"> Remember me</label>` +
+          `<label>Search <input type="search" name="q"></label>` +
+          `<button type="submit">Sign in</button></form>`,
+      );
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({ bundle, profile: resolve(root, "profile"), headless: true });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    await adapter.admin("open_window", { url: `http://127.0.0.1:${server.address().port}/` });
+    const { fields } = await adapter.admin("signin_frame");
+    assert.deepEqual(
+      fields.map((f) => [f.kind, f.label, f.filled, f.checked]),
+      [
+        ["username", "Email address", true, false],
+        ["password", "Password", false, false],
+        ["remember", "Remember me", false, false],
+      ],
+      "the search box isn't one",
+    );
+    assert.ok(!JSON.stringify(fields).includes("old@example.com"), "never a box's value");
+    const [email, pw, remember] = fields.map((f) => f.id);
+    await adapter.admin("signin_input", { input: { kind: "fill", field: email, text: "me@example.com" } });
+    await adapter.admin("signin_input", { input: { kind: "fill", field: pw, text: "s3cret!" } });
+    await adapter.admin("signin_input", { input: { kind: "check", field: remember, on: true } });
+    await adapter.admin("signin_input", { input: { kind: "submit", field: pw } });
+    for (let i = 0; i < 40 && !posted; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(posted, "email=me%40example.com&pw=s3cret%21&remember=on&q=");
+  },
+);

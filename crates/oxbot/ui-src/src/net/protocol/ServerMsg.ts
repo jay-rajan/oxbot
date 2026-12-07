@@ -34,6 +34,7 @@ import type { ScoreRow } from "./ScoreRow";
 import type { SectionInfo } from "./SectionInfo";
 import type { ServerHello } from "./ServerHello";
 import type { SetupReport } from "./SetupReport";
+import type { SignInField } from "./SignInField";
 import type { SignInRequest } from "./SignInRequest";
 import type { SiteInfo } from "./SiteInfo";
 import type { TestCaseInfo } from "./TestCaseInfo";
@@ -129,7 +130,12 @@ height: number,
 /**
  * The page's address, to show where it is.
  */
-url: string, } | { "type": "sign_in_resolved", 
+url: string, 
+/**
+ * Its sign-in boxes, to fill from the device (none from an older
+ * home computer, or a page without them).
+ */
+fields: Array<SignInField>, } | { "type": "sign_in_resolved", 
 /**
  * The request's id.
  */

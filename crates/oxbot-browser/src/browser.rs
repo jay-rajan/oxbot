@@ -54,6 +54,9 @@ pub struct SignInFrame {
     pub height: u32,
     /// Its address.
     pub url: String,
+    /// Its sign-in boxes (email or username, password, a code, the site's
+    /// own "remember me"), as the adapter found them: never their values.
+    pub fields: Vec<Value>,
 }
 
 /// An element uid as the browser knows it (see [`Browser::uid_check`]).
@@ -472,6 +475,7 @@ impl Browser {
             width: size("width"),
             height: size("height"),
             url: v["url"].as_str().unwrap_or_default().to_owned(),
+            fields: v["fields"].as_array().cloned().unwrap_or_default(),
         })
     }
 

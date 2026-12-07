@@ -1519,6 +1519,10 @@ pub enum ServerMsg {
         height: u32,
         /// The page's address, to show where it is.
         url: String,
+        /// Its sign-in boxes, to fill from the device (none from an older
+        /// home computer, or a page without them).
+        #[serde(default)]
+        fields: Vec<SignInField>,
     },
     /// A sign-in request was answered or timed out; clients drop it.
     SignInResolved {
@@ -2056,6 +2060,48 @@ pub enum SignInInput {
     /// Start the sign-in again: pop-ups it opened close, and the site's
     /// sign-in page loads afresh (stuck on a blank Google pop-up, say).
     Restart,
+    /// Type into one of the page's sign-in boxes ([`SignInField`]): it
+    /// goes into the page only; nothing keeps or logs it.
+    Fill {
+        /// The box's id.
+        field: String,
+        /// What goes in it.
+        text: String,
+    },
+    /// Tick (or clear) one of its checkboxes: the site's own "remember me".
+    Check {
+        /// The box's id.
+        field: String,
+        /// Ticked.
+        on: bool,
+    },
+    /// Send the form a box is in (its own submit button, else Enter).
+    Submit {
+        /// The box's id.
+        field: String,
+    },
+}
+
+/// A sign-in box on the page ([`ServerMsg::SignInFrame`]), for a device to
+/// show as its own field. Never its value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct SignInField {
+    /// Which box, for [`SignInInput::Fill`] and the rest.
+    pub id: String,
+    /// `username` (an email, phone or user name), `password`, `code` (a
+    /// one-time, verification or CAPTCHA code) or `remember` (the site's
+    /// own "remember me" checkbox).
+    pub kind: String,
+    /// Its label on the page, if it has one ("Email address").
+    #[serde(default)]
+    pub label: String,
+    /// Something is in it already.
+    #[serde(default)]
+    pub filled: bool,
+    /// A checkbox that's ticked.
+    #[serde(default)]
+    pub checked: bool,
 }
 
 /// A bot asking the user to sign in to a site in the shared browser.

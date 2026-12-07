@@ -703,6 +703,11 @@ impl Hub {
             width: frame.width,
             height: frame.height,
             url: frame.url,
+            fields: frame
+                .fields
+                .into_iter()
+                .filter_map(|f| serde_json::from_value(f).ok())
+                .collect(),
         })
     }
 

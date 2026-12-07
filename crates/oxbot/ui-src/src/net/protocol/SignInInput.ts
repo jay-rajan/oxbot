@@ -28,4 +28,24 @@ dy: number, } | { "kind": "view",
 /**
  * The desktop site.
  */
-desktop: boolean, } | { "kind": "restart" };
+desktop: boolean, } | { "kind": "restart" } | { "kind": "fill", 
+/**
+ * The box's id.
+ */
+field: string, 
+/**
+ * What goes in it.
+ */
+text: string, } | { "kind": "check", 
+/**
+ * The box's id.
+ */
+field: string, 
+/**
+ * Ticked.
+ */
+on: boolean, } | { "kind": "submit", 
+/**
+ * The box's id.
+ */
+field: string, };

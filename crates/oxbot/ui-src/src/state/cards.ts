@@ -14,6 +14,7 @@ import type {
   ScheduleInfo,
   ScheduleRule,
   ScoreRow,
+  SignInField,
   SignInRequest,
   TestCaseInfo,
 } from "../net/protocol";
@@ -29,6 +30,8 @@ export interface SignInFrame {
   width: number;
   height: number;
   url: string;
+  /** Its sign-in boxes (none from an older home computer). */
+  fields?: SignInField[];
 }
 
 /** A schedule card being changed before Create. */
