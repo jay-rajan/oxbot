@@ -237,6 +237,7 @@
 .app .cal-add, .app .meal-add, .app .page-add { border: 1.5px dashed var(--faint); color: var(--muted); font-size: var(--text-lg); line-height: 1; }
 .app .cal-add:hover, .app .meal-add:hover, .app .page-add:hover { color: var(--ink); border-color: var(--muted); background: var(--sunken); }
 .app .meal-add.more { border: 0; font-size: var(--text-sm); }
+.app .meal-add:not(.more) { display: flex; align-items: center; justify-content: center; min-height: var(--control-sm); }
 
 /* Adding by hand inside a page (Groceries, Records), in place of a
    floating +: the Calendar's and Meal Plan's dashed box with its +, at the
