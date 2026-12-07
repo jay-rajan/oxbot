@@ -76,6 +76,20 @@ document.addEventListener("visibilitychange", () => {
     if (document.hidden && held.changes() === 0 && store.getState().connection.status === "open") socket.park();
   }, PARK_AFTER_MS);
 });
+// A web link that opens in a new tab (a bot's page, a chat, a recipe): an
+// iPhone's app never opens a new tab, so the tap went nowhere. The phone
+// app follows it in place instead, which hands it to Safari or the phone's
+// browser (the app's window itself never leaves oxbot's page).
+if (device) {
+  document.addEventListener("click", (ev) => {
+    if (ev.defaultPrevented || ev.button !== 0) return;
+    const a = (ev.target as Element | null)?.closest?.("a[href]");
+    if (!(a instanceof HTMLAnchorElement) || a.target !== "_blank" || !/^https?:/i.test(a.href)) return;
+    ev.preventDefault();
+    window.location.href = a.href;
+  });
+}
+
 // The chat on screen, so the home sends its bot's live page pictures while
 // it browses (none in the background). Said again after a reconnect: the
 // home forgets it with the connection.
