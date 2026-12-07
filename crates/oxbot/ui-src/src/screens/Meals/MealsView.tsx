@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, Fab, IconButton, MenuIcon } from "../../components/ui";
 import { addDays, shortDay, weekStart } from "../../state/calendar";
-import { byDaySlot, chatRecipe, recipeLink, SLOTS, writtenRecipe } from "../../state/meals";
+import { byDaySlot, chatRecipe, recipeLink, SLOTS, splitChatRecipe, writtenRecipe } from "../../state/meals";
 import { local } from "../../state/store";
 import { longDay, today } from "../Calendar/CalendarView";
 import { HomeMode, PHONE } from "../Calendar/HomeMode";
@@ -46,7 +46,7 @@ export function MealsView() {
         const inChat = chatRecipe(m.meal.notes);
         return (
           <div key={m.id} className="meal-dish">
-            <button type="button" className="meal" title={m.meal.notes || m.meal.title} onClick={() => setDraft({ day, slot, meal: m })}>
+            <button type="button" className="meal" title={splitChatRecipe(m.meal.notes).rest || m.meal.title} onClick={() => setDraft({ day, slot, meal: m })}>
               <span className="meal-title">{m.meal.title}</span>
             </button>
             {/* A recipe from a bot's chat opens the chat at that reply; a
