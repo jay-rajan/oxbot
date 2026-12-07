@@ -5,6 +5,7 @@ import type { App } from "../../app/context";
 import type { BotInfo } from "../../net/protocol";
 import { type BotChat, type ChatState, PAGE, reportKey, uploading } from "../../state/chat";
 import type { ConnectionState } from "../../state/connection";
+import { HOME_LEADS } from "../../state/sidebar";
 import { local } from "../../state/store";
 import { deviceBridge } from "../../web/address";
 
@@ -302,4 +303,18 @@ export const PREMIUM_BOTS = "Making your own bots needs Premium, which adds AI f
 /** Shows what needs Premium: a note across the bottom that stays a while. */
 export function premiumNote(app: App, text: string): void {
   app.dispatch(local("ui/toast", { text, wide: true }));
+}
+
+/** Opens `bot`'s chat at message `seq` (a Meal Plan recipe from the chat):
+ *  a Home bot's view switches to show its chat (beside the view on a wide
+ *  screen, alone on a phone); the chat scrolls there and marks it. */
+export function openChatAt(app: Pick<App, "store" | "dispatch">, bot: string, seq: number, phone: boolean) {
+  const s = app.store.getState();
+  const lead = HOME_LEADS.find((h) => h.id === bot);
+  if (s.ui.current !== bot) app.dispatch(local("ui/select", { bot }));
+  if (lead) {
+    const mode = s.ui.homeMode[lead.page] ?? "split";
+    if (phone || mode === "full") app.dispatch(local("ui/homeMode", { page: lead.page, mode: phone ? "chat" : "split" }));
+  }
+  app.dispatch(local("ui/jump", { bot, seq }));
 }

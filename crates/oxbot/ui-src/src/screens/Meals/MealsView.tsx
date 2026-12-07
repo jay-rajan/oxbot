@@ -5,10 +5,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, Fab, IconButton, MenuIcon } from "../../components/ui";
 import { addDays, shortDay, weekStart } from "../../state/calendar";
-import { byDaySlot, recipeLink, SLOTS, writtenRecipe } from "../../state/meals";
+import { byDaySlot, chatRecipe, recipeLink, SLOTS, writtenRecipe } from "../../state/meals";
 import { local } from "../../state/store";
 import { longDay, today } from "../Calendar/CalendarView";
-import { HomeMode } from "../Calendar/HomeMode";
+import { HomeMode, PHONE } from "../Calendar/HomeMode";
+import { openChatAt } from "../Chat/actions";
 import { HomeIcon } from "../Sidebar/HomeIcon";
 import { type MealDraft, MealDialog, SLOT_NAME } from "./MealDialog";
 import "../Calendar/calendar.css";
@@ -16,7 +17,8 @@ import "./meals.css";
 
 
 export function MealsView() {
-  const { send, dispatch } = useApp();
+  const app = useApp();
+  const { send, dispatch } = app;
   const stored = useSel((s) => s.meals.day);
   const got = useSel((s) => s.meals);
   const changed = useSel((s) => s.meals.changed);
@@ -41,14 +43,20 @@ export function MealsView() {
     <div className="meal-cell">
       {dishes.map((m) => {
         const recipe = recipeLink(m.meal.notes);
+        const inChat = chatRecipe(m.meal.notes);
         return (
           <div key={m.id} className="meal-dish">
             <button type="button" className="meal" title={m.meal.notes || m.meal.title} onClick={() => setDraft({ day, slot, meal: m })}>
               <span className="meal-title">{m.meal.title}</span>
               {m.meal.people.length ? <span className="meal-who">{m.meal.people.join(", ")}</span> : null}
             </button>
-            {/* The recipe opens in the phone's browser. */}
-            {recipe ? (
+            {/* A recipe from a bot's chat opens the chat at that reply; a
+                recipe page opens in the phone's browser. */}
+            {inChat ? (
+              <button type="button" className="meal-recipe" aria-label={`The recipe for ${m.meal.title}`} onClick={() => openChatAt(app, inChat.bot, inChat.seq, !!globalThis.matchMedia?.(PHONE).matches)}>
+                Recipe
+              </button>
+            ) : recipe ? (
               <a className="meal-recipe" href={recipe} target="_blank" rel="noreferrer" aria-label={`The recipe for ${m.meal.title}`}>
                 Recipe ↗
               </a>

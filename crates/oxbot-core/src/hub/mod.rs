@@ -753,6 +753,53 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_recipe_from_the_chat_is_linked_to_its_reply() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open_in_memory().unwrap();
+        let id = BotId::new("home-meals").unwrap();
+        let options = store
+            .append(
+                &id,
+                EventKind::AssistantMessage {
+                    text: "1. Beef & Broccoli Stir-Fry\n- Ingredients: 1 lb flank steak…".into(),
+                },
+            )
+            .unwrap()
+            .seq;
+        let bot = Bot::create(tmp.path(), id.clone(), "Meal Plan", "").unwrap();
+        let hub = Hub::new(vec![bot], store, HubConfig::new(tmp.path()));
+        let plan = serde_json::json!({
+            "day": "2026-12-09", "slot": "dinner", "title": "Beef & Broccoli Stir-Fry",
+            "notes": "Family size", "recipe_in_chat": true
+        });
+        let (ok, said) = hub.meals_tool(&id, crate::tools::PLAN_MEAL_TOOL, &plan);
+        assert!(ok, "{said}");
+        let meals = hub.store.meals_between("2026-12-09", "2026-12-09").unwrap();
+        assert_eq!(
+            meals[0].fields.notes,
+            format!("Recipe in the chat: oxbot://chat/home-meals/{options}\nFamily size")
+        );
+        // Named in no reply: planned, and the bot is told to give it.
+        let (ok, said) = hub.meals_tool(
+            &id,
+            crate::tools::PLAN_MEAL_TOOL,
+            &serde_json::json!({ "day": "2026-12-10", "slot": "dinner", "title": "Shrimp tacos", "recipe_in_chat": true }),
+        );
+        assert!(ok && said.contains("isn't linked"), "{said}");
+        // A change keeps one link, not two.
+        let meal = meals[0].id;
+        let (ok, said) = hub.meals_tool(
+            &id,
+            crate::tools::CHANGE_MEAL_TOOL,
+            &serde_json::json!({ "id": meal, "day": "2026-12-11", "recipe_in_chat": true }),
+        );
+        assert!(ok, "{said}");
+        let moved = hub.store.meal(meal).unwrap();
+        assert_eq!(moved.fields.notes.matches("oxbot://chat/").count(), 1, "{}", moved.fields.notes);
+        assert!(moved.fields.notes.ends_with("Family size"));
+    }
+
+    #[tokio::test]
     async fn latest_numbers_are_kept_in_memory_and_match_the_store() {
         let tmp = tempfile::tempdir().unwrap();
         let store = Store::open_in_memory().unwrap();

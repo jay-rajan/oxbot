@@ -5,7 +5,7 @@ import { Fragment, type ReactNode, memo, useCallback, useEffect, useLayoutEffect
 import temml from "temml";
 import { useApp, useSel } from "../../app/context";
 import type { BotEvent, BotInfo } from "../../net/protocol";
-import { type BotChat, type Meter, type Ratings, newBotChat } from "../../state/chat";
+import { type BotChat, type Meter, PAGE, type Ratings, newBotChat } from "../../state/chat";
 import { local } from "../../state/store";
 import { isLocked, maybeLoadOlder, openReport, sizeText } from "./actions";
 import { type MdNode, md } from "./md";
@@ -246,7 +246,7 @@ const EventView = memo(function EventView({ e, ctx }: { e: BotEvent; ctx: Ctx })
         </div>
       );
     }
-    case "assistant_message": return <div className="msg bot" title={title}><MdView text={e.text} /><When ms={e.ts_ms} /></div>;
+    case "assistant_message": return <div className="msg bot" data-seq={e.seq} title={title}><MdView text={e.text} /><When ms={e.ts_ms} /></div>;
     // Folded into one line per run of steps by the log itself.
     case "tool_use": return null;
     case "turn_done":
@@ -359,6 +359,31 @@ export function Log() {
     shown.current = { bot: current, firstSeq: b.firstSeq };
     fromBottom.current = log.scrollHeight - log.scrollTop;
   });
+
+  // A message to show (a Meal Plan recipe from this chat): older pages
+  // load until it's there, then it's scrolled to the top and marked.
+  const jump = useSel((s) => s.ui.jump);
+  useEffect(() => {
+    const log = ref.current;
+    if (!log || !jump || jump.bot !== current || !b.events.length) return;
+    const el = log.querySelector<HTMLElement>(`[data-seq="${jump.seq}"]`);
+    if (el) {
+      atBottom.current = false;
+      el.scrollIntoView({ block: "start" });
+      el.classList.add("jumped");
+      app.dispatch(local("ui/jump", {}));
+      setTimeout(() => el.classList.remove("jumped"), 2600);
+      return;
+    }
+    if (b.firstSeq && jump.seq < b.firstSeq && b.hasOlder) {
+      if (!b.loadingOlder && app.send({ type: "older", bot: jump.bot, before: b.firstSeq, limit: PAGE })) {
+        app.dispatch(local("chat/olderAsked", { bot: jump.bot }));
+      }
+      return;
+    }
+    // Not in this chat (deleted, or tidied away): just the chat.
+    if (!b.hasOlder || jump.seq >= b.firstSeq) app.dispatch(local("ui/jump", {}));
+  }, [app, jump, current, b.events, b.firstSeq, b.hasOlder, b.loadingOlder]);
 
   // Something new while scrolled up: the arrow gets its dot.
   const count = b.events.length + (b.stream ? 1 : 0);

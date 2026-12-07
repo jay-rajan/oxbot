@@ -328,6 +328,47 @@ impl Store {
         Ok(u64::try_from(seq).unwrap_or(0))
     }
 
+    /// The latest of `bot`'s replies that names `dish` (its whole name, any
+    /// case or punctuation; else all its longer words), among its last 300
+    /// replies: where a recipe it gave in the chat is.
+    ///
+    /// # Errors
+    /// Fails if SQLite fails.
+    pub fn reply_naming(&self, bot: &BotId, dish: &str) -> Result<Option<u64>, StoreError> {
+        let want = plain_words(dish);
+        if want.is_empty() {
+            return Ok(None);
+        }
+        let words: Vec<&str> = want.split(' ').filter(|w| w.len() >= 4).collect();
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT seq, COALESCE(json_extract(body, '$.text'), '') FROM events \
+             WHERE bot = ?1 AND json_extract(body, '$.kind') = 'assistant_message' \
+             ORDER BY seq DESC LIMIT 300",
+        )?;
+        let replies = stmt
+            .query_map(params![bot.as_str()], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let seq = |s: i64| u64::try_from(s).unwrap_or(0);
+        let texts: Vec<(i64, String)> = replies
+            .into_iter()
+            .map(|(s, t)| (s, format!(" {} ", plain_words(&t))))
+            .collect();
+        if let Some((s, _)) = texts.iter().find(|(_, t)| t.contains(&format!(" {want} "))) {
+            return Ok(Some(seq(*s)));
+        }
+        if words.len() >= 2
+            && let Some((s, _)) = texts
+                .iter()
+                .find(|(_, t)| words.iter().all(|w| t.contains(&format!(" {w} "))))
+        {
+            return Ok(Some(seq(*s)));
+        }
+        Ok(None)
+    }
+
     /// Number of the latest reply from `bot`, or 0.
     ///
     /// # Errors
@@ -341,4 +382,15 @@ impl Store {
         )?;
         Ok(u64::try_from(seq).unwrap_or(0))
     }
+}
+
+/// `text` in lower case, words only, one space apart ("Taco & Bean
+/// Skillet!" is "taco and bean skillet").
+fn plain_words(text: &str) -> String {
+    text.to_lowercase()
+        .replace('&', " and ")
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }

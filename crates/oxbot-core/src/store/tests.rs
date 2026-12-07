@@ -1934,3 +1934,37 @@ fn a_database_with_the_old_words_upgrades_and_keeps_everything() {
         assert!(!there, "{old}");
     }
 }
+
+#[test]
+fn finds_the_reply_that_named_a_dish() {
+    let store = Store::open_in_memory().unwrap();
+    let meals = bot("home-meals");
+    let say = |text: &str| {
+        store
+            .append(&meals, EventKind::AssistantMessage { text: text.into() })
+            .unwrap()
+            .seq
+    };
+    let options = say(
+        "### 1. Ground Turkey & Black Bean Taco Skillet\n- **Ingredients**: 1 lb turkey…\n### 2. Beef & Broccoli Stir-Fry",
+    );
+    let later = say("Planned: Beef & Broccoli Stir-Fry on Wednesday.");
+    store
+        .append(
+            &meals,
+            EventKind::UserMessage {
+                text: "taco skillet please".into(),
+                from: None,
+                files: Vec::new(),
+            },
+        )
+        .unwrap();
+    // The latest reply naming it, any case or punctuation.
+    assert_eq!(store.reply_naming(&meals, "ground turkey and black bean taco skillet").unwrap(), Some(options));
+    assert_eq!(store.reply_naming(&meals, "Beef & Broccoli Stir-Fry").unwrap(), Some(later));
+    // Not word for word: all its longer words will do.
+    assert_eq!(store.reply_naming(&meals, "Turkey Taco Skillet").unwrap(), Some(options));
+    // Named nowhere, or only by the person: none.
+    assert_eq!(store.reply_naming(&meals, "Shrimp tacos").unwrap(), None);
+    assert_eq!(store.reply_naming(&bot("other"), "Beef & Broccoli Stir-Fry").unwrap(), None);
+}

@@ -240,13 +240,14 @@ impl Hub {
             tools::PLAN_MEAL_TOOL => {
                 let mut added = Vec::new();
                 done((|| {
-                    let input = meal_input(args);
+                    let mut input = meal_input(args);
+                    let missing = self.chat_recipe(bot, args, &mut input);
                     let m = self
                         .store
                         .add_meal(self.meal_fields(&input, Some(&mut added))?, &by)?;
                     Ok(with_added(
                         format!(
-                            "Planned: meal {} \"{}\", {} {}.",
+                            "Planned: meal {} \"{}\", {} {}.{missing}",
                             m.id,
                             m.fields.title,
                             m.fields.day,
@@ -276,6 +277,7 @@ impl Hub {
                     input.slot = keep(input.slot, was.fields.slot.as_str());
                     input.title = keep(input.title, &was.fields.title);
                     input.notes = keep(input.notes, &was.fields.notes);
+                    let missing = self.chat_recipe(bot, args, &mut input);
                     if args.get("people").is_none() {
                         input.people = was
                             .fields
@@ -291,7 +293,7 @@ impl Hub {
                     )?;
                     Ok(with_added(
                         format!(
-                            "Changed: meal {} \"{}\", {} {}.",
+                            "Changed: meal {} \"{}\", {} {}.{missing}",
                             m.id,
                             m.fields.title,
                             m.fields.day,
@@ -397,6 +399,35 @@ impl Hub {
     }
 
     /// The plan as the bot reads it: who's in the home, then one line a dish.
+    /// `recipe_in_chat`: the dish's recipe is in this bot's chat. Its notes
+    /// then start with a link to the reply that named the dish (the Meal
+    /// Plan's Recipe opens the chat there), instead of any link before.
+    /// Says what's wrong, for the bot, when no reply names it.
+    fn chat_recipe(&self, bot: &BotId, args: &Value, input: &mut MealInput) -> String {
+        if args.get("recipe_in_chat").and_then(Value::as_bool) != Some(true) {
+            return String::new();
+        }
+        // A change keeps its old name when none is given: filled in by now.
+        match self.store.reply_naming(bot, &input.title) {
+            Ok(Some(seq)) => {
+                let rest: Vec<&str> = input
+                    .notes
+                    .lines()
+                    .filter(|l| !l.trim_start().starts_with(CHAT_RECIPE))
+                    .collect();
+                let rest = rest.join("\n");
+                let linked = format!("{CHAT_RECIPE} oxbot://chat/{bot}/{seq}\n{}", rest.trim());
+                linked.trim().clone_into(&mut input.notes);
+                String::new()
+            }
+            _ => format!(
+                " No reply of yours in this chat names \"{}\", so its recipe isn't linked: give it in notes \
+                 (the link of a recipe page you opened, or the recipe written out).",
+                input.title.trim()
+            ),
+        }
+    }
+
     fn plan_text(&self, meals: &[Meal]) -> String {
         let names = self.person_names();
         let mut people: Vec<_> = names.values().cloned().collect();
@@ -431,6 +462,9 @@ impl Hub {
         out
     }
 }
+
+/// How a dish's notes start when its recipe is in a bot's chat.
+const CHAT_RECIPE: &str = "Recipe in the chat:";
 
 fn meal_input(args: &Value) -> MealInput {
     MealInput {

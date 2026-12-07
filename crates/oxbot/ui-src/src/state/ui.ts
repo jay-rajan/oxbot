@@ -40,6 +40,9 @@ export interface UiState {
   page: "chat" | "calendar" | "notes" | "meals" | "groceries" | "view";
   /** How a Home view and its bot's chat share the screen. Each view keeps its own (none yet: Split). */
   homeMode: Record<string, HomeMode>;
+  /** A message to show in a bot's chat (a Meal Plan recipe from the
+   *  chat): scrolled to and marked once it's loaded. */
+  jump: { bot: string; seq: number } | null;
 }
 
 /** Split: the view and the chat side by side (stacked on a phone); full:
@@ -57,6 +60,7 @@ export const initialUi: UiState = {
   sideOpen: false,
   page: "chat",
   homeMode: {},
+  jump: null,
 };
 
 export function uiReducer(state: UiState, action: Action): UiState {
@@ -87,6 +91,8 @@ export function uiReducer(state: UiState, action: Action): UiState {
       return state.toast && state.toast.n === action.n ? { ...state, toast: null } : state;
     case "ui/side":
       return { ...state, sideOpen: Boolean(action.open) };
+    case "ui/jump":
+      return { ...state, jump: action.bot && typeof action.seq === "number" ? { bot: action.bot as string, seq: action.seq } : null };
     case "ui/homeMode":
       return { ...state, homeMode: { ...state.homeMode, [action.page as string]: action.mode as HomeMode } };
     default:

@@ -4,7 +4,9 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, Checkbox, Dialog, DialogForm, Field, Input, Select, TextArea } from "../../components/ui";
 import type { MealInfo, MealInput } from "../../net/protocol";
-import { recipeLink, SLOTS } from "../../state/meals";
+import { chatRecipe, recipeLink, SLOTS } from "../../state/meals";
+import { PHONE } from "../Calendar/HomeMode";
+import { openChatAt } from "../Chat/actions";
 import { longDay } from "../Calendar/CalendarView";
 
 export interface MealDraft {
@@ -25,7 +27,8 @@ export function MealDialog({ draft, onClose }: { draft: MealDraft | null; onClos
 }
 
 function MealForm({ draft, onClose }: { draft: MealDraft; onClose: () => void }) {
-  const { send } = useApp();
+  const app = useApp();
+  const { send } = app;
   const people = useSel((s) => s.home.people);
   const m = draft.meal?.meal;
   const [title, setTitle] = useState(m?.title ?? "");
@@ -122,7 +125,21 @@ function MealForm({ draft, onClose }: { draft: MealDraft; onClose: () => void })
         {/* A written-out recipe shows whole (up to 14 lines before it scrolls). */}
         <TextArea value={notes} rows={Math.min(14, Math.max(3, notes.split("\n").length + 1))} maxLength={8000} onChange={(x) => setNotes(x.target.value)} />
       </Field>
-      {recipeLink(notes) ? (
+      {chatRecipe(notes) ? (
+        <Button
+          kind="quiet"
+          size="sm"
+          className="meal-recipe open"
+          onClick={() => {
+            const at = chatRecipe(notes);
+            if (!at) return;
+            onClose();
+            openChatAt(app, at.bot, at.seq, !!globalThis.matchMedia?.(PHONE).matches);
+          }}
+        >
+          Open the recipe in the chat
+        </Button>
+      ) : recipeLink(notes) ? (
         <a className="meal-recipe open" href={recipeLink(notes) ?? undefined} target="_blank" rel="noreferrer">
           Open the recipe ↗
         </a>

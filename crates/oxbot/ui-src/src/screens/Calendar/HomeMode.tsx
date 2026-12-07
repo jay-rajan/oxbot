@@ -13,7 +13,8 @@ import type { HomeMode as Mode } from "../../state/ui";
 import { PREMIUM_CHAT, premiumNote } from "../Chat/actions";
 
 const KEY = "oxbot.homeMode.";
-const PHONE = "(max-width: 720px)";
+/** Phone-sized: a Home view and its chat show one at a time. */
+export const PHONE = "(max-width: 720px)";
 
 /** The page in effect: a bot with its own page shows it ("view") where
  *  another bot shows its chat. */

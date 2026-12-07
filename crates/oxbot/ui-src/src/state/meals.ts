@@ -77,6 +77,13 @@ export function recipeLink(notes: string | undefined): string | null {
   return m ? m[0].replace(/[.,;:!?]+$/, "") : null;
 }
 
+/** A recipe in a bot's chat, as the home links it in a dish's notes
+ *  ("Recipe in the chat: oxbot://chat/home-meals/98"). */
+export function chatRecipe(notes: string | undefined): { bot: string; seq: number } | null {
+  const m = /oxbot:\/\/chat\/([a-z0-9_-]+)\/(\d+)/i.exec(notes ?? "");
+  return m?.[1] && m[2] ? { bot: m[1], seq: Number(m[2]) } : null;
+}
+
 /** Whether a dish's notes hold a recipe written out (no link): several
  *  lines, or its ingredients named. */
 export function writtenRecipe(notes: string | undefined): boolean {

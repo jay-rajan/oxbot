@@ -1,4 +1,4 @@
-name = "Meal Plan: a written recipe opens with its dish, and comes back when planned again"
+name = "Meal Plan: recipes open where they are (the chat, or the dish), and come back when planned again"
 about = "A dish whose notes hold a recipe written out (from a chat) shows Recipe on the Meal Plan, which opens it. Planning the same dish again with no notes brings its recipe back."
 covers = ["crates/oxbot/ui-src/src/screens/Meals/**", "crates/oxbot/ui-src/src/state/meals.ts", "crates/oxbot-core/src/store/home_meals.rs", "crates/oxbot-core/src/hub/meals.rs"]
 
@@ -38,3 +38,24 @@ click = "Save"
 expect_js = "[...document.querySelectorAll('button.meal-recipe')].filter((b) => b.offsetParent && /fried rice/i.test(b.getAttribute('aria-label') || '')).length === 2"
 timeout_ms = 5000
 note = "The new one got its recipe back"
+[[step]]
+expect_js = "(() => { const b = [...document.querySelectorAll('.meal-add')].filter((x) => (x.getAttribute('aria-label') || '').startsWith('Add lunch')); b[0].click(); return true; })()"
+note = "A dish whose recipe is a reply in a bot's chat (as the home links it)"
+[[step]]
+type = { into = "Dish", text = "Red lentil dal" }
+[[step]]
+type = { into = "Notes", text = "Recipe in the chat: oxbot://chat/recipes/2" }
+[[step]]
+click = "Save"
+[[step]]
+wait_for = "Red lentil dal"
+[[step]]
+expect_js = "([...document.querySelectorAll('button.meal-recipe')].find((b) => b.offsetParent && b.getAttribute('aria-label') === 'The recipe for Red lentil dal').click(), true)"
+note = "Recipe opens that chat at the reply"
+[[step]]
+expect_js = "document.getElementById('botStatus')?.dataset.bot === 'recipes' && !!document.querySelector('.msg.bot[data-seq=\"2\"]')"
+timeout_ms = 5000
+[[step]]
+expect_js = "!!document.querySelector('.msg.bot.jumped[data-seq=\"2\"]')"
+shot = "recipe-in-chat"
+note = "The reply is marked a moment"
