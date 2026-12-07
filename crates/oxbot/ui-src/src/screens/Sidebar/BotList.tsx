@@ -10,7 +10,6 @@ import { type Group, fold, groupBots, HOME_LEADS, isUnread } from "../../state/s
 import { local } from "../../state/store";
 import type { NameAsk as AskName } from "../Welcome/NameDialog";
 import { type MenuFor, menuKey } from "./BotMenu";
-import { NEW_SECTIONS } from "./sections";
 
 /** How long a press on a phone takes to open the menu, in ms. */
 const LONG_PRESS_MS = 500;
@@ -279,7 +278,7 @@ export function BotList({
         );
       })}
       {searching && groups.length === 0 ? <Note>{`No bot called “${side.query.trim()}”.`}</Note> : null}
-      {NEW_SECTIONS && side.groupBy === "sections" && !searching ? (
+      {side.groupBy === "sections" && !searching ? (
         <Button
           kind="quiet"
           size="sm"

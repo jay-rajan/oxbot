@@ -10,7 +10,6 @@ import { HOME_LEADS } from "../../state/sidebar";
 import { local } from "../../state/store";
 import type { NameAsk as AskName } from "../Welcome/NameDialog";
 import { mayKeepPrivate, ownsHome } from "../BotSettings/sharing";
-import { NEW_SECTIONS } from "./sections";
 
 export type MenuFor = { bot: string; section?: undefined } | { section: string; bot?: undefined };
 export interface MenuAt {
@@ -184,8 +183,8 @@ export function BotMenu({
           });
         }
       }
-      if (sections.length || NEW_SECTIONS) items.push({ label: "Move to section", sub: true, expanded: openSub, act: () => setOpenSub((o) => !o) });
-      if (openSub && (sections.length || NEW_SECTIONS)) {
+      items.push({ label: "Move to section", sub: true, expanded: openSub, act: () => setOpenSub((o) => !o) });
+      if (openSub) {
         for (const sec of sections)
           items.push({
             label: sec.name,
@@ -205,7 +204,7 @@ export function BotMenu({
             if (placed[id]) send({ type: "move_bot", bot: id, section: null });
           },
         });
-        if (NEW_SECTIONS) items.push({
+        items.push({
           label: "New section…",
           indent: true,
           act: () => {

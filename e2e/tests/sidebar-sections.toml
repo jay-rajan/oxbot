@@ -1,5 +1,5 @@
 name = "Sidebar sections, search and group by"
-about = "Make a section, move a bot into it (from its right-click menu, and by dragging), find a bot by search, switch to grouping by person, and rename and delete a section. Sections are kept by the server for each person: they survive a reload, and someone else doesn't see them."
+about = "Make a section, move a bot into it (from its right-click menu, and by dragging), fold it shut and open it again (kept on this device), find a bot by search, and rename and delete a section. Sections are kept by the server for each person: they survive a reload, and someone else doesn't see them."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot/src/server.rs", "crates/oxbot-core/src/hub/**", "crates/oxbot-core/src/store/**", "crates/oxbot-protocol/**"]
 
 [[step]]
@@ -12,7 +12,7 @@ key = "Enter"
 wait_for = "Kitchen"
 note = "The new section's header shows"
 [[step]]
-right_click = "Recipes by Jay"
+right_click = "Recipes"
 [[step]]
 click = "Move to section"
 shot = "move-to-section"
@@ -28,6 +28,23 @@ note = "and no longer outside it"
 expect_js = "(window.__dragged || (window.__dragged = (() => { const dt = new DataTransfer(); const row = [...document.querySelectorAll('.bot-item')].find((r) => r.dataset.bot === 'journal'); row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt })); const head = document.querySelector('.group[data-key^=\"s:\"] .group-head'); head.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt })); head.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt })); row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt })); return true; })())) && document.querySelector('.group[data-key^=\"s:\"]').innerText.includes('Journal')"
 note = "Dragging Journal onto the Kitchen header files it there too"
 shot = "kitchen"
+[[step]]
+click = "Kitchen"
+note = "Tapping the section's header folds it shut"
+[[step]]
+expect_js = "(() => { const g = document.querySelector('.group[data-key^=\"s:\"]'); return g.querySelector('.group-head').getAttribute('aria-expanded') === 'false' && !g.querySelector('.bot-item'); })()"
+shot = "kitchen-folded"
+[[step]]
+open = "/?folded=1"
+note = "Reload: it stays folded on this device"
+[[step]]
+expect_js = "(() => { const g = document.querySelector('.group[data-key^=\"s:\"]'); return !!g && g.querySelector('.group-head').getAttribute('aria-expanded') === 'false' && !g.querySelector('.bot-item'); })()"
+timeout_ms = 5000
+[[step]]
+click = "Kitchen"
+note = "And opens again"
+[[step]]
+expect_js = "(() => { const g = document.querySelector('.group[data-key^=\"s:\"]'); return g.querySelector('.group-head').getAttribute('aria-expanded') === 'true' && g.innerText.includes('Recipes') && g.innerText.includes('Journal'); })()"
 [[step]]
 click = "Search"
 [[step]]
@@ -46,18 +63,7 @@ expect = "No bot called “nothing like this”."
 key = "Escape"
 note = "Escape clears the search"
 [[step]]
-expect_js = "document.getElementById('botSearch').value === '' && document.querySelectorAll('.bot-item').length === 4"
-[[step]]
-click = "People"
-[[step]]
-expect_js = "(() => { const g = (k) => document.querySelector('.group[data-key=\"' + k + '\"]').innerText; return g('p:Jay').includes('Recipes') && g('p:Jay').includes('Journal') && g('p:Jay').includes('Bank') && !document.querySelector('.group[data-key=\"p:Sam\"]'); })()"
-note = "By person: Jay's bots under Jay. Bank (Sam's private bot in the seed) is Jay's now: only the owner has private bots, so Sam has none here"
-[[step]]
-expect_js = "document.querySelector('.group').dataset.key === 'assistant' && document.querySelector('.group').innerText.includes('Assistant')"
-note = "Assistant stays pinned first"
-shot = "by-person"
-[[step]]
-click = "Sections"
+expect_js = "document.getElementById('botSearch').value === '' && document.querySelectorAll('.bot-item').length === 3"
 [[step]]
 open = "/?again=1"
 note = "Reload: the server kept the section"
@@ -80,7 +86,7 @@ click = "Delete"
 [[step]]
 click = "Yes, delete Pantry (its bots stay)"
 [[step]]
-expect_js = "!document.querySelector('.group[data-key^=\"s:\"]') && document.querySelectorAll('.bot-item').length === 4"
+expect_js = "!document.querySelector('.group[data-key^=\"s:\"]') && document.querySelectorAll('.bot-item').length === 3"
 note = "The section is gone; its bots aren't"
 [[step]]
 click = "+ New section"

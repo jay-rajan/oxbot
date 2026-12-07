@@ -29,7 +29,7 @@ expect_js = "document.getElementById('botStatus').dataset.bot === 'garden'"
 timeout_ms = 5000
 note = "Sam's own bot, shared with everyone"
 [[step]]
-right_click = "Garden by Sam"
+right_click = "Garden"
 [[step]]
 expect = "Rename…"
 [[step]]
@@ -52,7 +52,7 @@ expect_js = "document.getElementById('botDlg').open && document.getElementById('
 [[step]]
 click = "Close"
 [[step]]
-click = "Garden by Sam"
+click = "Garden"
 [[step]]
 expect_js = "document.getElementById('botMore').getAttribute('aria-disabled') === 'false' && document.getElementById('botMore').getAttribute('aria-label') === 'Bot settings'"
 [[step]]
