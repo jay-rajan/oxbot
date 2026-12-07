@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GroceryInfo, MealInfo } from "../net/protocol";
-import { byAisle, byDaySlot, recipeLink } from "./meals";
+import { byAisle, byDaySlot, recipeLink, writtenRecipe } from "./meals";
 
 const meal = (id: number, day: string, slot: string, title: string): MealInfo => ({
   id,
@@ -40,5 +40,15 @@ describe("a dish's recipe link", () => {
     expect(recipeLink("(https://cooking.nytimes.com/recipes/1023)")).toBe("https://cooking.nytimes.com/recipes/1023");
     expect(recipeLink("Grandma's, no link")).toBeNull();
     expect(recipeLink(undefined)).toBeNull();
+  });
+});
+
+describe("writtenRecipe", () => {
+  it("knows a recipe written out from a link or a short note", () => {
+    expect(writtenRecipe("Ingredients: 2 cups rice, 1 egg. Fry the rice, add the egg.")).toBe(true);
+    expect(writtenRecipe("Dal\n1 cup red lentils\n3 cups water\nSimmer 20 min\nTemper with cumin")).toBe(true);
+    expect(writtenRecipe("https://example.com/dal\nIngredients below")).toBe(false);
+    expect(writtenRecipe("Leo cooks")).toBe(false);
+    expect(writtenRecipe(undefined)).toBe(false);
   });
 });

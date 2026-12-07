@@ -77,6 +77,14 @@ export function recipeLink(notes: string | undefined): string | null {
   return m ? m[0].replace(/[.,;:!?]+$/, "") : null;
 }
 
+/** Whether a dish's notes hold a recipe written out (no link): several
+ *  lines, or its ingredients named. */
+export function writtenRecipe(notes: string | undefined): boolean {
+  const text = (notes ?? "").trim();
+  if (!text || recipeLink(text)) return false;
+  return text.split("\n").filter((l) => l.trim()).length >= 4 || /\bingredients?\b/i.test(text);
+}
+
 /** Items typed in one go: one per line or comma ("milk, eggs\nbread"), trimmed,
  *  without "and" at the front, empty ones and repeats dropped; at most 50. */
 export function splitItems(text: string): string[] {

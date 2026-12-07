@@ -158,13 +158,28 @@ fn one_line(t: &str) -> String {
 }
 
 impl Store {
-    /// Plans a dish.
+    /// Plans a dish. With no notes, it gets those of the last time a dish
+    /// of that name (any case) was planned with some: its recipe comes
+    /// back with it.
     ///
     /// # Errors
     /// No name, a day that isn't one, or SQLite fails.
     pub fn add_meal(&self, fields: MealFields, by: &Actor) -> Result<Meal, StoreError> {
-        let f = fields.checked()?;
+        let mut f = fields.checked()?;
         let conn = self.conn();
+        if f.notes.is_empty() {
+            let before: Option<String> = conn
+                .query_row(
+                    "SELECT notes FROM home_meals WHERE lower(title) = lower(?1) AND notes != ''
+                     ORDER BY updated_ms DESC, id DESC LIMIT 1",
+                    [&f.title],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(notes) = before {
+                f.notes = notes;
+            }
+        }
         conn.execute(
             "INSERT INTO home_meals (day, slot, title, notes, people, made_by, changed_by, updated_ms)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6, ?7)",
@@ -372,6 +387,53 @@ mod tests {
             notes: String::new(),
             people: vec![],
         }
+    }
+
+    #[test]
+    fn a_dish_planned_again_gets_its_recipe_back() {
+        let store = Store::open_in_memory().unwrap();
+        let by = Actor::Person(PersonId::random());
+        let recipe = "https://example.com/tacos\nPrep the salsa ahead.";
+        store
+            .add_meal(
+                MealFields {
+                    notes: recipe.into(),
+                    ..tacos("2026-11-18")
+                },
+                &by,
+            )
+            .unwrap();
+        let again = store
+            .add_meal(
+                MealFields {
+                    title: "chicken TACOS".into(),
+                    ..tacos("2026-11-25")
+                },
+                &by,
+            )
+            .unwrap();
+        assert_eq!(again.fields.notes, recipe);
+        // Notes given are kept; another dish gets none.
+        let own = store
+            .add_meal(
+                MealFields {
+                    notes: "Leo cooks".into(),
+                    ..tacos("2026-11-26")
+                },
+                &by,
+            )
+            .unwrap();
+        assert_eq!(own.fields.notes, "Leo cooks");
+        let other = store
+            .add_meal(
+                MealFields {
+                    title: "Oatmeal".into(),
+                    ..tacos("2026-11-27")
+                },
+                &by,
+            )
+            .unwrap();
+        assert_eq!(other.fields.notes, "");
     }
 
     #[test]

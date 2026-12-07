@@ -119,7 +119,8 @@ function MealForm({ draft, onClose }: { draft: MealDraft; onClose: () => void })
         </fieldset>
       ) : null}
       <Field label="Notes" hint={draft.meal?.made_by ? `Planned by ${draft.meal.made_by}` : "A recipe link, what to prep, who's cooking."}>
-        <TextArea value={notes} rows={3} maxLength={4000} onChange={(x) => setNotes(x.target.value)} />
+        {/* A written-out recipe shows whole (up to 14 lines before it scrolls). */}
+        <TextArea value={notes} rows={Math.min(14, Math.max(3, notes.split("\n").length + 1))} maxLength={8000} onChange={(x) => setNotes(x.target.value)} />
       </Field>
       {recipeLink(notes) ? (
         <a className="meal-recipe open" href={recipeLink(notes) ?? undefined} target="_blank" rel="noreferrer">

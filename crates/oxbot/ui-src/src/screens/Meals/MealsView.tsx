@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Button, Fab, IconButton, MenuIcon } from "../../components/ui";
 import { addDays, shortDay, weekStart } from "../../state/calendar";
-import { byDaySlot, recipeLink, SLOTS } from "../../state/meals";
+import { byDaySlot, recipeLink, SLOTS, writtenRecipe } from "../../state/meals";
 import { local } from "../../state/store";
 import { longDay, today } from "../Calendar/CalendarView";
 import { HomeMode } from "../Calendar/HomeMode";
@@ -52,6 +52,11 @@ export function MealsView() {
               <a className="meal-recipe" href={recipe} target="_blank" rel="noreferrer" aria-label={`The recipe for ${m.meal.title}`}>
                 Recipe ↗
               </a>
+            ) : writtenRecipe(m.meal.notes) ? (
+              // A recipe written out (from the chat): it opens with the dish.
+              <button type="button" className="meal-recipe" aria-label={`The recipe for ${m.meal.title}`} onClick={() => setDraft({ day, slot, meal: m })}>
+                Recipe
+              </button>
             ) : null}
           </div>
         );

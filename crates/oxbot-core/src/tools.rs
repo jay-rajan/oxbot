@@ -556,7 +556,7 @@ fn meals_schemas() -> Vec<Value> {
         "day": { "type": "string", "description": "The day, YYYY-MM-DD. Work it out from today's (the [oxbot] line)." },
         "slot": { "type": "string", "enum": ["breakfast", "lunch", "dinner"], "description": "Which meal." },
         "title": { "type": "string", "description": "The dish, short: \"Chicken tacos\". One dish a call; a meal may have several." },
-        "notes": { "type": "string", "description": "Start with the recipe's link (https://…): a good recipe for this dish from a well-known recipe site, opened to check it's the right dish; the Meal Plan shows it as Recipe ↗. Then what to prep ahead, who's cooking, if useful." },
+        "notes": { "type": "string", "description": "The dish's recipe first. If its recipe was already in this chat (one you gave, or one the person asked for, pasted or linked), use that very one: its link (https://…), or with no link the recipe itself as it was given (ingredients, then steps). Only with none, a good recipe's link from a well-known recipe site, opened to check it's the right dish. The Meal Plan shows a link as Recipe ↗ and a written recipe as Recipe. Then what to prep ahead, who's cooking, if useful. Left empty, a dish planned before keeps the recipe it had." },
         "people": { "type": "array", "items": { "type": "string" }, "description": "Who it's for, by name, when not everyone (a packed lunch for Leo). Leave out for the family." }
     });
     let mut change = dish.clone();
@@ -581,7 +581,8 @@ fn meals_schemas() -> Vec<Value> {
         json!({
             "name": PLAN_MEAL_TOOL,
             "description": "Put a dish on the Meal Plan, for a day's breakfast, lunch or dinner. It shows on everyone's Meal Plan \
-                at once. Give every dish its recipe link in notes (a family's own staple, like toast, needs none). Planning a week: \
+                at once. Give every dish its recipe in notes: the one from this chat when there was one, else a recipe link (a family's \
+                own staple, like toast, needs none). Planning a week: \
                 one call a dish, then add_groceries for what's needed (with its meal id).",
             "inputSchema": { "type": "object", "properties": dish, "required": ["day", "slot", "title"] }
         }),

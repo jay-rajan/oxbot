@@ -1,0 +1,40 @@
+name = "Meal Plan: a written recipe opens with its dish, and comes back when planned again"
+about = "A dish whose notes hold a recipe written out (from a chat) shows Recipe on the Meal Plan, which opens it. Planning the same dish again with no notes brings its recipe back."
+covers = ["crates/oxbot/ui-src/src/screens/Meals/**", "crates/oxbot/ui-src/src/state/meals.ts", "crates/oxbot-core/src/store/home_meals.rs", "crates/oxbot-core/src/hub/meals.rs"]
+
+[[step]]
+click = "Meal Plan"
+[[step]]
+expect_js = "(() => { const b = [...document.querySelectorAll('.meal-add')].filter((x) => (x.getAttribute('aria-label') || '').startsWith('Add dinner')); if (b.length < 2) return false; b[0].click(); return true; })()"
+note = "Add dinner on the first day"
+[[step]]
+type = { into = "Dish", text = "Egg fried rice" }
+[[step]]
+type = { into = "Notes", text = "Ingredients: 2 cups cooked rice, 2 eggs, 3 spring onions, soy sauce. Fry the rice hot, push aside, scramble the eggs, toss with onions and soy." }
+[[step]]
+click = "Save"
+[[step]]
+wait_for = "Egg fried rice"
+[[step]]
+expect_js = "[...document.querySelectorAll('button.meal-recipe')].some((b) => b.getAttribute('aria-label') === 'The recipe for Egg fried rice')"
+note = "A written recipe shows Recipe"
+shot = "recipe-button"
+[[step]]
+expect_js = "([...document.querySelectorAll('button.meal-recipe')].find((b) => b.getAttribute('aria-label') === 'The recipe for Egg fried rice').click(), true)"
+[[step]]
+expect_js = "!!document.querySelector('textarea') && [...document.querySelectorAll('textarea')].some((t) => t.value.startsWith('Ingredients: 2 cups cooked rice'))"
+note = "Recipe opens the dish with its recipe"
+shot = "recipe-open"
+[[step]]
+key = "Escape"
+[[step]]
+expect_js = "(() => { const b = [...document.querySelectorAll('.meal-add')].filter((x) => (x.getAttribute('aria-label') || '').startsWith('Add dinner')); b[b.length - 1].click(); return true; })()"
+note = "Plan it again on the last day, with no notes"
+[[step]]
+type = { into = "Dish", text = "egg fried rice" }
+[[step]]
+click = "Save"
+[[step]]
+expect_js = "[...document.querySelectorAll('button.meal-recipe')].filter((b) => b.offsetParent && /fried rice/i.test(b.getAttribute('aria-label') || '')).length === 2"
+timeout_ms = 5000
+note = "The new one got its recipe back"
