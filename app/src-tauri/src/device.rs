@@ -148,10 +148,11 @@ enum Wire {
     /// The home computer is asleep and the link wasn't asked to wake it: the
     /// page shows the phone's copies until the person sends something.
     Asleep,
-    /// Waking the home computer first (a cloud home asleep): it takes a
-    /// while. `updates`: this phone missed something there (accounts says),
-    /// so the page shows that it's updating.
-    Waking { updates: bool },
+    /// Waking the home computer first (a cloud home asleep): it takes a while.
+    Waking,
+    /// This phone missed something at the home (accounts says): the page
+    /// shows that it's updating until the catch-up is in.
+    Updates,
     /// Records being copied to this phone: `done` of `total`.
     Records { done: usize, total: usize },
     /// Connected to the home computer.
@@ -748,6 +749,15 @@ fn show_kept(app: &AppHandle, device: &Device, person: &str, events: &Channel<Wi
     }
 }
 
+/// Whether this phone missed something at the home (accounts says, without
+/// waking it); no answer counts as no.
+async fn missed(home: &oxbot_device::HomeComputer) -> bool {
+    oxbot_device::missed_anything(home).await.unwrap_or_else(|err| {
+        tracing::info!(%err, "couldn't ask whether this phone missed anything");
+        false
+    })
+}
+
 /// `wake`: whether to wake a home computer that's asleep (pages made before
 /// it always did); if not, the page hears [`Wire::Asleep`].
 #[tauri::command]
@@ -767,17 +777,11 @@ async fn device_open(
     };
     show_kept(&app, &device, &paired.person, &events);
     let asleep = oxbot_device::needs_wake(&paired.home_computer);
-    // Whether this phone missed something there (accounts says, without
-    // waking it): the page says it's updating; and not asked to wake it,
-    // the home is woken only then, to catch up.
-    let missed = asleep
-        && oxbot_device::missed_anything(&paired.home_computer)
-            .await
-            .unwrap_or_else(|err| {
-                tracing::info!(%err, "couldn't ask whether this phone missed anything");
-                false
-            });
-    let catch_up = !wake.unwrap_or(true) && missed;
+    // Not asked to wake it: only if this phone missed something there
+    // (accounts says, without waking it), to catch up.
+    let catch_up = asleep
+        && !wake.unwrap_or(true)
+        && missed(&paired.home_computer).await;
     if catch_up {
         tracing::info!("this phone missed something: waking the home computer to catch up");
     }
@@ -791,7 +795,20 @@ async fn device_open(
     let sleeps = paired.home_computer.wake.is_some();
     tauri::async_runtime::spawn(async move {
         if asleep {
-            let _ = events.send(Wire::Waking { updates: missed });
+            let _ = events.send(Wire::Waking);
+            // The page says "Updating…" if this phone missed something: known
+            // already when that's why it's woken, else asked alongside the
+            // wake (not before it, so opening isn't slower).
+            if catch_up {
+                let _ = events.send(Wire::Updates);
+            } else {
+                let (home, events) = (paired.home_computer.clone(), events.clone());
+                tauri::async_runtime::spawn(async move {
+                    if missed(&home).await {
+                        let _ = events.send(Wire::Updates);
+                    }
+                });
+            }
         }
         let socket = match oxbot_device::connect(&paired).await {
             Ok((host, socket)) => {

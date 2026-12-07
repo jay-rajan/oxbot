@@ -14,7 +14,7 @@ export type SocketStatus = "connecting" | "waking" | "open" | "closed" | "asleep
 
 /** The phone app's socket also says when the home computer is asleep, or
  *  being woken. */
-type PhoneSocket = WebSocket & { onwaking?: (updates?: boolean) => void; onasleep?: () => void };
+type PhoneSocket = WebSocket & { onwaking?: () => void; onupdates?: () => void; onasleep?: () => void };
 
 /** WebSocket's readyState values (not read from a global, to stay neutral). */
 const OPEN = 1;
@@ -109,10 +109,8 @@ export function connect(opts: ConnectOptions): Socket {
     parked = false;
     setStatus("connecting");
     ws = opts.open(wake);
-    (ws as PhoneSocket).onwaking = (updates) => {
-      setStatus("waking");
-      if (updates) opts.onUpdates?.();
-    };
+    (ws as PhoneSocket).onwaking = () => setStatus("waking");
+    (ws as PhoneSocket).onupdates = () => opts.onUpdates?.();
     (ws as PhoneSocket).onasleep = () => {
       asleep = true;
       clearTimeout(retryTimer);

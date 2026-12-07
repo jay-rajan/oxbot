@@ -197,7 +197,8 @@ function installDevice(homeComputer, person) {
           else this.onclose && this.onclose({ reason: "asleep" });
           return;
         }
-        if (w.kind === "waking") { this.onwaking && this.onwaking(!!w.updates); }
+        if (w.kind === "waking") { this.onwaking && this.onwaking(); }
+        if (w.kind === "updates") { this.onupdates && this.onupdates(); }
         else if (w.kind === "open") { this.readyState = 1; this.onopen && this.onopen(); }
         else if (w.kind === "msg") { this.onmessage && this.onmessage({ data: w.text }); }
         else if (w.kind === "closed") {

@@ -34,6 +34,13 @@ const PARK_AFTER_MS = 30_000;
 // the home sends changes (state/cache.ts).
 const store = createStore((device && loadCache(globalThis.localStorage)) || undefined);
 if (device) keepCached(store, globalThis.localStorage);
+// "Updating…" goes once the home's catch-up has had a moment to arrive.
+const UPDATED_AFTER_MS = 2500;
+let updatedTimer: ReturnType<typeof setTimeout> | undefined;
+function updatedSoon() {
+  clearTimeout(updatedTimer);
+  updatedTimer = setTimeout(() => store.dispatch(local("connection/updating", { on: false })), UPDATED_AFTER_MS);
+}
 const socket = connect({
   // The phone app wakes a sleeping home computer as it opens, and as it
   // comes back on screen (below), so the home is up by the time you've
@@ -44,7 +51,11 @@ const socket = connect({
   // A phone in the background can't reach the network anyway: wait until
   // it's opened again (visibilitychange below) instead of draining battery.
   holdRetries: () => Boolean(device) && document.hidden,
-  onUpdates: () => store.dispatch(local("connection/updating", { on: true })),
+  onUpdates: () => {
+    store.dispatch(local("connection/updating", { on: true }));
+    // Already connected (the answer came late): the catch-up is under way.
+    if (store.getState().connection.status === "open") updatedSoon();
+  },
 });
 window.addEventListener("online", () => socket.reconnectNow());
 // In the background a while, it hangs up: a connection nobody looks at
@@ -65,14 +76,9 @@ document.addEventListener("visibilitychange", () => {
 // On a phone, what's sent while the home computer sleeps or starts.
 const held = new Held();
 let heldWas = store.getState().connection.status;
-// "Updating…" goes once the home's catch-up has had a moment to arrive.
-const UPDATED_AFTER_MS = 2500;
-let updatedTimer: ReturnType<typeof setTimeout> | undefined;
 socket.onStatus((status) => {
   clearTimeout(updatedTimer);
-  if (status === "open" && store.getState().connection.updating) {
-    updatedTimer = setTimeout(() => store.dispatch(local("connection/updating", { on: false })), UPDATED_AFTER_MS);
-  }
+  if (status === "open" && store.getState().connection.updating) updatedSoon();
   const was = heldWas;
   heldWas = status;
   store.dispatch({ kind: "status", status });
