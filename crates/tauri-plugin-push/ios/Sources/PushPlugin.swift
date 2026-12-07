@@ -1,3 +1,5 @@
+import AVFoundation
+import Photos
 import SwiftRs
 import Tauri
 import UIKit
@@ -139,6 +141,62 @@ class PushPlugin: Plugin {
       var address = UIApplication.openSettingsURLString
       if #available(iOS 16, *) { address = UIApplication.openNotificationSettingsURLString }
       guard let url = URL(string: address) else {
+        invoke.reject("The phone's settings couldn't be opened.")
+        return
+      }
+      UIApplication.shared.open(url) { ok in
+        if ok { invoke.resolve() } else { invoke.reject("The phone's settings couldn't be opened.") }
+      }
+    }
+  }
+}
+
+// The camera and the photo library ("while using the app"), asked once in
+// advance so scanning a code, taking a photo or attaching a picture just
+// works. Each answers "granted", "denied" or "prompt" (not asked yet).
+extension PushPlugin {
+  static func cameraState() -> String {
+    switch AVCaptureDevice.authorizationStatus(for: .video) {
+    case .authorized: return "granted"
+    case .notDetermined: return "prompt"
+    default: return "denied"
+    }
+  }
+
+  static func photosState() -> String {
+    switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
+    case .authorized, .limited: return "granted"
+    case .notDetermined: return "prompt"
+    default: return "denied"
+    }
+  }
+
+  @objc public func media(_ invoke: Invoke) {
+    invoke.resolve(["camera": PushPlugin.cameraState(), "photos": PushPlugin.photosState()])
+  }
+
+  /// Asks what hasn't been answered yet: the camera, then the photos.
+  @objc public func askMedia(_ invoke: Invoke) {
+    let photos = {
+      if PushPlugin.photosState() != "prompt" {
+        invoke.resolve(["camera": PushPlugin.cameraState(), "photos": PushPlugin.photosState()])
+        return
+      }
+      PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in
+        invoke.resolve(["camera": PushPlugin.cameraState(), "photos": PushPlugin.photosState()])
+      }
+    }
+    if PushPlugin.cameraState() == "prompt" {
+      AVCaptureDevice.requestAccess(for: .video) { _ in photos() }
+    } else {
+      photos()
+    }
+  }
+
+  /// The app's page in the phone's Settings (camera, photos, notifications).
+  @objc public func openAppSettings(_ invoke: Invoke) {
+    DispatchQueue.main.async {
+      guard let url = URL(string: UIApplication.openSettingsURLString) else {
         invoke.reject("The phone's settings couldn't be opened.")
         return
       }

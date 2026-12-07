@@ -264,6 +264,14 @@ function installDevice(homeComputer, person) {
         return () => tapFns.delete(fn);
       },
     },
+    // The camera and photos ("while using the app"), asked once in advance:
+    // where they stand ({camera, photos}: granted | denied | prompt), asking
+    // the phone's questions, and the app's page in the phone's settings.
+    media: {
+      state: () => T.invoke("media_state"),
+      ask: () => T.invoke("media_ask"),
+      openSettings: () => T.invoke("app_settings"),
+    },
   };
   // A home computer not yet updated reads the bridge by its old name.
   window.oxbotGate = { socket: window.oxbotDevice.socket, farm: homeComputer, person };
@@ -332,8 +340,36 @@ async function stopScan() {
   for (const t of stream.getTracks()) t.stop();
   $("scanner").hidden = true;
 }
+// On an iPhone the page can't open the camera itself: Apple's own scanner
+// reads the code (the barcode-scanner plugin, AVFoundation). Android keeps
+// the page's camera and the app's own reader (no Google ML Kit).
+const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent);
+// The camera was refused: say so, with a way to turn it on.
+function cameraOff() {
+  const err = $("pairErr");
+  err.textContent = "The camera is off for Oxbot. Turn it on in Settings, or paste the link instead. ";
+  const go = document.createElement("button");
+  go.type = "button"; go.className = "link"; go.textContent = "Open Settings";
+  go.onclick = () => T.invoke("app_settings").catch(() => {});
+  err.append(go);
+}
 $("scan").onclick = async () => {
   $("pairErr").textContent = "";
+  // The phone's own question first, if it hasn't been answered.
+  let media = null;
+  try { media = await T.invoke("media_ask"); } catch (e) { console.warn("camera:", e); }
+  if (media && media.camera === "denied") { cameraOff(); return; }
+  if (IPHONE) {
+    try {
+      const found = await T.invoke("plugin:barcode-scanner|scan", { windowed: false, formats: ["QR_CODE"] });
+      if (found && found.content) await pair(found.content);
+    } catch (e) {
+      const why = String(e);
+      if (/denied|permission/i.test(why)) cameraOff();
+      else if (!/cancel/i.test(why)) $("pairErr").textContent = `Couldn't scan: ${why}. You can paste the link instead.`;
+    }
+    return;
+  }
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false });

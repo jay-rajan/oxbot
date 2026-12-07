@@ -45,7 +45,11 @@
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>oxbot turns your speech into text with this Mac&apos;s on-device dictation. The audio never leaves this Mac.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>oxbot uses the camera only to scan the pairing code on your home computer.</string>
+	<string>Oxbot uses the camera to scan pairing codes and to take photos you send to your bots.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Oxbot uses your photos only when you pick pictures to send to your bots.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Oxbot saves pictures to your photos only when you ask it to.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>oxbot connects to your home computer over your home Wi-Fi.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

@@ -27,10 +27,35 @@ export function offerDue(storage: Pick<Storage, "getItem"> | undefined): boolean
   }
 }
 
+/** Said (on the window) when the notifications offer is answered: the
+ *  camera-and-photos offer comes next. */
+export const PUSH_ANSWERED = "oxbot:push-answered";
+
+/** Kept once the camera-and-photos offer was answered (either way). */
+export const MEDIA_OFFERED = "oxbotMediaOffered";
+
+/** Whether to offer the camera and photos now: once, after notifications. */
+export function mediaOfferDue(storage: Pick<Storage, "getItem"> | undefined): boolean {
+  try {
+    return storage?.getItem(PUSH_OFFERED) === "1" && storage?.getItem(MEDIA_OFFERED) !== "1";
+  } catch {
+    return false;
+  }
+}
+
+export function mediaOfferAnswered(storage: Pick<Storage, "setItem"> | undefined): void {
+  try {
+    storage?.setItem(MEDIA_OFFERED, "1");
+  } catch {
+    // Storage blocked: it may be offered again next time.
+  }
+}
+
 export function offerAnswered(storage: Pick<Storage, "setItem"> | undefined): void {
   try {
     storage?.setItem(PUSH_OFFERED, "1");
   } catch {
     // Storage blocked: it may be offered again next time.
   }
+  globalThis.dispatchEvent?.(new Event(PUSH_ANSWERED));
 }

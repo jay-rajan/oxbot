@@ -92,6 +92,11 @@ jni = "0.21.1"
 # UIApplication.open), since oxbot's Rust has no unsafe code.
 [target.'cfg(target_os = "ios")'.dependencies]
 tauri-plugin-opener = "=2.7.2"
+# Scans the pairing QR code with Apple's own camera (AVFoundation): the
+# web view can't open the camera from the app's own pages on iPhone. Not
+# on Android, where this plugin uses Google's ML Kit (the page's camera and
+# rqrr scan there).
+tauri-plugin-barcode-scanner = "=2.5.3"
 
 [lints]
 workspace = true

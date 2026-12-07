@@ -36,6 +36,19 @@ export interface DeviceBridge {
   /** Push notifications, for a family's cloud home. A phone app made
    *  before this has none. */
   push?: PushBridge;
+  /** The camera and photos (a phone app from 1.0.5 on). */
+  media?: MediaBridge;
+}
+
+/** Where the camera or photos stand for the app ("while using the app"). */
+export type MediaPermission = "granted" | "denied" | "prompt" | "unavailable";
+
+export interface MediaBridge {
+  state(): Promise<{ camera: MediaPermission; photos: MediaPermission }>;
+  /** Asks the phone's questions not answered yet; where they stand after. */
+  ask(): Promise<{ camera: MediaPermission; photos: MediaPermission }>;
+  /** Opens the app's page in the phone's settings. */
+  openSettings(): Promise<void>;
 }
 
 /** Whether the phone lets the app show notifications: "prompt" if it

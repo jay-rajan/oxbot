@@ -4,7 +4,9 @@
 // iPhone, Files opens the Files browser straight away (its own "Photo
 // Library / Take Photo / Choose File" sheet would repeat our menu).
 import { type ChangeEvent, useEffect, useRef, useState } from "react";
+import { useApp } from "../../app/context";
 import { IconButton } from "../../components/ui";
+import { deviceBridge, type MediaPermission } from "../../web/address";
 
 /** Documents (not photos: Photos has those). Naming them is what makes an
  *  iPhone go straight to its Files browser. */
@@ -27,6 +29,17 @@ export function Attach(props: {
   const files = useRef<HTMLInputElement>(null);
   const photos = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
+  const app = useApp();
+  // Where the camera stands, read as the menu opens: the camera's picker
+  // must open within the tap itself, so it can't wait to ask then.
+  const [cameraState, setCameraState] = useState<MediaPermission | null>(null);
+  useEffect(() => {
+    if (!menu) return;
+    deviceBridge(window)
+      ?.media?.state()
+      .then((m) => setCameraState(m.camera))
+      .catch(() => {});
+  }, [menu]);
   useEffect(() => {
     if (!menu) return;
     const away = (ev: PointerEvent) => {
@@ -41,6 +54,11 @@ export function Attach(props: {
   };
   const pick = (input: HTMLInputElement | null) => {
     setMenu(false);
+    if (input === camera.current && cameraState === "denied") {
+      app.toast("The camera is off for Oxbot. Turn it on in the phone's Settings → Oxbot.", true);
+      deviceBridge(window)?.media?.openSettings().catch(() => {});
+      return;
+    }
     input?.click();
   };
   return (

@@ -19,6 +19,7 @@ import { SettingsDialog } from "./screens/Settings/SettingsDialog";
 import { BotPage } from "./screens/BotPage/BotPage";
 import { ExploreDialog } from "./screens/Explore/ExploreDialog";
 import { Tour } from "./components/Tour";
+import { MediaAsk } from "./components/MediaAsk";
 import { PushAsk } from "./components/PushAsk";
 import { FileDialog } from "./screens/Notes/FileDialog";
 import { NOTES_BOT } from "./screens/Chat/actions";
@@ -57,6 +58,7 @@ export function App() {
       <ExploreDialog />
       <Tour />
       <PushAsk />
+      <MediaAsk />
       <BotSettingsDialog />
       <ReportDialog />
       <SettingsDialog />

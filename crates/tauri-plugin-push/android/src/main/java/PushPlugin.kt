@@ -26,6 +26,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 /** The channel pushes show on (Settings → Notifications on the phone). */
 const val CHANNEL = "bots"
 private const val NOTIFICATIONS = "notifications"
+private const val CAMERA = "camera"
 
 @InvokeArg
 class WatchArgs {
@@ -37,7 +38,8 @@ class WatchArgs {
 // data ("bot", "kind") in the intent that opens the app.
 @TauriPlugin(
     permissions = [
-        Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = NOTIFICATIONS)
+        Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = NOTIFICATIONS),
+        Permission(strings = [Manifest.permission.CAMERA], alias = CAMERA),
     ]
 )
 class PushPlugin(private val activity: Activity) : Plugin(activity) {
@@ -159,6 +161,51 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
             } else {
                 invoke.resolve(JSObject().put("token", token))
             }
+        }
+    }
+
+    // The camera ("while using the app"), asked once in advance so scanning
+    // a code or taking a photo just works. Photos need no permission on
+    // Android (its photo picker), so "photos" is always granted here.
+    private fun cameraState(): String = when (getPermissionState(CAMERA)) {
+        PermissionState.GRANTED -> "granted"
+        PermissionState.PROMPT, PermissionState.PROMPT_WITH_RATIONALE -> "prompt"
+        else -> "denied"
+    }
+
+    private fun mediaAnswer(invoke: Invoke) {
+        invoke.resolve(JSObject().put("camera", cameraState()).put("photos", "granted"))
+    }
+
+    @Command
+    fun media(invoke: Invoke) {
+        mediaAnswer(invoke)
+    }
+
+    @Command
+    fun askMedia(invoke: Invoke) {
+        if (cameraState() == "prompt") {
+            requestPermissionForAlias(CAMERA, invoke, "mediaAsked")
+        } else {
+            mediaAnswer(invoke)
+        }
+    }
+
+    @PermissionCallback
+    private fun mediaAsked(invoke: Invoke) {
+        mediaAnswer(invoke)
+    }
+
+    /** The app's page in the phone's settings (camera, notifications). */
+    @Command
+    fun openAppSettings(invoke: Invoke) {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+            .setData(android.net.Uri.fromParts("package", activity.packageName, null))
+        try {
+            activity.startActivity(intent)
+            invoke.resolve()
+        } catch (e: Exception) {
+            invoke.reject("The phone's settings couldn't be opened.")
         }
     }
 

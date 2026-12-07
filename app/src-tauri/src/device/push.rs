@@ -114,6 +114,26 @@ pub(super) async fn push_settings(
         .map_err(super::cloud_error)
 }
 
+/// Where the camera and photos stand for this app.
+#[tauri::command]
+pub(super) async fn media_state(app: AppHandle) -> Result<tauri_plugin_push::Media, String> {
+    tauri_plugin_push::media(&app).await
+}
+
+/// Asks the phone's questions for the camera and photos (once, in advance:
+/// after pairing, or before scanning a code).
+#[tauri::command]
+pub(super) async fn media_ask(app: AppHandle) -> Result<tauri_plugin_push::Media, String> {
+    tauri_plugin_push::ask_media(&app).await
+}
+
+/// Opens this app's page in the phone's settings, to turn on what was
+/// refused (the camera, photos).
+#[tauri::command]
+pub(super) async fn app_settings(app: AppHandle) -> Result<(), String> {
+    tauri_plugin_push::open_app_settings(&app).await
+}
+
 /// The page hears taps from now on, and at once the one that opened the app.
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value, reason = "Tauri hands commands their state by value")]

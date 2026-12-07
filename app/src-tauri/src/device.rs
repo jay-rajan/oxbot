@@ -982,6 +982,9 @@ pub fn run() -> anyhow::Result<()> {
     // Safari opens web links on an iPhone (see `open_outside`).
     #[cfg(target_os = "ios")]
     let builder = builder.plugin(tauri_plugin_opener::init());
+    // Scans the pairing code with Apple's own camera (see Cargo.toml).
+    #[cfg(target_os = "ios")]
+    let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
     builder
         .manage(Arc::new(Device::default()))
         .manage(Arc::new(push::Push::default()))
@@ -1043,6 +1046,9 @@ pub fn run() -> anyhow::Result<()> {
             cloud_pair_again,
             cloud_delete_family,
             push::push_state,
+            push::media_state,
+            push::media_ask,
+            push::app_settings,
             push::push_ask,
             push::push_open_settings,
             push::push_settings,

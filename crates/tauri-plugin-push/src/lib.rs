@@ -167,6 +167,74 @@ pub async fn open_settings<R: Runtime>(app: &AppHandle<R>) -> Result<(), String>
     }
 }
 
+/// Where the camera and the photo library stand for this app ("while using
+/// the app"): granted, denied, or not asked yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Media {
+    /// The camera: scanning a code, taking a photo.
+    pub camera: Permission,
+    /// The photo library: attaching a picture (always granted on Android,
+    /// whose photo picker needs no permission).
+    pub photos: Permission,
+}
+
+/// Where the camera and photos stand.
+///
+/// # Errors
+/// The native part failed.
+pub async fn media<R: Runtime>(app: &AppHandle<R>) -> Result<Media, String> {
+    media_call(app, "media").await
+}
+
+/// Asks the phone's questions for the camera and photos that haven't been
+/// answered yet, and where they stand after.
+///
+/// # Errors
+/// The native part failed.
+pub async fn ask_media<R: Runtime>(app: &AppHandle<R>) -> Result<Media, String> {
+    media_call(app, "askMedia").await
+}
+
+async fn media_call<R: Runtime>(app: &AppHandle<R>, command: &str) -> Result<Media, String> {
+    #[cfg(mobile)]
+    {
+        native(app)?
+            .0
+            .run_mobile_plugin_async::<Media>(command, ())
+            .await
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(mobile))]
+    {
+        let _ = (app, command);
+        Ok(Media {
+            camera: Permission::Unavailable,
+            photos: Permission::Unavailable,
+        })
+    }
+}
+
+/// Opens this app's page in the phone's settings (camera, photos,
+/// notifications), to turn on what was refused.
+///
+/// # Errors
+/// It couldn't be opened, or not on a phone.
+pub async fn open_app_settings<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    #[cfg(mobile)]
+    {
+        native(app)?
+            .0
+            .run_mobile_plugin_async::<()>("openAppSettings", ())
+            .await
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(mobile))]
+    {
+        let _ = app;
+        Err("The phone's settings are for the phone app".to_owned())
+    }
+}
+
 /// Hears taps and new tokens from now on. A tap from before (the one that
 /// opened the app) comes at once.
 ///
