@@ -232,6 +232,12 @@
   .app.home.mode-full:not(.ai-off) > .chat { grid-column: 1; }
 }
 
+/* Every add-by-hand box (a Calendar day's, a Meal Plan meal's, Groceries'
+   and Records'): the same dashed box with a clear +, easy to see. */
+.app .cal-add, .app .meal-add, .app .page-add { border: 1.5px dashed var(--faint); color: var(--muted); font-size: var(--text-lg); line-height: 1; }
+.app .cal-add:hover, .app .meal-add:hover, .app .page-add:hover { color: var(--ink); border-color: var(--muted); background: var(--sunken); }
+.app .meal-add.more { border: 0; font-size: var(--text-sm); }
+
 /* Adding by hand inside a page (Groceries, Records), in place of a
    floating +: the Calendar's and Meal Plan's dashed box with its +, at the
    top, full width. */
