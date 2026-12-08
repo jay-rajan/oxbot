@@ -788,6 +788,52 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn records_asks_before_adding_someone_new_to_the_home() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open_in_memory().unwrap();
+        let note = store
+            .add_note(
+                crate::store::NewNote {
+                    fields: crate::store::NoteFields {
+                        title: "Form 15".into(),
+                        day: "2018-01-23".into(),
+                        day_from: crate::store::DayFrom::Document,
+                        topic: "House".into(),
+                        tags: vec![],
+                        people: vec![],
+                        summary: String::new(),
+                    },
+                    file: "2018/House/2018-01-23 Form 15.pdf".into(),
+                    name: "form15.pdf".into(),
+                    kind: "pdf".into(),
+                    size: 10,
+                    private: false,
+                },
+                &crate::store::Actor::Bot(BotId::new("home-notes").unwrap()),
+            )
+            .unwrap();
+        let id = BotId::new("home-notes").unwrap();
+        let bot = Bot::create(tmp.path(), id.clone(), "Records", "").unwrap();
+        let hub = Hub::new(vec![bot], store, HubConfig::new(tmp.path()));
+        hub.owner_person("Jay").unwrap();
+        let people = || hub.person_names().len();
+        let before = people();
+        let file = |add: bool| {
+            serde_json::json!({ "id": note.id, "people": ["Jay", "Shivani S"], "add_new_people": add })
+        };
+        // Someone new: filed with who the home knows; nobody added; ask.
+        let (ok, said) = hub.notes_tool(&id, crate::tools::FILE_NOTE_TOOL, &file(false));
+        assert!(ok && said.contains("not added: Shivani S. Ask the person"), "{said}");
+        assert_eq!(people(), before);
+        assert_eq!(hub.store.note(note.id).unwrap().fields.people.len(), 1);
+        // They said yes: added, and on the note.
+        let (ok, said) = hub.notes_tool(&id, crate::tools::FILE_NOTE_TOOL, &file(true));
+        assert!(ok && said.contains("New in this home's people: Shivani S"), "{said}");
+        assert_eq!(people(), before + 1);
+        assert_eq!(hub.store.note(note.id).unwrap().fields.people.len(), 2);
+    }
+
+    #[tokio::test]
     async fn a_meal_without_its_protein_carbs_and_fat_is_asked_again() {
         let tmp = tempfile::tempdir().unwrap();
         let store = Store::open_in_memory().unwrap();
