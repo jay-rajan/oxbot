@@ -282,6 +282,106 @@ impl Hub {
         Ok((person, new))
     }
 
+    /// A name the home doesn't know, from a bot's tool: held back, never
+    /// added here (the person is asked on a card afterwards).
+    pub(super) fn hold_person(name: &str, new: &mut NewPeople) {
+        let name = name.trim();
+        if !name.is_empty() && !new.held.iter().any(|h| h.eq_ignore_ascii_case(name)) {
+            new.held.push(name.to_owned());
+        }
+    }
+
+    /// Notes that `bot`'s tool held back `names` for `item`: asked on a
+    /// card once the tool has answered ([`Hub::ask_held_people`]).
+    pub(super) fn held_people(&self, bot: &crate::id::BotId, item: HeldFor, names: Vec<String>) {
+        if !names.is_empty() {
+            lock(&self.held_people).insert(bot.clone(), (item, names));
+        }
+    }
+
+    /// After a Records, Calendar or Meal Plan tool held back names the home
+    /// doesn't know: one card asks whether to add them to the family's
+    /// people. Yes adds them and puts them on that record, event or meal;
+    /// no, or no answer, adds nobody. What the bot is told, after its
+    /// answer (empty when nothing was held).
+    pub(super) async fn ask_held_people(&self, bot: &crate::id::BotId) -> String {
+        let Some((item, names)) = lock(&self.held_people).remove(bot) else {
+            return String::new();
+        };
+        let Ok(b) = self.bot(bot.as_str()) else {
+            return String::new();
+        };
+        let what = match item {
+            HeldFor::Note(_) => "a record in Records",
+            HeldFor::Event(_) => "a calendar event",
+            HeldFor::Meal(_) => "a meal on the Meal Plan",
+        };
+        let ask = crate::policy::Ask {
+            detail: Some(format!("For {what}.")),
+            ..crate::policy::Ask::new(
+                oxbot_protocol::ApprovalKind::AddPerson,
+                "add",
+                format!("{} to your family's people", names.join(", ")),
+                "your home",
+            )
+        };
+        let yes = matches!(
+            self.confirm(&b, &ask, None).await,
+            Ok(oxbot_protocol::Outcome::Allowed | oxbot_protocol::Outcome::AllowedAlways)
+        );
+        if !yes {
+            return format!(
+                " {} isn't in the family's people, and the person didn't add them (asked on a card), so \
+                 they're not on it. Don't ask again.",
+                names.join(", ")
+            );
+        }
+        match self.add_held_people(item, &names, &crate::store::Actor::Bot(bot.clone())) {
+            Ok(()) => format!(" Added to the family's people and put on it: {}.", names.join(", ")),
+            Err(err) => format!(" Couldn't add {}: {err}", names.join(", ")),
+        }
+    }
+
+    /// The person said yes: `names` join the home's people and `item`.
+    pub(super) fn add_held_people(
+        &self,
+        item: HeldFor,
+        names: &[String],
+        by: &crate::store::Actor,
+    ) -> Result<(), HubError> {
+        let mut ids = Vec::new();
+        for name in names {
+            ids.push(self.person_named(name)?.id);
+        }
+        let join = |people: &mut Vec<PersonId>| {
+            for id in &ids {
+                if !people.contains(id) {
+                    people.push(id.clone());
+                }
+            }
+        };
+        match item {
+            HeldFor::Note(id) => {
+                let note = self.store.note(id)?;
+                let mut f = note.fields.clone();
+                join(&mut f.people);
+                self.save_note(&note, f, by)?;
+            }
+            HeldFor::Event(id) => {
+                let mut f = self.store.home_event(id)?.fields;
+                join(&mut f.people);
+                self.store.change_event(id, f, by)?;
+            }
+            HeldFor::Meal(id) => {
+                let mut f = self.store.meal(id)?.fields;
+                join(&mut f.people);
+                self.store.change_meal(id, f, by)?;
+            }
+        }
+        self.home_changed();
+        Ok(())
+    }
+
     /// Tells every client who everyone is now.
     pub(super) fn announce_people(&self) {
         match self.people() {
@@ -969,4 +1069,25 @@ impl Hub {
     pub fn people(&self) -> Result<Vec<Person>, HubError> {
         Ok(self.store.people()?)
     }
+}
+
+/// What a bot's tool does with names the home doesn't know (Records,
+/// Calendar, Meal Plan): held back, never added by the tool itself; the
+/// person is asked on a card afterwards ([`Hub::ask_held_people`]).
+#[derive(Debug, Default)]
+pub(super) struct NewPeople {
+    /// Not added: asked on a card.
+    pub(super) held: Vec<String>,
+}
+
+/// What names held back by a bot's tool were for: the record, event or
+/// meal they go on once the person says yes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum HeldFor {
+    /// A note in Records.
+    Note(i64),
+    /// A calendar event.
+    Event(i64),
+    /// A meal on the Meal Plan.
+    Meal(i64),
 }

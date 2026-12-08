@@ -2784,6 +2784,11 @@ pub enum ApprovalKind {
     /// [`Approval::detail`]), or oxbot's check held it (why, in
     /// [`Approval::target`]). Allow sends it to the bot; Don't drops it.
     KidMessage,
+    /// A bot named someone the home doesn't know (a record's, an event's or
+    /// a meal's people): add them to the family's people? The names are in
+    /// [`Approval::target`], what for in [`Approval::detail`]. No answer is
+    /// a no.
+    AddPerson,
 }
 
 /// Maximum notes a bot keeps.

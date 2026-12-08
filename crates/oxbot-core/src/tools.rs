@@ -498,7 +498,7 @@ fn calendar_schemas() -> Vec<Value> {
         "starts": { "type": "string", "description": "When it starts, in the home's time zone: \"2026-11-24T17:30\", or just the day \"2026-11-24\" for an all-day event." },
         "ends": { "type": "string", "description": "When it ends, the same way; leave out if not known. An all-day event over several days: its last day." },
         "place": { "type": "string", "description": "Where, if said." },
-        "people": { "type": "array", "items": { "type": "string" }, "description": "Who it's for, by name. Use the names calendar_events lists, spelled the same; someone new is added to the home's people. Leave out for the whole family." },
+        "people": { "type": "array", "items": { "type": "string" }, "description": "Who it's for, by name. Use the names calendar_events lists, spelled the same; someone new is added only if the person says yes on a card oxbot shows. Leave out for the whole family." },
         "notes": { "type": "string", "description": "Anything else worth keeping: what to bring, a phone number." },
         "repeat": { "type": "string", "enum": ["day", "week", "month", "year"], "description": "How often it repeats, if it does: practice every Tuesday is week." },
         "until": { "type": "string", "description": "A repeating event's last day, \"2027-03-30\", if said." },
@@ -665,8 +665,7 @@ fn notes_schemas() -> Vec<Value> {
                     "day_from": { "type": "string", "enum": ["document", "you"], "description": "document: read from the file; you: the person said it." },
                     "topic": { "type": "string", "description": "One broad folder, reused across notes: Medical, Bills, Insurance, School, Taxes, House, Car, Travel, IDs, Receipts, Warranties, Recipes, Photos. Use one that's there already when it fits." },
                     "tags": { "type": "array", "items": { "type": "string" }, "description": "A few words someone might search for: the company, the kind of document, the place." },
-                    "people": { "type": "array", "items": { "type": "string" }, "description": "Who it's about, by name. Someone not in the home's people isn't added: you're told, and ask the person first." },
-                    "add_new_people": { "type": "boolean", "description": "True only after the person said yes to adding the new people named here to the home's people." },
+                    "people": { "type": "array", "items": { "type": "string" }, "description": "Who it's about, by name. Someone not in the home's people is added only if the person says yes on a card oxbot shows." },
                     "summary": { "type": "string", "description": "One line on what's in it (only from what you read or were told). Leave out numbers like account or card numbers." }
                 },
                 "required": ["id"]

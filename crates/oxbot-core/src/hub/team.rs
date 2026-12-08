@@ -209,10 +209,20 @@ impl Hub {
             tools::DELETE_SCHEDULE_TOOL => {
                 self.delete_schedule_tool(bot, &asker, &origin, args).await
             }
-            t if tools::CALENDAR_TOOLS.contains(&t) => self.calendar_tool(bot, t, args),
+            // Someone new on a record, an event or a meal: asked on a card.
+            t if tools::CALENDAR_TOOLS.contains(&t) => {
+                let (ok, said) = self.calendar_tool(bot, t, args);
+                (ok, said + &self.ask_held_people(bot).await)
+            }
             tools::EVENTS_I_ADDED_TOOL => self.events_i_added(bot),
-            t if tools::NOTES_TOOLS.contains(&t) => self.notes_tool(bot, t, args),
-            t if tools::MEALS_TOOLS.contains(&t) => self.meals_tool(bot, t, args),
+            t if tools::NOTES_TOOLS.contains(&t) => {
+                let (ok, said) = self.notes_tool(bot, t, args);
+                (ok, said + &self.ask_held_people(bot).await)
+            }
+            t if tools::MEALS_TOOLS.contains(&t) => {
+                let (ok, said) = self.meals_tool(bot, t, args);
+                (ok, said + &self.ask_held_people(bot).await)
+            }
             tools::PAGE_SET_TOOL => self.documents_tool(bot, tools::PAGE_SET_TOOL, args),
             t if tools::DOC_TOOLS.contains(&t) => self.documents_tool(bot, t, args),
             t if tools::LIST_TOOLS.contains(&t) => self.lists_tool(bot, t, args),

@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use oxbot_protocol::{GroceryInfo, GroceryInput, MealInfo, MealInput, ServerMsg};
 use serde_json::Value;
 
+use super::people::{HeldFor, NewPeople};
 use super::{Hub, HubError};
 use crate::bot::{HOME_LEADS, Viewer};
 use crate::id::{BotId, PersonId};
@@ -129,7 +130,7 @@ impl Hub {
         Ok(())
     }
 
-    fn home_changed(&self) {
+    pub(super) fn home_changed(&self) {
         let _ = self.updates.send(ServerMsg::HomeChanged);
     }
 
@@ -151,12 +152,12 @@ impl Hub {
     }
 
     /// What a person (or the bot) wrote as a dish: people by name (one the
-    /// home doesn't know is added when `added` is given, as for the bot;
-    /// refused otherwise).
+    /// home doesn't know is held back in `new_people` for the bot, asked on
+    /// a card after; refused for a person).
     fn meal_fields(
         &self,
         input: &MealInput,
-        added: Option<&mut Vec<String>>,
+        new_people: Option<&mut NewPeople>,
     ) -> Result<MealFields, HubError> {
         let Some(slot) = Slot::parse(&input.slot) else {
             return Err(
@@ -168,14 +169,14 @@ impl Hub {
             slot,
             title: input.title.clone(),
             notes: input.notes.clone(),
-            people: self.people_by_name(&input.people, added)?,
+            people: self.people_by_name(&input.people, new_people)?,
         })
     }
 
     fn people_by_name(
         &self,
         given: &[String],
-        mut added: Option<&mut Vec<String>>,
+        mut new_people: Option<&mut NewPeople>,
     ) -> Result<Vec<PersonId>, HubError> {
         let names = self.person_names();
         let mut people = Vec::new();
@@ -184,12 +185,11 @@ impl Hub {
                 .iter()
                 .find(|(_, n)| n.eq_ignore_ascii_case(name))
                 .map(|(id, _)| id.clone());
-            let id = match (known, added.as_deref_mut()) {
+            let id = match (known, new_people.as_deref_mut()) {
                 (Some(id), _) => id,
-                (None, Some(added)) => {
-                    let person = self.person_named(name)?;
-                    added.push(person.name);
-                    person.id
+                (None, Some(new)) => {
+                    Self::hold_person(name, new);
+                    continue;
                 }
                 (None, None) => {
                     return Err(StoreError::Invalid(format!(
@@ -238,22 +238,21 @@ impl Hub {
                 Err(err) => (false, format!("Couldn't read the grocery list: {err}")),
             },
             tools::PLAN_MEAL_TOOL => {
-                let mut added = Vec::new();
+                let mut new_people = NewPeople::default();
                 done((|| {
                     let mut input = meal_input(args);
                     let missing = self.chat_recipe(bot, args, &mut input);
                     let m = self
                         .store
-                        .add_meal(self.meal_fields(&input, Some(&mut added))?, &by)?;
-                    Ok(with_added(
-                        format!(
-                            "Planned: meal {} \"{}\", {} {}.{missing}",
-                            m.id,
-                            m.fields.title,
-                            m.fields.day,
-                            m.fields.slot.as_str()
-                        ),
-                        &added,
+                        .add_meal(self.meal_fields(&input, Some(&mut new_people))?, &by)?;
+                    // Someone new: the person is asked on a card next.
+                    self.held_people(bot, HeldFor::Meal(m.id), std::mem::take(&mut new_people.held));
+                    Ok(format!(
+                        "Planned: meal {} \"{}\", {} {}.{missing}",
+                        m.id,
+                        m.fields.title,
+                        m.fields.day,
+                        m.fields.slot.as_str()
                     ))
                 })())
             }
@@ -261,7 +260,7 @@ impl Hub {
                 let Some(id) = args.get("id").and_then(Value::as_i64) else {
                     return (false, "change_meal needs the meal's id".to_owned());
                 };
-                let mut added = Vec::new();
+                let mut new_people = NewPeople::default();
                 done((|| {
                     let was = self.store.meal(id)?;
                     let mut input = meal_input(args);
@@ -288,18 +287,16 @@ impl Hub {
                     }
                     let m = self.store.change_meal(
                         id,
-                        self.meal_fields(&input, Some(&mut added))?,
+                        self.meal_fields(&input, Some(&mut new_people))?,
                         &by,
                     )?;
-                    Ok(with_added(
-                        format!(
-                            "Changed: meal {} \"{}\", {} {}.{missing}",
-                            m.id,
-                            m.fields.title,
-                            m.fields.day,
-                            m.fields.slot.as_str()
-                        ),
-                        &added,
+                    self.held_people(bot, HeldFor::Meal(m.id), std::mem::take(&mut new_people.held));
+                    Ok(format!(
+                        "Changed: meal {} \"{}\", {} {}.{missing}",
+                        m.id,
+                        m.fields.title,
+                        m.fields.day,
+                        m.fields.slot.as_str()
                     ))
                 })())
             }
@@ -485,12 +482,6 @@ fn meal_input(args: &Value) -> MealInput {
     }
 }
 
-fn with_added(mut said: String, added: &[String]) -> String {
-    if !added.is_empty() {
-        let _ = write!(said, " New in this home's people: {}.", added.join(", "));
-    }
-    said
-}
 
 fn grocery_fields(item: &GroceryInput, meal: Option<i64>) -> GroceryFields {
     GroceryFields {

@@ -22,6 +22,7 @@ use oxbot_protocol::{
 };
 use serde_json::Value;
 
+use super::people::{HeldFor, NewPeople};
 use super::{Hub, HubError};
 use crate::bot::{Bot, HOME_LEADS, Viewer};
 use crate::id::{BotId, PersonId};
@@ -41,14 +42,6 @@ const UNSORTED: &str = "Unsorted";
 
 /// The most notes `find_notes` lists.
 const MAX_FOUND: usize = 30;
-
-/// What `file_note` does with a name the home doesn't know.
-enum NewPeople<'a> {
-    /// The person said yes: added, and listed here.
-    Add(&'a mut Vec<String>),
-    /// Not yet: held back here, and the bot asks the person first.
-    Hold(&'a mut Vec<String>),
-}
 
 impl Hub {
     /// The Records folder: beside `bots/` in oxbot's data folder.
@@ -295,7 +288,7 @@ impl Hub {
     }
 
     /// Writes `fields` over `note`, moving its file to where they put it.
-    fn save_note(
+    pub(super) fn save_note(
         &self,
         note: &HomeNote,
         fields: NoteFields,
@@ -337,13 +330,12 @@ impl Hub {
     /// What a person wrote as a note's fields: the file's name if no
     /// title; their day, or else today (an upload's day); people by name.
     /// A name the home doesn't know is refused for a person (`None`); for
-    /// the bot it's held back in `NewPeople::Hold` (not added: the person is
-    /// asked first) or, once they said yes, added (`NewPeople::Add`).
+    /// the bot it's held back in `new_people` (asked on a card after).
     fn note_fields(
         &self,
         input: &NoteInput,
         file_name: &str,
-        mut new_people: Option<NewPeople<'_>>,
+        mut new_people: Option<&mut NewPeople>,
     ) -> Result<NoteFields, HubError> {
         let title = match input.title.trim() {
             "" => title_of(file_name),
@@ -370,17 +362,10 @@ impl Hub {
                 .iter()
                 .find(|(_, n)| n.eq_ignore_ascii_case(name))
                 .map(|(id, _)| id.clone());
-            let id = match (known, new_people.as_mut()) {
+            let id = match (known, new_people.as_deref_mut()) {
                 (Some(id), _) => id,
-                (None, Some(NewPeople::Add(added))) => {
-                    let person = self.person_named(name)?;
-                    added.push(person.name);
-                    person.id
-                }
-                (None, Some(NewPeople::Hold(held))) => {
-                    if !held.iter().any(|h| h.eq_ignore_ascii_case(name)) {
-                        held.push(name.to_owned());
-                    }
+                (None, Some(new)) => {
+                    Self::hold_person(name, new);
                     continue;
                 }
                 (None, None) => {
@@ -438,20 +423,13 @@ impl Hub {
                 let Some(id) = id else {
                     return (false, "file_note needs the note's id".to_owned());
                 };
-                let mut added = Vec::new();
-                let mut held = Vec::new();
-                // People new to the home only once the person said yes.
-                let new_people = if args.get("add_new_people").and_then(Value::as_bool) == Some(true) {
-                    NewPeople::Add(&mut added)
-                } else {
-                    NewPeople::Hold(&mut held)
-                };
+                let mut new_people = NewPeople::default();
                 match self
-                    .tool_note(id, args, new_people)
+                    .tool_note(id, args, &mut new_people)
                     .and_then(|(note, f)| self.save_note(&note, f, &by))
                 {
                     Ok(n) => {
-                        let mut text = format!(
+                        let text = format!(
                             "Filed: note {} \"{}\", {} ({}), at Records/{}.",
                             n.id,
                             n.fields.title,
@@ -459,19 +437,8 @@ impl Hub {
                             day_from_words(n.fields.day_from),
                             n.file
                         );
-                        if !added.is_empty() {
-                            let _ =
-                                write!(text, " New in this home's people: {}.", added.join(", "));
-                        }
-                        if !held.is_empty() {
-                            let _ = write!(
-                                text,
-                                " Not in this home's people, so not added: {}. Ask the person in your reply \
-                                 whether to add them; only if they say yes, call file_note again with these \
-                                 people and add_new_people true.",
-                                held.join(", ")
-                            );
-                        }
+                        // Someone new: the person is asked on a card next.
+                        self.held_people(bot, HeldFor::Note(n.id), new_people.held);
                         (true, text)
                     }
                     Err(err) => (false, format!("{err} Nothing was changed.")),
@@ -487,7 +454,7 @@ impl Hub {
         &self,
         id: i64,
         args: &Value,
-        new_people: NewPeople<'_>,
+        new_people: &mut NewPeople,
     ) -> Result<(HomeNote, NoteFields), HubError> {
         let note = self.store.note(id)?;
         if note.deleted_ms.is_some() {

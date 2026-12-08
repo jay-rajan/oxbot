@@ -686,6 +686,19 @@ export function Cards() {
         </Card>
       );
     }
+    if (a.kind === "add_person") {
+      // A bot named someone the family doesn't have yet: nobody's added
+      // unless the person says so (no answer is a no).
+      return (
+        <Card className="add-person" key={key} title={`${who} wants to ${a.action} ${a.target}`}>
+          <div className="where">{`${a.detail ? `${a.detail} ` : ""}They'd show up for everyone in the home. You can remove them in Settings → Family.`}</div>
+          <div className="btn-row btns">
+            <Btn label="Add" kind="primary" onClick={() => answer(a.id, "allow_once")} />
+            <Btn label="Don't add" kind="secondary" cls="deny" onClick={() => answer(a.id, "deny")} />
+          </div>
+        </Card>
+      );
+    }
     const change = a.kind === "change";
     return (
       <Card tone={change ? "danger" : "warn"} className={change ? "change" : undefined} key={key} title={`⚠ ${who} wants to ${a.action} ${a.target} on ${a.site}`}>

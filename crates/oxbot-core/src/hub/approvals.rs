@@ -714,6 +714,7 @@ impl Hub {
                     | ApprovalKind::BotNote
                     | ApprovalKind::Checkpoint
                     | ApprovalKind::KidMessage
+                    | ApprovalKind::AddPerson
             ) =>
             {
                 None

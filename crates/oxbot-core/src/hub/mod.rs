@@ -386,6 +386,9 @@ pub struct Hub {
     watching: std::sync::Mutex<HashMap<u64, BotId>>,
     /// Bots whose live page pictures are being sent now.
     peeking: std::sync::Mutex<std::collections::HashSet<BotId>>,
+    /// Names a bot's tool held back (not in the home's people), and what
+    /// for: asked on a card once the tool has answered.
+    held_people: std::sync::Mutex<HashMap<BotId, (people::HeldFor, Vec<String>)>>,
     next_id: AtomicU64,
     /// Bots whose session is being started (which can take a while the
     /// first time, while the browser tool installs).
@@ -513,6 +516,7 @@ impl Hub {
             sign_ins: std::sync::Mutex::new(BTreeMap::new()),
             watching: std::sync::Mutex::default(),
             peeking: std::sync::Mutex::default(),
+            held_people: std::sync::Mutex::default(),
             next_id: AtomicU64::new(1),
             updates,
             seqs,
@@ -818,19 +822,35 @@ mod tests {
         hub.owner_person("Jay").unwrap();
         let people = || hub.person_names().len();
         let before = people();
-        let file = |add: bool| {
-            serde_json::json!({ "id": note.id, "people": ["Jay", "Shivani S"], "add_new_people": add })
-        };
-        // Someone new: filed with who the home knows; nobody added; ask.
-        let (ok, said) = hub.notes_tool(&id, crate::tools::FILE_NOTE_TOOL, &file(false));
-        assert!(ok && said.contains("not added: Shivani S. Ask the person"), "{said}");
+        let file = serde_json::json!({ "id": note.id, "people": ["Jay", "Shivani S"] });
+        // Someone new: filed with who the home knows; nobody added; held
+        // for a card.
+        let (ok, said) = hub.notes_tool(&id, crate::tools::FILE_NOTE_TOOL, &file);
+        assert!(ok, "{said}");
         assert_eq!(people(), before);
         assert_eq!(hub.store.note(note.id).unwrap().fields.people.len(), 1);
-        // They said yes: added, and on the note.
-        let (ok, said) = hub.notes_tool(&id, crate::tools::FILE_NOTE_TOOL, &file(true));
-        assert!(ok && said.contains("New in this home's people: Shivani S"), "{said}");
+        let (item, names) = lock(&hub.held_people).remove(&id).expect("held for a card");
+        assert_eq!((item, names.clone()), (people::HeldFor::Note(note.id), vec!["Shivani S".to_owned()]));
+        // The person said yes on the card: added, and on the note.
+        hub.add_held_people(item, &names, &crate::store::Actor::Bot(id.clone())).unwrap();
         assert_eq!(people(), before + 1);
         assert_eq!(hub.store.note(note.id).unwrap().fields.people.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn the_meal_plan_holds_someone_new_for_a_card() {
+        let tmp = tempfile::tempdir().unwrap();
+        let id = BotId::new("home-meals").unwrap();
+        let bot = Bot::create(tmp.path(), id.clone(), "Meal Plan", "").unwrap();
+        let hub = Hub::new(vec![bot], Store::open_in_memory().unwrap(), HubConfig::new(tmp.path()));
+        let before = hub.person_names().len();
+        let plan = serde_json::json!({ "day": "2026-12-09", "slot": "lunch", "title": "Packed lunch", "people": ["Leo"] });
+        let (ok, said) = hub.meals_tool(&id, crate::tools::PLAN_MEAL_TOOL, &plan);
+        assert!(ok, "{said}");
+        assert_eq!(hub.person_names().len(), before, "nobody added by the tool");
+        let (item, names) = lock(&hub.held_people).remove(&id).expect("held for a card");
+        assert_eq!(names, ["Leo"]);
+        assert!(matches!(item, people::HeldFor::Meal(_)));
     }
 
     #[tokio::test]

@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use oxbot_protocol::{EventInput, EventRepeat, HomeEventInfo, ServerMsg};
 use serde_json::Value;
 
+use super::people::{HeldFor, NewPeople};
 use super::{Hub, HubError};
 use crate::bot::Viewer;
 use crate::id::{BotId, PersonId};
@@ -196,8 +197,8 @@ impl Hub {
                 }
             }
             tools::ADD_EVENT_TOOL => {
-                let mut added = Vec::new();
-                let fields = match self.tool_event(args, &mut added) {
+                let mut new_people = NewPeople::default();
+                let fields = match self.tool_event(args, &mut new_people) {
                     Ok(f) => f,
                     Err(err) => return saved(Err(err)),
                 };
@@ -212,24 +213,31 @@ impl Hub {
                         ),
                     );
                 }
-                let (ok, text) = saved(self.store.add_event(fields, &by).map_err(HubError::from).map(|(e, c)| (c, e, "add")));
-                (ok, with_added(text, &added))
+                let added = self.store.add_event(fields, &by).map_err(HubError::from);
+                if let Ok((e, _)) = &added {
+                    // Someone new: the person is asked on a card next.
+                    self.held_people(bot, HeldFor::Event(e.id), new_people.held);
+                }
+                saved(added.map(|(e, c)| (c, e, "add")))
             }
             tools::CHANGE_EVENT_TOOL => {
                 let Ok(id) = id() else {
                     return (false, "change_event needs the event's id".to_owned());
                 };
-                let mut added = Vec::new();
+                let mut new_people = NewPeople::default();
                 let (ok, text) = saved((|| {
                     let source = self.store.home_event(id)?.fields.source;
                     let fields = EventFields {
                         source,
-                        ..self.tool_event(args, &mut added)?
+                        ..self.tool_event(args, &mut new_people)?
                     };
                     let (e, c) = self.store.change_event(id, fields, &by)?;
                     Ok((c, e, "change"))
                 })());
-                (ok, with_added(text, &added))
+                if ok {
+                    self.held_people(bot, HeldFor::Event(id), new_people.held);
+                }
+                (ok, text)
             }
             tools::DELETE_EVENT_TOOL => {
                 let Ok(id) = id() else {
@@ -274,7 +282,7 @@ impl Hub {
     }
 
     /// A tool call's event, as the page would send it.
-    fn tool_event(&self, args: &Value, added: &mut Vec<String>) -> Result<EventFields, HubError> {
+    fn tool_event(&self, args: &Value, new_people: &mut NewPeople) -> Result<EventFields, HubError> {
         let text = |k: &str| tools::text_arg(args, k).trim().to_owned();
         let opt = |k: &str| Some(text(k)).filter(|t| !t.is_empty());
         let input = EventInput {
@@ -302,7 +310,7 @@ impl Hub {
                 .and_then(Value::as_i64)
                 .and_then(|m| u32::try_from(m).ok()),
         };
-        self.event_fields_adding(input, Some(added))
+        self.event_fields_adding(input, Some(new_people))
     }
 
     /// Events as the Calendar bot reads them, one per line, after who's in
@@ -349,13 +357,13 @@ impl Hub {
         self.event_fields_adding(input, None)
     }
 
-    /// Like [`Hub::event_fields`], adding a name the home doesn't know yet
-    /// to its people when `added` is given (the Calendar bot, told "only
-    /// Akhila is going"); their names go in `added`.
+    /// Like [`Hub::event_fields`], holding back a name the home doesn't
+    /// know yet when `new_people` is given (the Calendar bot, told "only
+    /// Shivani is going"): the person is asked on a card after.
     fn event_fields_adding(
         &self,
         input: EventInput,
-        mut added: Option<&mut Vec<String>>,
+        mut new_people: Option<&mut NewPeople>,
     ) -> Result<EventFields, HubError> {
         let names = self.person_names();
         let mut people = Vec::new();
@@ -373,12 +381,11 @@ impl Hub {
                 .map(|(id, _)| id.clone());
             let id = match known {
                 Some(id) => id,
-                None if added.is_some() && !name.trim().is_empty() => {
-                    let person = self.person_named(name)?;
-                    if let Some(added) = added.as_deref_mut() {
-                        added.push(person.name);
+                None if new_people.is_some() && !name.trim().is_empty() => {
+                    if let Some(new) = new_people.as_deref_mut() {
+                        Self::hold_person(name, new);
                     }
-                    person.id
+                    continue;
                 }
                 None => {
                     return Err(HubError::Store(StoreError::Invalid(format!(
@@ -463,17 +470,6 @@ impl Hub {
             },
         }
     }
-}
-
-/// A tool's answer, saying who joined the home's people for it.
-fn with_added(text: String, added: &[String]) -> String {
-    if added.is_empty() {
-        return text;
-    }
-    format!(
-        "{text} New in this home's people (so the family can pick them on events): {}.",
-        added.join(", ")
-    )
 }
 
 /// Whether `name` is one of the relay's stand-ins for a personal detail
@@ -735,10 +731,15 @@ mod tests {
             &json!({"title": "King concert", "starts": "2026-11-21T19:00", "people": ["Akhila"]}),
         );
         assert!(ok, "{text}");
-        assert!(
-            text.contains("New in this home's people") && text.contains("Akhila"),
-            "{text}"
-        );
+        // Not added by the tool: held for a card, which asks first.
+        let (item, names) = hub.held_people.lock().unwrap().remove(&cal).expect("held for a card");
+        assert_eq!(names, ["Akhila"]);
+        assert!(!hub.person_names().values().any(|n| n == "Akhila"));
+        // The person said yes: in the home's people, and on the event.
+        hub.add_held_people(item, &names, &Actor::Bot(cal.clone())).unwrap();
+        let akhila = hub.person_names().into_iter().find(|(_, n)| n == "Akhila").map(|(id, _)| id).unwrap();
+        let super::super::people::HeldFor::Event(event) = item else { panic!("{item:?}") };
+        assert_eq!(hub.store.home_event(event).unwrap().fields.people, [akhila]);
         // A stand-in the model copied without its brackets never becomes a
         // person: the bot is told to write it as given.
         for stand_in in ["person 1", "[Person 2", "email 3"] {
