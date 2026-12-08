@@ -750,7 +750,8 @@ impl Hub {
         runtime.permit = Some(permit);
         runtime.last_active = Instant::now();
         runtime.origin = origin;
-        runtime.page_check = text == super::checkpoints::PAGE_CHECK;
+        runtime.page_check = text == super::checkpoints::PAGE_CHECK || text == super::checkpoints::CLAIM_CHECK;
+        runtime.claimed = super::checkpoints::Claimed::No;
         runtime.page_before = bot
             .view
             .is_some()

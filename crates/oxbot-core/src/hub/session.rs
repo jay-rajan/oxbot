@@ -392,13 +392,21 @@ impl Hub {
                 });
             }
             EngineEvent::Assistant { text, tool_uses } => {
-                let quiet = super::checkpoints::nothing_changed(&text)
-                    && self
-                        .runtimes
-                        .lock()
-                        .await
-                        .get(bot)
-                        .is_some_and(|r| r.page_check);
+                let quiet = {
+                    let mut runtimes = self.runtimes.lock().await;
+                    let check = runtimes.get(bot).is_some_and(|r| r.page_check);
+                    let quiet = check && super::checkpoints::nothing_changed(&text);
+                    // An answer saying it saved (or a check saying anything)
+                    // is held to its page: changed, or asked again.
+                    if let Some(r) = runtimes.get_mut(bot) {
+                        if check && super::checkpoints::says_saved(&text) {
+                            r.claimed = super::checkpoints::Claimed::Check;
+                        } else if !check && super::checkpoints::says_updated(&text) {
+                            r.claimed = super::checkpoints::Claimed::Turn;
+                        }
+                    }
+                    quiet
+                };
                 // oxbot's own notes a model repeated never show as its words.
                 let text = super::checkpoints::without_echo(&text).to_owned();
                 if !text.trim().is_empty() && !quiet {
@@ -459,8 +467,16 @@ impl Hub {
                         .unwrap_or_default();
                     self.check_links(bot, origin);
                 }
-                let done = self.record(bot, EventKind::TurnDone { ok, duration_ms })?;
+                // A page check is part of the turn before it: one "done"
+                // line in the chat, not two.
+                let checking = ok && self.runtimes.lock().await.get(bot).is_some_and(|r| r.page_check);
+                let done_seq = if checking {
+                    0
+                } else {
+                    self.record(bot, EventKind::TurnDone { ok, duration_ms })?.seq
+                };
                 let mut check_in = None;
+                let mut claimed = super::checkpoints::Claimed::No;
                 let mut page_before = None;
                 let mut was_check = false;
                 let meter = if let Some(runtime) = self.runtimes.lock().await.get_mut(bot) {
@@ -472,6 +488,7 @@ impl Hub {
                         .take()
                         .map(|t| (t, runtime.origin.clone()));
                     was_check = std::mem::take(&mut runtime.page_check);
+                    claimed = std::mem::take(&mut runtime.claimed);
                     runtime.busy = false;
                     runtime.permit = None;
                     runtime.plan_shown = None;
@@ -504,7 +521,8 @@ impl Hub {
                     bot,
                     page_before,
                     ok && !waiting && !was_check && !offered,
-                    done.seq,
+                    done_seq,
+                    claimed,
                 );
                 self.run_queued(bot);
             }
@@ -636,6 +654,7 @@ pub(super) fn new_runtime(
         run_id: RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         page_before: None,
         page_check: false,
+        claimed: super::checkpoints::Claimed::No,
         session,
         engine: EngineKind::Codex,
         gate_mode: GateMode::Live,

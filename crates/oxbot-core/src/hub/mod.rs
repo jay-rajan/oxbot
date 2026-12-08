@@ -329,6 +329,8 @@ struct Runtime {
     /// This turn is a page check: a bare "OK" (nothing changed) stays out
     /// of the chat.
     page_check: bool,
+    /// This turn's answer said it updated the page.
+    claimed: checkpoints::Claimed,
 }
 
 /// Cards waiting for the user, with who to tell.

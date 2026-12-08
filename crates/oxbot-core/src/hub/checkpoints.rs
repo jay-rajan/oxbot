@@ -31,6 +31,30 @@ pub(super) const PAGE_CHECK: &str = "(oxbot: you didn't update your page this ti
      it shows has changed, update it now and say so in one line, without naming its file. If \
      nothing changed, answer with just: OK)";
 
+/// What a bot is told when it said it updated its page but nothing on it
+/// changed (a model that says "Updated your Today." without saving).
+pub(super) const CLAIM_CHECK: &str = "(oxbot: you said you updated your page, but nothing on it changed: \
+     no save tool succeeded this turn. If the person asked you to save, log or change something, do it now \
+     with your tools, and then say in one line what you saved. If you can't, tell them plainly that it \
+     wasn't saved.)";
+
+/// What the chat says when a bot said it saved but its page didn't change,
+/// even after being asked again.
+const NOT_SAVED: &str = "Nothing on its page changed: what it said it saved wasn't saved.";
+
+/// Whether `text` says the page was updated (the line the prompt asks for).
+pub(super) fn says_updated(text: &str) -> bool {
+    text.contains("Updated your ")
+}
+
+/// Whether a page check's answer says it saved something.
+pub(super) fn says_saved(text: &str) -> bool {
+    let t = without_echo(text).to_lowercase();
+    says_updated(without_echo(text))
+        || ["logged", "saved", "added", "updated", "changed"].iter().any(|w| t.contains(w))
+            && !["wasn't", "not saved", "couldn't", "didn't", "nothing"].iter().any(|w| t.contains(w))
+}
+
 /// What a bot is told when its page file doesn't read (the reason follows).
 pub(super) const FIX_PAGE: &str = "(oxbot: your page didn't save properly; the reason is below. Fix it now \
      and say in one line that it's fixed, without naming its file.)";
@@ -85,6 +109,7 @@ impl Hub {
         before: Option<(Option<std::time::SystemTime>, ChainOrigin)>,
         may_check: bool,
         seq: u64,
+        claimed: Claimed,
     ) {
         let Some((before, origin)) = before else {
             return;
@@ -95,8 +120,17 @@ impl Hub {
         if !untouched {
             self.check_page_reads(bot_id, &origin, may_check, seq);
             let _ = self.updates.send(oxbot_protocol::ServerMsg::BotViewChanged { bot: bot_id.to_string() });
-        } else if may_check {
-            self.check_page(bot_id, origin, seq);
+            return;
+        }
+        match claimed {
+            // Said it saved, didn't: asked once to do it (or say it didn't).
+            Claimed::Turn if may_check => self.check_page_with(bot_id, origin, seq, CLAIM_CHECK),
+            // Asked again and still nothing: the chat says so.
+            Claimed::Check => {
+                let _ = self.record(bot_id, EventKind::Note { text: NOT_SAVED.to_owned() });
+            }
+            _ if may_check => self.check_page(bot_id, origin, seq),
+            _ => {}
         }
     }
 
@@ -156,11 +190,15 @@ impl Hub {
     /// After a turn of `bot_id` for `origin` that ended at `seq` without
     /// touching its page: one page check.
     pub(super) fn check_page(self: &Arc<Self>, bot_id: &BotId, origin: ChainOrigin, seq: u64) {
+        self.check_page_with(bot_id, origin, seq, PAGE_CHECK);
+    }
+
+    fn check_page_with(self: &Arc<Self>, bot_id: &BotId, origin: ChainOrigin, seq: u64, ask: &'static str) {
         let hub = Arc::clone(self);
         let bot_id = bot_id.clone();
         tokio::spawn(async move {
-            tracing::info!(bot = %bot_id, "its page wasn't updated; asking it to check");
-            if let Err(err) = hub.continue_task(&bot_id, origin, seq, PAGE_CHECK).await {
+            tracing::info!(bot = %bot_id, claimed = ask == CLAIM_CHECK, "its page wasn't updated; asking it to check");
+            if let Err(err) = hub.continue_task(&bot_id, origin, seq, ask).await {
                 tracing::info!(bot = %bot_id, %err, "couldn't check its page");
             }
         });
@@ -193,9 +231,33 @@ impl Hub {
     }
 }
 
+/// Whether a turn's answer said it updated the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) enum Claimed {
+    /// It didn't.
+    #[default]
+    No,
+    /// A turn's answer did.
+    Turn,
+    /// A page check's answer did (or said anything but "OK").
+    Check,
+}
+
 #[cfg(test)]
 mod tests {
-    use super::nothing_changed;
+    use super::{nothing_changed, says_saved, says_updated};
+
+    #[test]
+    fn saying_it_saved_is_told_apart_from_saying_it_didnt() {
+        assert!(says_updated("Updated your Today.\n\nLogged dinner."));
+        assert!(!says_updated("Your protein so far is about 72g."));
+        for saved in ["Updated your Today.", "Logged dinner: souvlaki, 520 kcal.", "Added the snack."] {
+            assert!(says_saved(saved), "{saved}");
+        }
+        for not in ["OK", "It wasn't saved: I couldn't log it.", "Nothing to change.", "Your total is 840 kcal."] {
+            assert!(!says_saved(not), "{not}");
+        }
+    }
 
     #[test]
     fn only_a_bare_ok_stays_out_of_the_chat() {
