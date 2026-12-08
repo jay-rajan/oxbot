@@ -16,6 +16,7 @@ import { LOGO } from "./components/brand";
 import { enableTestBridge, expose, exposeFn } from "./web/testBridge";
 import { fitToVisible } from "./web/viewport";
 import { openFromPush } from "./web/push";
+import { initTheme } from "./theme/theme";
 import "./theme/tokens.css";
 import "./theme/base.css";
 import "./components/ui/index";
@@ -27,6 +28,7 @@ const url = socketUrl({ host: location.host, secure: location.protocol === "http
 const device = deviceBridge(window);
 
 fitToVisible();
+initTheme();
 
 /** How long in the background before it hangs up. */
 const PARK_AFTER_MS = 30_000;

@@ -18,7 +18,7 @@
 .mark-grid { stroke: var(--mark-grid); }
 .mark-o { stroke: var(--mark-o); }
 .wm-red { stroke: var(--accent); }
-@media (prefers-color-scheme: dark) { .brand .mark { box-shadow: 0 0 0 1px var(--line); } }
+:root[data-theme="dark"] .brand .mark { box-shadow: 0 0 0 1px var(--line); }
 /* Search and New bot: round icons at the end of the row. */
 .brand .find-btn { margin-left: auto; }
 .brand .new-bot { flex: none; border-radius: 50%; background: var(--accent); color: var(--accent-ink); }

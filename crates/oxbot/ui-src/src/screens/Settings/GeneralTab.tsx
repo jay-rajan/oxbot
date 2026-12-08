@@ -10,6 +10,7 @@ import { local } from "../../state/store";
 import { deviceBridge } from "../../web/address";
 import { isOwner } from "../Compare/devTools";
 import { fixParts, missingChecks, setupReady } from "./format";
+import { getTheme, onThemeChange, setTheme, type Theme } from "../../theme/theme";
 
 export const KEYCHAIN_WAITING = "Waiting for the Mac's Keychain: allow oxbot in the dialog.";
 
@@ -18,6 +19,7 @@ export function GeneralTab({ hidden }: { hidden: boolean }) {
     <div className="settings-part" hidden={hidden}>
       <SetupSection />
       <HomeSection />
+      <LookSection />
       <BotsSection />
       <AiSection />
       <LoginSection />
@@ -116,6 +118,25 @@ function HomeSection() {
           disabled={!settings.admin}
           onChange={(day) => send({ type: "set_week_start", day })}
         />
+      </Field>
+    </Section>
+  );
+}
+
+const THEMES: readonly (readonly [Theme, string])[] = [
+  ["auto", "Automatic"],
+  ["light", "Light"],
+  ["dark", "Dark"],
+];
+
+// Light or dark on this device: as the device is set, or always one.
+function LookSection() {
+  const [theme, setChoice] = useState<Theme>(getTheme);
+  useEffect(() => onThemeChange(() => setChoice(getTheme())), []);
+  return (
+    <Section id="lookSection" title="Look">
+      <Field label="Theme" hint="For this device only. Automatic follows the device's light or dark setting.">
+        <Segmented<Theme> id="theme" name="theme" label="Theme" options={THEMES} value={theme} onChange={setTheme} />
       </Field>
     </Section>
   );

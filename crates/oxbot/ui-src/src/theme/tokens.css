@@ -114,52 +114,52 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #16191E;
-    --side: #111418;
-    --surface: #1C2026;
-    --raised: #242931;
-    --sunken: #242931;
-    --pressed: #2D333C;
-    --selected: #343B46;
-    --ink: #F2F2F0;
-    --muted: #A3A8B0;
-    --faint: #737983;
-    --on-ink: #16191E;
-    --line: #2C323A;
-    --line-strong: #3A414B;
-    --focus: #F2F2F0;
-    --accent: #E8383D;
-    --accent-hover: #F04A4F;
-    --accent-pressed: #D02C31;
-    --accent-ink: #FFFFFF;
-    --accent-soft: #3A1B1D;
-    --ok: #62C98F;
-    --ok-soft: #173024;
-    --danger: #FF8579;
-    --danger-soft: #3A1C19;
-    --warn: #F0A020;
-    --warn-soft: #2A2416;
-    --warn-ink: #FFD98F;
-    --busy: #F08A3A;
-    --home-cal: #7AA7FF;
-    --home-cal-soft: #1C2A44;
-    --home-meals: #62C98F;
-    --home-meals-soft: #173024;
-    --home-groceries: #F09A62;
-    --home-groceries-soft: #33211A;
-    --home-notes: #F2B441;
-    --home-notes-soft: #33280F;
-    --me: #0B0D10;
-    --me-ink: #FFFFFF;
-    --bubble: #242931;
-    --scrim: rgb(0 0 0 / .55);
-    --shadow-sm: 0 1px 2px rgb(0 0 0 / .4);
-    --shadow-pop: 0 8px 28px rgb(0 0 0 / .45), 0 0 0 1px rgb(255 255 255 / .06);
-    --shadow-dialog: 0 24px 64px rgb(0 0 0 / .55), 0 0 0 1px rgb(255 255 255 / .06);
-    color-scheme: dark;
-  }
+/* Dark: as the device is set, or as picked in Settings (theme/theme.ts
+   sets data-theme on <html>). */
+:root[data-theme="dark"] {
+  --bg: #16191E;
+  --side: #111418;
+  --surface: #1C2026;
+  --raised: #242931;
+  --sunken: #242931;
+  --pressed: #2D333C;
+  --selected: #343B46;
+  --ink: #F2F2F0;
+  --muted: #A3A8B0;
+  --faint: #737983;
+  --on-ink: #16191E;
+  --line: #2C323A;
+  --line-strong: #3A414B;
+  --focus: #F2F2F0;
+  --accent: #E8383D;
+  --accent-hover: #F04A4F;
+  --accent-pressed: #D02C31;
+  --accent-ink: #FFFFFF;
+  --accent-soft: #3A1B1D;
+  --ok: #62C98F;
+  --ok-soft: #173024;
+  --danger: #FF8579;
+  --danger-soft: #3A1C19;
+  --warn: #F0A020;
+  --warn-soft: #2A2416;
+  --warn-ink: #FFD98F;
+  --busy: #F08A3A;
+  --home-cal: #7AA7FF;
+  --home-cal-soft: #1C2A44;
+  --home-meals: #62C98F;
+  --home-meals-soft: #173024;
+  --home-groceries: #F09A62;
+  --home-groceries-soft: #33211A;
+  --home-notes: #F2B441;
+  --home-notes-soft: #33280F;
+  --me: #0B0D10;
+  --me-ink: #FFFFFF;
+  --bubble: #242931;
+  --scrim: rgb(0 0 0 / .55);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / .4);
+  --shadow-pop: 0 8px 28px rgb(0 0 0 / .45), 0 0 0 1px rgb(255 255 255 / .06);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / .55), 0 0 0 1px rgb(255 255 255 / .06);
+  color-scheme: dark;
 }
 
 /* Phones and tablets: 44-point touch targets. */
