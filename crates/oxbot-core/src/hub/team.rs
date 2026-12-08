@@ -414,10 +414,11 @@ impl Hub {
             Err(err) => return (false, format!("Couldn't send the task: {err}")),
         }
         tracing::info!(from = %from, to = %to.id, "gave a task");
+        let point = self.point_to(from, origin, &to);
         if !wait {
             return (
                 true,
-                format!("Sent to {}. Use read_reply for its answer.", to.name),
+                format!("Sent to {}. Use read_reply for its answer.{point}", to.name),
             );
         }
         let finished = tokio::time::timeout(self.config.task_timeout, async {
@@ -434,7 +435,24 @@ impl Hub {
             }
         })
         .await;
-        self.task_answer(from, &to, start, finished.ok()).await
+        let (ok, said) = self.task_answer(from, &to, start, finished.ok()).await;
+        (ok, if ok { format!("{said}{point}") } else { said })
+    }
+
+    /// A bot that isn't the Assistant passing a person's task on (Meal Plan
+    /// handing a meal to the Calorie Tracker): what it's told to add, so
+    /// the person goes straight to the right bot next time. Not from the
+    /// Assistant (finding the bot is its job), nor in a schedule's run.
+    pub(super) fn point_to(&self, from: &BotId, origin: &ChainOrigin, to: &Bot) -> String {
+        let central = self.bot(from.as_str()).is_ok_and(|b| b.is_central());
+        if central || origin.entry == super::engines::Entry::Schedule || origin.person.is_none() {
+            return String::new();
+        }
+        format!(
+            "\n\nEnd your reply with one short line saying {name} did this, and that next time they can send it \
+             straight to {name}.",
+            name = to.name
+        )
     }
 
     /// What the Assistant hears once a task it gave `to` (from event `start` on)

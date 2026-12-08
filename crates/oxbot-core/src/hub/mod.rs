@@ -760,6 +760,34 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_bot_passing_a_persons_task_on_points_them_to_the_right_bot() {
+        let tmp = tempfile::tempdir().unwrap();
+        let meals = Bot::create(tmp.path(), BotId::new("home-meals").unwrap(), "Meal Plan", "").unwrap();
+        let tracker = Bot::create(tmp.path(), BotId::new("calorie-tracker").unwrap(), "Calorie Tracker Akhila", "").unwrap();
+        let assistant = Bot::create(tmp.path(), BotId::new("assistant").unwrap(), "Assistant", "").unwrap();
+        let hub = Hub::new(
+            vec![meals.clone(), tracker.clone(), assistant.clone()],
+            Store::open_in_memory().unwrap(),
+            HubConfig::new(tmp.path()),
+        );
+        let person = PersonId::random();
+        let live = engines::ChainOrigin {
+            person: Some(person.clone()),
+            entry: engines::Entry::Device,
+            ..engines::ChainOrigin::default()
+        };
+        let said = hub.point_to(&meals.id, &live, &tracker);
+        assert!(said.contains("next time they can send it straight to Calorie Tracker Akhila"), "{said}");
+        // Not the Assistant (finding the bot is its job), nor a schedule's run.
+        assert_eq!(hub.point_to(&assistant.id, &live, &tracker), "");
+        let scheduled = engines::ChainOrigin {
+            entry: engines::Entry::Schedule,
+            ..live
+        };
+        assert_eq!(hub.point_to(&meals.id, &scheduled, &tracker), "");
+    }
+
+    #[tokio::test]
     async fn a_meal_without_its_protein_carbs_and_fat_is_asked_again() {
         let tmp = tempfile::tempdir().unwrap();
         let store = Store::open_in_memory().unwrap();
