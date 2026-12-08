@@ -760,6 +760,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_meal_without_its_protein_carbs_and_fat_is_asked_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let store = Store::open_in_memory().unwrap();
+        let id = BotId::new("calorie-tracker").unwrap();
+        store
+            .set_bot_page(
+                id.as_str(),
+                &crate::store::BotPage {
+                    kind: "log".into(),
+                    layout: "calendar".into(),
+                    title: "Calorie Tracker".into(),
+                    subtitle: String::new(),
+                    target: Some(1700.0),
+                    unit: "kcal".into(),
+                    extra: serde_json::json!({ "bars": [
+                        { "label": "Protein", "key": "protein", "max": 130, "unit": "g" },
+                        { "label": "Carbs", "key": "carbs", "max": 180, "unit": "g" },
+                        { "label": "Fat", "key": "fat", "max": 60, "unit": "g" }
+                    ] }),
+                },
+            )
+            .unwrap();
+        let bot = Bot::create(tmp.path(), id.clone(), "Calorie Tracker", "").unwrap();
+        let hub = Hub::new(vec![bot], store, HubConfig::new(tmp.path()));
+        let add = |values: serde_json::Value| {
+            serde_json::json!({ "at": "2026-12-08T13:00", "title": "Lunch: turkey tortilla", "amount": 460, "unit": "kcal", "values": values })
+        };
+        // Calories only (Dec 8): refused, and nothing kept.
+        let (ok, said) = hub.logs_tool(&id, crate::tools::LOG_ADD_TOOL, &add(serde_json::json!(null)));
+        assert!(!ok && said.contains("protein, carbs, fat"), "{said}");
+        let (ok, said) = hub.logs_tool(&id, crate::tools::LOG_ADD_TOOL, &add(serde_json::json!({ "protein": 38 })));
+        assert!(!ok && said.starts_with("Your page's bars count carbs, fat"), "{said}");
+        assert_eq!(hub.store.log_entries(id.as_str(), "2026-12-08", "2026-12-08").unwrap().len(), 0);
+        // With all three (0 counts): kept.
+        let (ok, said) =
+            hub.logs_tool(&id, crate::tools::LOG_ADD_TOOL, &add(serde_json::json!({ "protein": 38, "carbs": 41, "fat": 0 })));
+        assert!(ok, "{said}");
+        assert_eq!(hub.store.log_entries(id.as_str(), "2026-12-08", "2026-12-08").unwrap().len(), 1);
+    }
+
+    #[tokio::test]
     async fn a_recipe_from_the_chat_is_linked_to_its_reply() {
         let tmp = tempfile::tempdir().unwrap();
         let store = Store::open_in_memory().unwrap();

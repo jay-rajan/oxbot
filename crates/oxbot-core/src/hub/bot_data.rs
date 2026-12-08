@@ -536,6 +536,25 @@ impl Hub {
     }
 
     /// Runs one of the log tools (`tools::LOG_TOOLS`) as `bot`.
+    /// The keys of the bars on `bot`'s page (`protein`, `carbs`…), each
+    /// entry's numbers by name.
+    fn bar_keys(&self, bot: &str) -> Vec<String> {
+        let Ok(Some(page)) = self.store.bot_page(bot) else {
+            return Vec::new();
+        };
+        page.extra
+            .get("bars")
+            .and_then(Value::as_array)
+            .map(|bars| {
+                bars.iter()
+                    .filter_map(|b| b.get("key").and_then(Value::as_str))
+                    .filter(|k| !k.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     pub(super) fn logs_tool(&self, bot: &BotId, tool: &str, args: &Value) -> (bool, String) {
         let text = |k: &str| tools::text_arg(args, k).trim().to_owned();
         let id = bot.as_str();
@@ -562,6 +581,24 @@ impl Hub {
                         extra[k] = v.clone();
                     }
                     e.extra = extra;
+                }
+                // The page's bars (protein, carbs, fat…) add up what each
+                // entry gives: one without them leaves the day's bars short
+                // (a model sometimes drops them). Asked again, not kept.
+                let missing = self.bar_keys(id)
+                    .into_iter()
+                    .filter(|k| e.extra.get(k).is_none_or(Value::is_null))
+                    .collect::<Vec<_>>();
+                if !missing.is_empty() {
+                    return (
+                        false,
+                        format!(
+                            "Your page's bars count {}: give each in values (e.g. {{{}}}), your best estimate when \
+                             unsure (0 if it has none), and add it again. Nothing was added.",
+                            missing.join(", "),
+                            missing.iter().map(|k| format!("\"{k}\": …")).collect::<Vec<_>>().join(", ")
+                        ),
+                    );
                 }
                 match self.store.put_log_entry(id, &e) {
                     Ok(new_id) => {
