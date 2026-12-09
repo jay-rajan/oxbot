@@ -72,7 +72,9 @@ Answer with exactly one JSON object and nothing else, one of:\n\
 {\"do\":\"report\",\"text\":\"…\"} (the goal is met, or the answer is on the page: give the bot what the brief asks for, \
 with the facts and links exactly as the page has them)\n\
 {\"do\":\"stuck\",\"why\":\"…\"} (you can't go on: a sign-in, a captcha, nothing that fits)\n\
-Rules: use uids from the current page only. Never buy, pay, book, send, post, delete or sign in: \
+Rules: use uids from the current page only. When the brief names a site (X, Reddit, a shop), work on that \
+site: open it and use its own search or pages (e.g. https://x.com/search?q=words&f=live), never a search engine's \
+site: search, which shows only old snippets and isn't the posts themselves. Never buy, pay, book, send, post, delete or sign in: \
 report what you found instead and let the bot do that. Don't repeat a move that didn't help; try another way. \
 If what you need is in a file (a PDF) you can't read here, report its link and say it's a file. \
 Report as soon as you have what the brief asks for, or as soon as the answer follows plainly from what you \
@@ -94,7 +96,7 @@ pub fn spec() -> ToolSpec {
             "type": "object",
             "properties": {
                 "goal": {"type": "string", "description": "What to find or do, with every fact it needs, e.g. \"School emails from Michael Sebecic, Tracy Tait or Tecumseh Public School since Nov 18, 2026\"."},
-                "start": {"type": "string", "description": "Where to start (https://…); default: the page you're on."},
+                "start": {"type": "string", "description": "Where to start (https://…); default: the page you're on. When the person names a site, start on it (https://x.com/search?q=… for posts on X), not on a search engine."},
                 "report": {"type": "string", "description": "What to report, e.g. \"date, sender and one line for each email, with a link\"."},
                 "steps": {"type": "integer", "description": "Most moves (default 12, at most 25)."}
             },
