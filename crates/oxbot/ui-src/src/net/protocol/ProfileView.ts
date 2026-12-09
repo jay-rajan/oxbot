@@ -81,7 +81,7 @@ ai_from_service: boolean,
  */
 ai_off: boolean, 
 /**
- * A cloud home's plan, in words, e.g. "Premium" or "Family Planner"
+ * A cloud home's plan, in words, e.g. "Pro", "Max" or "Family Planner"
  * (shown under oxbot's name); none for a home on a Mac.
  */
 plan?: string, 

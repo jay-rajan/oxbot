@@ -239,7 +239,7 @@ export function sendMessage(app: App, opts: { quiet?: boolean } = {}) {
   }
   const ready = chips.filter((c) => c.state === "ready" && c.att);
   const files = ready.map((c) => (c.att as { id: string }).id);
-  // The plan decides who reads files: on Premium the bot reads them all;
+  // The plan decides who reads files: on Pro the bot reads them all;
   // the Family Planner has no AI, so they stay on the home computer.
   const ai_files = s.home.profile?.ai_off ? [] : files;
   // Records: what the person said about each file, to file it by.
@@ -295,14 +295,14 @@ export type { ChatState };
 
 /** What tapping a chat says on the Family Planner (no AI): chats are shown
  *  but can't be used. */
-export const PREMIUM_CHAT = "Chats need Premium, which adds AI for the whole family.";
+export const PREMIUM_CHAT = "Chats need Pro, which adds AI for the whole family.";
 
 /** What New bot says on the Family Planner. */
-export const PREMIUM_BOTS = "Making your own bots needs Premium, which adds AI for the whole family.";
+export const PREMIUM_BOTS = "Making your own bots needs Pro, which adds AI for the whole family.";
 /** The Bots tab on the Family Planner: greyed, and this when tapped. */
-export const PREMIUM_BOTS_TAB = "Bots come with Premium, which adds AI for the whole family. Upgrading from the app is coming soon.";
+export const PREMIUM_BOTS_TAB = "Bots come with Pro, which adds AI for the whole family. Upgrading from the app is coming soon.";
 
-/** Shows what needs Premium: a note across the bottom that stays a while. */
+/** Shows what needs Pro: a note across the bottom that stays a while. */
 export function premiumNote(app: App, text: string): void {
   app.dispatch(local("ui/toast", { text, wide: true }));
 }

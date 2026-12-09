@@ -196,7 +196,7 @@ const ymdToday = () => {
 /** The one bar at the foot of a bot's page, like the chat's message box:
  *  + adds a photo or a file (it goes to the bot in its chat), and what's
  *  typed asks the bot. On the Family Planner (no AI) what's typed is added
- *  to the page by hand, and + says sending files to a bot needs Premium. */
+ *  to the page by hand, and + says sending files to a bot needs Pro. */
 function PageBar(props: {
   botName: string;
   view: string;
@@ -239,7 +239,7 @@ function PageBar(props: {
           label="Add a photo or file"
           blocked={() => {
             if (aiOff) {
-              toast(`Sending photos and files to ${botName} comes with Premium.`);
+              toast(`Sending photos and files to ${botName} comes with Pro.`);
               return true;
             }
             if (!canAttach(app)) {

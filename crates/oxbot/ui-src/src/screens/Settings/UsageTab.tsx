@@ -37,12 +37,12 @@ export function UsageTab({ hidden }: { hidden: boolean }) {
     ? (key?.usage_monthly_usd ?? (key?.limit_usd != null && key.remaining_usd != null ? key.limit_usd - key.remaining_usd : 0))
     : (or?.spent_this_month_usd ?? 0);
   const share = limit ? Math.min(100, (used / limit) * 100) : 0;
-  // A cloud home's AI comes with its plan (Premium's monthly AI and any
-  // extra packs): shown as a share used, never in dollars. The Family
+  // A cloud home's AI comes with its plan (Pro, Max or Ultra, each with
+  // its AI a month): shown as a share used, never in dollars. The Family
   // Planner has none (a limit of 0).
   const planner = managed && limit === 0 && key?.limit_usd === 0;
   const parts = managed
-    ? [planner ? "AI comes with Premium" : limit ? `${Math.round(share)}% of this month's AI used` : "No monthly limit"]
+    ? [planner ? "AI comes with Pro" : limit ? `${Math.round(share)}% of this month's AI used` : "No monthly limit"]
     : [key?.is_free_tier ? "No credit bought: free models only" : limit ? `${money(used)} of ${money(limit)} limit this month` : `${money(used)} this month · no limit`];
   if (!managed && key?.free_limit) parts.push(`${key.free_used ?? 0} of ${key.free_limit} free questions today`);
   const byBot = botShares(or?.bots_this_month ?? []);
@@ -81,9 +81,9 @@ export function UsageTab({ hidden }: { hidden: boolean }) {
             {managed && (
               <Hint id="usageLimitHint">
                 {planner
-                  ? "Your family is on the Family Planner: plans, lists and pages, synced, without AI. Premium adds AI for everyone."
+                  ? "Your family is on the Family Planner: plans, lists and pages, synced, without AI. Pro adds AI for everyone."
                   : limit
-                    ? "Premium's AI for this month, and any extra you added. It starts again on the 1st."
+                    ? "Your plan's AI for this month. It starts again on the 1st."
                     : "Your plan has no monthly limit."}
               </Hint>
             )}

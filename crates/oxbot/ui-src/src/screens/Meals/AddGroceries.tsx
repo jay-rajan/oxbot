@@ -1,6 +1,6 @@
 // Groceries' +: a full page to say what's needed, in any words ("milk, eggs,
 // bread", "everything for tacos for 4"), or one tap on a common ask. On
-// Premium the Groceries bot fills the list (quantities, aisles, what a meal
+// Pro the Groceries bot fills the list (quantities, aisles, what a meal
 // needs), and the Meal Plan bot adds what the week's meals need; the
 // Family Planner (no AI) adds each line or comma-separated item as written.
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -66,7 +66,7 @@ function AddForm({ onClose }: { onClose: () => void }) {
   };
 
   // Each line or comma-separated item as typed, no AI: the Family Planner's
-  // way, and a quick one on Premium.
+  // way, and a quick one on Pro.
   const addPlain = () => {
     const items = splitItems(text);
     if (!items.length) return;
@@ -119,7 +119,7 @@ function AddForm({ onClose }: { onClose: () => void }) {
         </Button>
       )}
       {aiOff ? (
-        <p className="add-lead">With Premium, the Groceries bot fills the list for you: quantities, aisles and everything a meal needs.</p>
+        <p className="add-lead">With Pro, the Groceries bot fills the list for you: quantities, aisles and everything a meal needs.</p>
       ) : (
         <>
           <p className="add-lead groceries-or">Or let the bots fill it:</p>

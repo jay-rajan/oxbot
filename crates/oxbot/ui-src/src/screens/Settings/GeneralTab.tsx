@@ -271,7 +271,7 @@ function AiSection() {
   const owner = settings?.owner_name || engines?.owner || "the owner";
   const status = managed
     ? aiOff
-      ? "AI comes with Premium."
+      ? "AI comes with Pro."
       : "AI comes with your plan."
     : waiting
       ? KEYCHAIN_WAITING

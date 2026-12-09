@@ -31,7 +31,7 @@ function Explore({ close }: { close: () => void }) {
   const app = useApp();
   const { send, dispatch } = app;
   // Your own bot, from what you say it should do (as the sidebar's ＋):
-  // Explore closes and New bot opens. The Family Planner says it's Premium.
+  // Explore closes and New bot opens. The Family Planner says it's Pro.
   const createOwn = () => {
     if (aiOff) {
       premiumNote(app, PREMIUM_BOTS);
@@ -86,7 +86,7 @@ function Explore({ close }: { close: () => void }) {
     <DialogFrame id="exploreFrame" title="Explore bots" titleId="exTitle" onClose={close} closeId="exClose" className="explore" bodyClassName={move === "pop" ? "explore-body pop" : "explore-body"}>
       <p className="explore-lead">
         {aiOff
-          ? "Ready-made bots for the family. Those marked “Works without AI” keep a page you fill in yourself; the others come with Premium."
+          ? "Ready-made bots for the family. Those marked “Works without AI” keep a page you fill in yourself; the others come with Pro."
           : "Ready-made bots for the family. Open one to see what it does, make it yours, and add it."}{" "}
         <button type="button" className="explore-own-link" id="exploreOwnTop" onClick={createOwn}>
           Or create your own ＋
@@ -114,7 +114,7 @@ function Explore({ close }: { close: () => void }) {
                 <b className="explore-name">{b.name}</b>
                 <span className="explore-blurb">{b.blurb}</span>
                 {b.view ? <span className="explore-has">Has a {b.view} page</span> : null}
-                {aiOff ? <span className={b.manual ? "explore-free" : "explore-premium"}>{b.manual ? "Works without AI" : "Needs Premium"}</span> : null}
+                {aiOff ? <span className={b.manual ? "explore-free" : "explore-premium"}>{b.manual ? "Works without AI" : "Needs Pro"}</span> : null}
                 {update ? <span className="explore-update">Update available</span> : null}
                 <span className={have ? "explore-go have" : "explore-go"}>{have ? `${addedText(added.map((a) => a.name)) || "Added"} ✓` : "See more ›"}</span>
               </button>
@@ -129,7 +129,7 @@ function Explore({ close }: { close: () => void }) {
               </span>
               <b className="explore-name">Create your own</b>
               <span className="explore-blurb">Say what it should do, in your own words: oxbot makes the bot.</span>
-              <span className="explore-go">{aiOff ? "Needs Premium" : "Start ›"}</span>
+              <span className="explore-go">{aiOff ? "Needs Pro" : "Start ›"}</span>
             </button>
           </li>
         ) : null}
@@ -152,7 +152,7 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
   const add = (ev: FormEvent) => {
     ev.preventDefault();
     if (locked) {
-      toast(`${bot.name} works by chatting with AI, which comes with Premium.`);
+      toast(`${bot.name} works by chatting with AI, which comes with Pro.`);
       return;
     }
     const n = name.trim() || bot.name;
@@ -185,7 +185,7 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
             Back
           </Button>
           <Button kind="primary" type="submit" id="exAdd" disabled={locked}>
-            {locked ? "Needs Premium" : added.length ? "Add another" : "Add to my bots"}
+            {locked ? "Needs Pro" : added.length ? "Add another" : "Add to my bots"}
           </Button>
         </>
       }
@@ -194,8 +194,8 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
       {locked ? (
         <p className="explore-note" id="exLocked">
           {bot.view
-            ? `${bot.name} writes its ${bot.view} page itself, with AI: it comes with Premium.`
-            : `${bot.name} works by chatting, with AI: it comes with Premium.`}
+            ? `${bot.name} writes its ${bot.view} page itself, with AI: it comes with Pro.`
+            : `${bot.name} works by chatting, with AI: it comes with Pro.`}
         </p>
       ) : aiOff ? (
         <p className="explore-note">Works without AI: you fill in its {bot.view ?? "page"} yourself, and it syncs to everyone in the family.</p>

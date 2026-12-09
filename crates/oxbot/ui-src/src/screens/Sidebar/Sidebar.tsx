@@ -29,9 +29,9 @@ export function Sidebar() {
   const status = useSel((s) => s.connection.status);
   const everConnected = useSel((s) => s.connection.everConnected);
   const serverName = useSel((s) => s.connection.serverName);
-  // A cloud home's plan, under oxbot's name ("Premium", "Family Planner").
+  // A cloud home's plan, under oxbot's name ("Pro", "Max", "Family Planner").
   const plan = useSel((s) => s.home.profile?.plan ?? null);
-  // The Family Planner (no AI): New bot is shown but says it needs Premium.
+  // The Family Planner (no AI): New bot is shown but says it needs Pro.
   const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const homeComputer = useSel((s) => !!s.connection.settings?.home_computer);
   const people = useSel((s) => s.home.people);

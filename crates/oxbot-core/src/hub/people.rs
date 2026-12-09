@@ -145,7 +145,7 @@ fn needs_hand_over(bot: &Bot, owner: &PersonId, store: &Store) -> bool {
 ///
 /// # Errors
 /// What's wrong with it.
-/// At most this many people on the household list (Premium, or a home on
+/// At most this many people on the household list (a plan with AI, or a home on
 /// one's own computer).
 pub const MAX_HOUSEHOLD: usize = 6;
 /// At most this many on the Family Planner (a cloud home without AI).
@@ -748,7 +748,7 @@ impl Hub {
     }
 
     /// How many people the home's plan allows: 4 on the Family Planner,
-    /// 6 on Premium or on one's own computer.
+    /// 6 with AI (Pro, Max or Ultra) or on one's own computer.
     #[must_use]
     pub fn max_people(&self) -> usize {
         if self.ai_off() {
@@ -765,7 +765,7 @@ impl Hub {
         if self.store.household_size()? >= max {
             return Err(HubError::NotAllowed(if max < MAX_HOUSEHOLD {
                 format!(
-                    "The Family Planner has up to {max} people. Upgrade to Premium for up to \
+                    "The Family Planner has up to {max} people. Upgrade to Pro for up to \
                      {MAX_HOUSEHOLD}, or remove someone first."
                 )
             } else {

@@ -2653,7 +2653,7 @@ pub struct ProfileView {
     /// can't be asked; pages are kept by hand.
     #[serde(default)]
     pub ai_off: bool,
-    /// A cloud home's plan, in words, e.g. "Premium" or "Family Planner"
+    /// A cloud home's plan, in words, e.g. "Pro", "Max" or "Family Planner"
     /// (shown under oxbot's name); none for a home on a Mac.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]

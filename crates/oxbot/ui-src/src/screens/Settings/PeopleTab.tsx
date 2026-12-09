@@ -172,7 +172,7 @@ function AddPerson() {
   const [err, setErr] = useState<string | null>(null);
   if (!admin) return null;
   const full = people.length >= max;
-  const why = max < 6 ? `The Family Planner has up to ${max} people. Premium has up to 6.` : `A home has up to ${max} people.`;
+  const why = max < 6 ? `The Family Planner has up to ${max} people. Pro has up to 6.` : `A home has up to ${max} people.`;
   if (!open)
     return (
       <div className="btn-row">

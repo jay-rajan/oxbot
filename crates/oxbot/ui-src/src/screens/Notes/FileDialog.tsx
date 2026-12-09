@@ -1,6 +1,6 @@
 // Attaching files in Records: each file with a title to give it (more
 // details folded away). Save files them (and sends anything typed in the
-// box). On Premium the bot reads each file and fills in what's left (its
+// box). On Pro the bot reads each file and fills in what's left (its
 // date, topic, tags, a summary); the Family Planner (no AI) files it with
 // only what's typed here.
 import { type FormEvent, useEffect, useRef, useState } from "react";

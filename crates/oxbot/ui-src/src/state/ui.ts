@@ -31,7 +31,7 @@ export interface UiState {
   /** What the open dialog is about (e.g. the Settings tab, a report id). */
   dialogArg: string | null;
   /** The toast: `n` counts up so the same text shown twice still restarts its timer. */
-  /** `wide`: a note across the bottom that stays longer (Premium's). */
+  /** `wide`: a note across the bottom that stays longer (what needs Pro). */
   toast: { text: string; error: boolean; wide?: boolean; n: number } | null;
   /** The sidebar on a narrow screen. */
   sideOpen: boolean;

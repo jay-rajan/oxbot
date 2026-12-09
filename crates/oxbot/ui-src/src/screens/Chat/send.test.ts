@@ -58,7 +58,7 @@ describe("who reads a file goes by the plan, not a switch on each file", () => {
     sendMessage(app);
     return sent[0];
   };
-  it("on Premium the bot reads every file", () => {
+  it("on Pro the bot reads every file", () => {
     expect(ready(false)).toMatchObject({ files: ["f1"], ai_files: ["f1"] });
   });
   it("on the Family Planner (no AI) none is read", () => {

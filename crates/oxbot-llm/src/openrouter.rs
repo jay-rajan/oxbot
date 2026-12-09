@@ -337,7 +337,7 @@ pub struct KeyInfo {
     /// Free-model requests today (UTC), when OpenRouter says.
     pub free_daily: Option<Quota>,
     /// The key's name; from a cloud home's accounts, its plan in words
-    /// ("Premium", "Premium trial · until Dec 14", "Family Planner").
+    /// ("Pro", "Pro trial · until Dec 14", "Max", "Family Planner").
     #[serde(default)]
     pub label: Option<String>,
 }

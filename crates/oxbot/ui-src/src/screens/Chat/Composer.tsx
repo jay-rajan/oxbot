@@ -134,7 +134,7 @@ export function Composer({ info, busy }: { info: BotInfo | undefined; busy: bool
             className="composer-input"
             rows={1}
             ref={box}
-            placeholder={aiOff ? (records ? "Attach a file to keep it in Records" : "Chats need Premium") : known && locked ? "Private" : dictating || phoneMic.listening ? "Listening…" : idle}
+            placeholder={aiOff ? (records ? "Attach a file to keep it in Records" : "Chats need Pro") : known && locked ? "Private" : dictating || phoneMic.listening ? "Listening…" : idle}
             aria-label="Message"
             disabled={known && locked}
             readOnly={aiOff}

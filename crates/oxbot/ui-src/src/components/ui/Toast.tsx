@@ -1,6 +1,6 @@
 // The toast: every message looks the same, a small box near the bottom, shown
 // inside the open dialog (so it's above the dialog's backdrop), else on the
-// page. Hides after 10 s, or 15 s for an error or what needs Premium
+// page. Hides after 10 s, or 15 s for an error or what needs Pro
 // (`wide`); a tap hides it sooner.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";

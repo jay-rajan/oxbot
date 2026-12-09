@@ -25,8 +25,8 @@ import { getTilesAcross, onTilesChange } from "../../theme/theme";
 import "./dashboard.css";
 
 /** The plan's short name beside the logo: the Family Planner is Free,
- *  Premium (a trial too) is Pro, and Max, or any other plan, shows as the
- *  home calls it. Only the label changes here; the plans themselves are
+ *  Pro (a trial too, and Premium from before) is Pro, and Max, Ultra or
+ *  any other plan shows as the home calls it. Only the label changes here; the plans themselves are
  *  set in Accounts. */
 export function tierName(plan: string): string {
   const p = plan.trim();
@@ -246,7 +246,7 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
           {you ? <span aria-hidden="true">{initial(you)}</span> : <GearIcon />}
           {s.sidebar.warnings > 0 ? <i className="tile-dot" aria-label={`${s.sidebar.warnings} warnings`} /> : null}
         </button>
-        {/* The logo, and the home's plan beside it (Premium, Family Planner…). */}
+        {/* The logo, and the home's plan beside it (Pro, Max, Family Planner…). */}
         <span className="dash-brand">
           <span className="dash-logo">
             <BrandMark />
@@ -302,7 +302,7 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
                 <GiftIcon />
               </span>
               <span className="tile-words">
-                <span className="tile-line">{aiOff ? "Bots come with Premium" : "Trips, study plans, meals and more"}</span>
+                <span className="tile-line">{aiOff ? "Bots come with Pro" : "Trips, study plans, meals and more"}</span>
               </span>
             </span>
           </span>

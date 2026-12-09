@@ -4,7 +4,7 @@
 // A phone has no Split: it shows the view instead. Shown in both headers,
 // so either way back; the device remembers each view's choice. On the
 // Family Planner (no AI) it's the view alone: the switch is shown but greyed,
-// and Split or Chat says chats need Premium.
+// and Split or Chat says chats need Pro.
 import { useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Segmented } from "../../components/ui";
