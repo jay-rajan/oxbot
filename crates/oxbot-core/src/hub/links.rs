@@ -50,6 +50,40 @@ fn notes() -> &'static Mutex<HashMap<String, String>> {
     NOTES.get_or_init(Mutex::default)
 }
 
+/// At most this many characters of a link in the family's note.
+const SHORT: usize = 48;
+
+/// A link as the family reads it: its site and path, without the query,
+/// at most [`SHORT`] characters.
+fn short_link(link: &str) -> String {
+    let rest = link.strip_prefix("https://").or_else(|| link.strip_prefix("http://")).unwrap_or(link);
+    let rest = rest.strip_prefix("www.").unwrap_or(rest);
+    let bare = rest.split(['?', '#']).next().unwrap_or(rest).trim_end_matches('/');
+    if bare.chars().count() <= SHORT {
+        bare.to_owned()
+    } else {
+        let cut: String = bare.chars().take(SHORT - 1).collect();
+        format!("{cut}…")
+    }
+}
+
+/// Broken links for the family's note: each short, the same ones once
+/// with how many ("google.com/search (a search page, not the page itself) ×3").
+fn short_list(found: &[(String, &str)]) -> String {
+    let mut seen: Vec<(String, &str, usize)> = Vec::new();
+    for (link, why) in found {
+        let short = short_link(link);
+        match seen.iter_mut().find(|(s, w, _)| *s == short && w == why) {
+            Some(entry) => entry.2 += 1,
+            None => seen.push((short, why, 1)),
+        }
+    }
+    seen.iter()
+        .map(|(s, why, n)| if *n > 1 { format!("{s} ({why}) ×{n}") } else { format!("{s} ({why})") })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
 /// The web addresses in `text`, in order, each once, without the
 /// punctuation around them (Markdown's brackets, a sentence's full stop).
 #[must_use]
@@ -324,13 +358,13 @@ impl Hub {
             }
         }
         let list: Vec<String> = found.iter().map(|(l, why)| format!("{l} ({why})")).collect();
+        // The family reads each link short (a search's address can fill a
+        // phone's screen); the bot hears them whole, to find the real pages.
+        let shown = short_list(&found);
         let text = if taken > 0 {
-            format!(
-                "Links that don't open, taken off the page: {}.",
-                list.join("; ")
-            )
+            format!("Links that don't open, taken off the page: {shown}.")
         } else {
-            format!("Links in this reply that don't open: {}.", list.join("; "))
+            format!("Links in this reply that don't open: {shown}.")
         };
         let text = if taken > 0 {
             format!("{text} Asking the bot to find the real pages.")
@@ -413,6 +447,21 @@ mod tests {
         assert!(why.starts_with("Not saved"), "{why}");
         assert_eq!(refuse_broken(&format!("http://{addr}/fractions")).await, None);
         assert_eq!(refuse_broken("").await, None, "no link, nothing to check");
+    }
+
+    #[test]
+    fn the_familys_note_names_each_broken_link_short() {
+        let search = "https://www.google.com/search?q=site%3Ax.com+OpenAI&sca_esv=8669a290c817219c";
+        let found = vec![
+            (search.to_owned(), "a search page, not the page itself"),
+            (format!("{search}&oq=2"), "a search page, not the page itself"),
+            ("https://example.com/recipes/a-very-long-path-that-goes-on-and-on-forever".to_owned(), "page not found"),
+        ];
+        assert_eq!(
+            short_list(&found),
+            "google.com/search (a search page, not the page itself) ×2; \
+             example.com/recipes/a-very-long-path-that-goes-… (page not found)"
+        );
     }
 
     #[test]

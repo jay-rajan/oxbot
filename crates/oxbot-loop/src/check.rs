@@ -197,6 +197,36 @@ fn host_and_path(url: &str) -> Option<(&str, &str)> {
     (!host.is_empty()).then_some((host, path))
 }
 
+/// Whether `url` is a search page (a search engine's results or form, or a
+/// site's own search), which is never a source: it isn't the thing itself,
+/// and oxbot's link check calls it broken.
+fn is_search_page(url: &str) -> bool {
+    let Some((host, rest)) = host_and_path(url) else {
+        return false;
+    };
+    let host = host.to_ascii_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    let path = rest.split(['?', '#']).next().unwrap_or("");
+    let query = rest.split_once('?').map_or("", |(_, q)| q);
+    let has = |e: &str| host.starts_with(e) || host.contains(&format!(".{e}"));
+    // Search engines: their results, or the bare search form.
+    if ["duckduckgo.com", "search.yahoo.com", "search.brave.com", "startpage.com"].iter().any(|e| has(e)) {
+        return true;
+    }
+    if ["google.", "bing.com", "yandex."].iter().any(|e| has(e))
+        && (path.starts_with("/search") || path.is_empty() || path == "/" || query.split('&').any(|kv| kv.starts_with("q=")))
+    {
+        return true;
+    }
+    let social = ["x.com", "twitter.com", "reddit.com", "instagram.com", "facebook.com", "tiktok.com", "youtube.com", "linkedin.com"];
+    social.contains(&host) && ["/search", "/hashtag", "/results", "/explore/tags"].iter().any(|p| path.starts_with(p))
+}
+
+/// The pages read that can be a source: not a search page.
+fn sources(pages: &[SourcePage]) -> Vec<&SourcePage> {
+    pages.iter().filter(|p| !is_search_page(&p.url)).collect()
+}
+
 /// Whether `text` has a web link: a Markdown link or a bare address.
 #[must_use]
 pub fn has_link(text: &str) -> bool {
@@ -215,7 +245,7 @@ pub fn has_link(text: &str) -> bool {
 /// has no link at all.
 #[must_use]
 pub fn needs_links(answer: &str, pages: &[SourcePage]) -> bool {
-    if pages.is_empty() || has_link(answer) {
+    if sources(pages).is_empty() || has_link(answer) {
         return false;
     }
     let items = answer
@@ -329,8 +359,8 @@ pub const OPEN_EACH: &str = "Your answer comes from a list page (search results,
 /// item, and the pages read (up to [`MAX_SOURCES`]).
 #[must_use]
 pub fn link_line(pages: &[SourcePage]) -> String {
-    let urls: Vec<&str> = pages
-        .iter()
+    let urls: Vec<&str> = sources(pages)
+        .into_iter()
         .take(MAX_SOURCES)
         .map(|p| p.url.as_str())
         .collect();
@@ -344,7 +374,8 @@ pub fn link_line(pages: &[SourcePage]) -> String {
 /// `answer` with oxbot's own Sources list after it, if it needs links
 /// ([`needs_links`]): the pages read (up to [`MAX_SOURCES`]), those whose
 /// site or title words appear in the answer first, then in reading
-/// order. Every address is one the turn read.
+/// order. Every address is one the turn read; search pages aren't
+/// sources ([`is_search_page`]).
 #[must_use]
 pub fn with_sources(answer: &str, pages: &[SourcePage]) -> String {
     if !needs_links(answer, pages) {
@@ -363,7 +394,7 @@ pub fn with_sources(answer: &str, pages: &[SourcePage]) -> String {
         host_words.chain(title_words).any(|w| lower.contains(w))
     };
     let (first, rest): (Vec<&SourcePage>, Vec<&SourcePage>) =
-        pages.iter().partition(|p| mentioned(p));
+        sources(pages).into_iter().partition(|p| mentioned(p));
     let mut out = answer.trim_end().to_owned();
     out.push_str("\n\n**Sources**");
     for page in first.into_iter().chain(rest).take(MAX_SOURCES) {
@@ -592,6 +623,30 @@ mod tests {
             let url = line.rsplit_once("](").unwrap().1.trim_end_matches(')');
             assert!(many.iter().any(|p| p.url == url), "{url} wasn't read");
         }
+    }
+
+    #[test]
+    fn search_pages_are_never_sources() {
+        let pages = [
+            page("https://www.google.com/search?q=site%3Ax.com+OpenAI&sca_esv=1", "search"),
+            page("https://lite.duckduckgo.com/lite/", "lite"),
+            page("https://x.com/search?q=openai", "Search / X"),
+            page("https://x.com/alexwg/status/2129411842556469378", ""),
+        ];
+        let answer = "Two updates:\n- one\n- two";
+        let out = with_sources(answer, &pages);
+        assert!(
+            out.ends_with("**Sources**\n- [x.com — alexwg/status/2129411842556469378](https://x.com/alexwg/status/2129411842556469378)"),
+            "{out}"
+        );
+        assert!(link_line(&pages).ends_with("Pages you read: https://x.com/alexwg/status/2129411842556469378."));
+        // Only searches read: nothing to list, nothing to ask for.
+        assert!(!needs_links(answer, &pages[..3]));
+        assert_eq!(with_sources(answer, &pages[..3]), answer);
+        // A site's own page isn't a search; Google's docs aren't either.
+        assert!(!is_search_page("https://x.com/OpenAI"));
+        assert!(!is_search_page("https://docs.google.com/document/d/1"));
+        assert!(is_search_page("https://www.bing.com/search?q=a"));
     }
 
     #[test]
