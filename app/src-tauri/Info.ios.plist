@@ -8,6 +8,10 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Oxbot uses the microphone only while you're using the app, when you tap the microphone to talk instead of typing.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Oxbot turns what you say into text, only while you're using the app and only after you tap the microphone.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Oxbot uses the camera to scan pairing codes and to take photos you send to your bots.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

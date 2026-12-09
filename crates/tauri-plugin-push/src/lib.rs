@@ -12,7 +12,10 @@
 //! On a computer nothing is offered ([`Permission::Unavailable`]).
 #![cfg_attr(
     not(mobile),
-    allow(clippy::unused_async, reason = "async on the phones, where the native part answers later")
+    allow(
+        clippy::unused_async,
+        reason = "async on the phones, where the native part answers later"
+    )
 )]
 
 use serde::{Deserialize, Serialize};
@@ -283,6 +286,138 @@ pub async fn watch<R: Runtime>(
     {
         let _ = (app, on_event);
         Err("Notifications are for the phone app".to_owned())
+    }
+}
+
+/// What the microphone does as it listens: the words so far (`partial`),
+/// the last words (`final`), and that it stopped (`end`, always last).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "lowercase")]
+pub enum Heard {
+    /// Listening started.
+    Ready,
+    /// The words so far.
+    Partial {
+        /// The words.
+        text: String,
+    },
+    /// The words, done.
+    Final {
+        /// The words.
+        text: String,
+    },
+    /// It stopped (always the last event).
+    End,
+}
+
+/// Whether the phone lets the app use the microphone (and, on an iPhone,
+/// speech recognition): only ever while the app is open and in front.
+///
+/// # Errors
+/// The native part didn't answer.
+pub async fn speech<R: Runtime>(app: &AppHandle<R>) -> Result<Permission, String> {
+    #[cfg(mobile)]
+    {
+        Ok(native(app)?
+            .0
+            .run_mobile_plugin_async::<PermissionReply>("speech", ())
+            .await
+            .map_err(|e| e.to_string())?
+            .state)
+    }
+    #[cfg(not(mobile))]
+    {
+        let _ = app;
+        Ok(Permission::Unavailable)
+    }
+}
+
+/// Asks the phone's question for the microphone (on an iPhone, and speech
+/// recognition), the first time someone taps it; where it stands after.
+///
+/// # Errors
+/// The native part didn't answer.
+pub async fn ask_speech<R: Runtime>(app: &AppHandle<R>) -> Result<Permission, String> {
+    #[cfg(mobile)]
+    {
+        Ok(native(app)?
+            .0
+            .run_mobile_plugin_async::<PermissionReply>("askSpeech", ())
+            .await
+            .map_err(|e| e.to_string())?
+            .state)
+    }
+    #[cfg(not(mobile))]
+    {
+        let _ = app;
+        Ok(Permission::Unavailable)
+    }
+}
+
+/// Listens until the person stops talking (or [`stop_listening`]), turning
+/// speech into words on the phone; `on_heard` hears them as they come.
+///
+/// # Errors
+/// The microphone isn't allowed, or the phone can't listen now.
+pub async fn listen<R: Runtime>(
+    app: &AppHandle<R>,
+    lang: Option<String>,
+    again: bool,
+    on_heard: impl Fn(Heard) + Send + Sync + 'static,
+) -> Result<(), String> {
+    #[cfg(mobile)]
+    {
+        #[derive(Serialize)]
+        struct Listen {
+            handler: tauri::ipc::Channel<serde_json::Value>,
+            lang: Option<String>,
+            again: bool,
+        }
+        let handler = tauri::ipc::Channel::new(move |body| {
+            if let tauri::ipc::InvokeResponseBody::Json(json) = body
+                && let Ok(heard) = serde_json::from_str::<Heard>(&json)
+            {
+                on_heard(heard);
+            }
+            Ok(())
+        });
+        native(app)?
+            .0
+            .run_mobile_plugin_async::<()>(
+                "listen",
+                Listen {
+                    handler,
+                    lang,
+                    again,
+                },
+            )
+            .await
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(mobile))]
+    {
+        let _ = (app, lang, again, on_heard);
+        Err("The microphone is for the phone app".to_owned())
+    }
+}
+
+/// Stops listening: the last words come as `final`, then `end`.
+///
+/// # Errors
+/// The native part didn't answer.
+pub async fn stop_listening<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    #[cfg(mobile)]
+    {
+        native(app)?
+            .0
+            .run_mobile_plugin_async::<()>("stopListening", ())
+            .await
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(mobile))]
+    {
+        let _ = app;
+        Ok(())
     }
 }
 

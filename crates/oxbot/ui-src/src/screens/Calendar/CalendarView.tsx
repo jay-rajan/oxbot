@@ -4,7 +4,8 @@
 // days (calendar.css).
 import { useEffect, useMemo, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, IconButton, MenuIcon, Segmented, vars } from "../../components/ui";
+import { SideButton } from "../Sidebar/SideButton";
+import { Button, IconButton, Segmented, vars } from "../../components/ui";
 import type { HomeEventInfo } from "../../net/protocol";
 import {
   addDays,
@@ -217,9 +218,7 @@ export function CalendarView() {
   return (
     <main className="cal" id="calendar" aria-label="Calendar">
       <header className="cal-head">
-        <IconButton className="menu cal-menu" label="Bots" onClick={() => dispatch(local("ui/side", { open: true }))}>
-          <MenuIcon />
-        </IconButton>
+        <SideButton className="menu cal-menu" />
         <div className="page-who">
           <HomeIcon id="home-calendar" />
           <h1>Calendar</h1>

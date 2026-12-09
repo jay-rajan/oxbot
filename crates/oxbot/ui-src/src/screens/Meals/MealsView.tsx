@@ -3,7 +3,8 @@
 // the meals need goes on Groceries. Under 900px the week is a list of days.
 import { useEffect, useMemo, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, IconButton, MenuIcon } from "../../components/ui";
+import { SideButton } from "../Sidebar/SideButton";
+import { Button, IconButton } from "../../components/ui";
 import { addDays, shortDay, weekStart } from "../../state/calendar";
 import { byDaySlot, chatRecipe, recipeLink, SLOTS, splitChatRecipe, writtenRecipe } from "../../state/meals";
 import { local } from "../../state/store";
@@ -79,9 +80,7 @@ export function MealsView() {
   return (
     <main className="cal meals" id="meals" aria-label="Meal Plan">
       <header className="cal-head">
-        <IconButton className="menu cal-menu" label="Bots" onClick={() => dispatch(local("ui/side", { open: true }))}>
-          <MenuIcon />
-        </IconButton>
+        <SideButton className="menu cal-menu" />
         <div className="page-who">
           <HomeIcon id="home-meals" />
           <h1>Meal Plan</h1>

@@ -155,7 +155,7 @@ export function SettingsDialog() {
     setMove("pop");
   }, []);
   // Back from one of its pages goes to the menu, not out of Settings.
-  useBackCloses(open && phone && paged, back);
+  useBackCloses(open && phone && paged, back, "settings-page");
   const onClose = useCallback(() => {
     dispatch(local("ui/close", { dialog: "settings" }));
     // The browser hands focus back to the sidebar button that opened it,

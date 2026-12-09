@@ -8,6 +8,7 @@ import { botList } from "../../state/bots";
 import { waitingBots } from "../../state/cards";
 import { type Group, fold, groupBots, HOME_LEADS, isUnread } from "../../state/sidebar";
 import { local } from "../../state/store";
+import { shortName } from "../../state/names";
 import type { NameAsk as AskName } from "../Welcome/NameDialog";
 import { type MenuFor, menuKey } from "./BotMenu";
 
@@ -159,7 +160,7 @@ export function BotList({
         : b.lead
           ? "lead bot"
           : b.created_by && b.created_by !== you
-            ? `by ${b.created_by}`
+            ? `by ${shortName(b.created_by, people.map((p) => p.name))}`
             : "";
     return (
       <button
@@ -198,6 +199,7 @@ export function BotList({
             {b.private ? <Lock /> : null}
           </span>
           {tag ? <span className="central">{tag}</span> : null}
+          {side.lastText[id] ? <span className="preview">{side.lastText[id]}</span> : null}
         </span>
         {waiting.has(id) || isUnread(side, id) ? (
           <span className="marks">
@@ -221,17 +223,6 @@ export function BotList({
       onDragEnd={endDrag}
       onScroll={() => closeMenu()}
     >
-      {/* On top of the list, so it is found without scrolling past every bot. */}
-      {side.groupBy === "sections" && !searching ? (
-        <Button
-          kind="quiet"
-          size="sm"
-          className="new-section"
-          onClick={() => askName({ title: "New section", value: "", max: 40, done: (name) => send({ type: "create_section", name, bot: null }) })}
-        >
-          + New section
-        </Button>
-      ) : null}
       {groups.map((g, n) => {
         const open = searching || !side.collapsed.includes(g.key);
         const titleId = `groupTitle${n}`;
@@ -289,6 +280,17 @@ export function BotList({
         );
       })}
       {searching && groups.length === 0 ? <Note>{`No bot called “${side.query.trim()}”.`}</Note> : null}
+      {/* Under the bots: making a section is rare, the bots come first. */}
+      {side.groupBy === "sections" && !searching ? (
+        <Button
+          kind="quiet"
+          size="sm"
+          className="new-section"
+          onClick={() => askName({ title: "New section", value: "", max: 40, done: (name) => send({ type: "create_section", name, bot: null }) })}
+        >
+          + New section
+        </Button>
+      ) : null}
     </nav>
   );
 }

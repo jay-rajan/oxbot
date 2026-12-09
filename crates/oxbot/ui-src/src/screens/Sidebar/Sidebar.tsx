@@ -14,6 +14,8 @@ import { avatarColor, avatarSvg } from "../../components/brand";
 import { BrandMark } from "./BrandMark";
 import { PREMIUM_BOTS, premiumNote } from "../Chat/actions";
 import { HomeIcon } from "./HomeIcon";
+import { Dashboard } from "./Dashboard";
+import { usePhone } from "./SideButton";
 import { keep, keptJson } from "./storage";
 import { useBackCloses } from "../../web/back";
 import "./sidebar.css";
@@ -38,6 +40,7 @@ export function Sidebar() {
   const seen = useSel((s) => s.sidebar.seen);
   const collapsed = useSel((s) => s.sidebar.collapsed);
   const pinned = useSel((s) => s.sidebar.pinned);
+  const lastText = useSel((s) => s.sidebar.lastText);
   const botsN = useSel((s) => s.sidebar.botsN);
   const created = useSel((s) => s.sidebar.created);
   const busy = useSel((s) => s.sidebar.busy);
@@ -108,8 +111,10 @@ export function Sidebar() {
     else dispatch(local("ui/pendingSelect", { bot: created.id }));
   }, [created, store, dispatch]);
 
-  // On a phone the sidebar covers the chat: Back closes it, not the app.
-  useBackCloses(sideOpen, () => dispatch(local("ui/side", { open: false })));
+  // On a phone the home screen of tiles is the app's first page: Back
+  // leaves. Wider, the sidebar covers the chat: Back closes it, not the app.
+  const phone = usePhone();
+  useBackCloses(sideOpen && !phone, () => dispatch(local("ui/side", { open: false })), "list");
 
   // On a phone the sidebar covers the chat: Escape closes it (after the
   // menu, the search and any dialog).
@@ -199,6 +204,10 @@ export function Sidebar() {
   return (
     <>
       <aside className={`side${sideOpen ? " open" : ""}`} id="side">
+        {phone ? (
+          <Dashboard openMenu={openMenu} openHome={openHome} toSettings={() => dispatch(local("ui/open", { dialog: "settings" }))} />
+        ) : (
+        <>
         <div className="side-head">
           <div className="brand">
             <BrandMark />
@@ -218,6 +227,26 @@ export function Sidebar() {
             >
               <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
             </IconButton>
+            {/* A phone's Explore: the bot marketplace, in the top bar. */}
+            {/* Over the list, so closing it comes back to the list. */}
+            <button
+              type="button"
+              className="side-market"
+              id="marketBtn"
+              title="Ready-made AI bots: trips, study plans, meals and more"
+              onClick={() => dispatch(local("ui/open", { dialog: "explore" }))}
+            >
+              {/* A gift: ready-made bots to add. */}
+              <span className="explore-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
+                  <rect x="3.5" y="8" width="17" height="4" rx="1" />
+                  <path d="M5 12v7.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V12" />
+                  <path d="M12 8v12.5" />
+                  <path d="M12 8C10.5 4.5 6.5 4.2 6.5 6.4 6.5 8 9.5 8 12 8zM12 8c1.5-3.5 5.5-3.8 5.5-1.6C17.5 8 14.5 8 12 8z" />
+                </svg>
+              </span>
+              <span>Explore bots</span>
+            </button>
             <IconButton
               className="new-bot"
               id="newBot"
@@ -305,6 +334,7 @@ export function Sidebar() {
                   <span className="name">
                     <span>{b.name || id}</span>
                   </span>
+                  {lastText[id] ? <span className="preview">{lastText[id]}</span> : null}
                 </span>
               </button>
             );
@@ -381,6 +411,8 @@ export function Sidebar() {
             </span>
           </Button>
         </div>
+        </>
+        )}
       </aside>
       <div className="scrim" id="scrim" aria-hidden="true" onClick={() => dispatch(local("ui/side", { open: false }))} />
       <BotMenu at={menu} close={closeMenu} askName={askName} />

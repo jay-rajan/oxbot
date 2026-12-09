@@ -49,8 +49,8 @@ button.meal-recipe { background: none; border: 0; font-family: inherit; cursor: 
 .groceries-left { margin-left: var(--s-1); font-size: var(--text-sm); font-weight: var(--weight-mid); color: var(--muted); }
 .groceries { padding: var(--s-3) var(--s-4) var(--s-6); max-width: 720px; }
 .grocery-add { display: grid; grid-template-columns: minmax(0, 1fr) 110px 140px auto; gap: var(--s-2); margin-bottom: var(--s-2); }
-@media (max-width: 720px) { .grocery-add { grid-template-columns: minmax(0, 1fr) 90px; } }
-@media (max-width: 720px) {
+@media (max-width: 1024px) { .grocery-add { grid-template-columns: minmax(0, 1fr) 90px; } }
+@media (max-width: 1024px) {
   .groceries { padding-left: var(--s-4); padding-right: var(--s-4); }
 }
 .grocery-got { display: flex; align-items: center; justify-content: space-between; margin-top: var(--s-2); font-size: var(--text-sm); color: var(--muted); }

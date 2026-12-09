@@ -136,7 +136,10 @@ pub(super) async fn app_settings(app: AppHandle) -> Result<(), String> {
 
 /// The page hears taps from now on, and at once the one that opened the app.
 #[tauri::command]
-#[allow(clippy::needless_pass_by_value, reason = "Tauri hands commands their state by value")]
+#[allow(
+    clippy::needless_pass_by_value,
+    reason = "Tauri hands commands their state by value"
+)]
 pub(super) fn push_watch(push: State<'_, Arc<Push>>, taps: Channel<Tap>) {
     if let Some(tap) = lock(&push.pending).take() {
         let _ = taps.send(tap);
@@ -233,4 +236,39 @@ pub(super) async fn clear(paired: &oxbot_device::Paired) {
         Ok(Err(err)) => tracing::info!(%err, "couldn't clear the push token"),
         Err(_) => tracing::info!("clearing the push token took too long"),
     }
+}
+
+/// Whether the phone lets the app use the microphone (only ever while the
+/// app is open and in front).
+#[tauri::command]
+pub(super) async fn speech_state(app: AppHandle) -> Result<Permission, String> {
+    tauri_plugin_push::speech(&app).await
+}
+
+/// Asks the phone's question for the microphone: the first time someone
+/// taps it, never before.
+#[tauri::command]
+pub(super) async fn speech_ask(app: AppHandle) -> Result<Permission, String> {
+    tauri_plugin_push::ask_speech(&app).await
+}
+
+/// Listens until the person stops talking (or [`speech_stop`]); the page
+/// hears the words on `heard` as they come, then `end`.
+#[tauri::command]
+pub(super) async fn speech_listen(
+    app: AppHandle,
+    lang: Option<String>,
+    again: Option<bool>,
+    heard: Channel<tauri_plugin_push::Heard>,
+) -> Result<(), String> {
+    tauri_plugin_push::listen(&app, lang, again.unwrap_or(false), move |h| {
+        let _ = heard.send(h);
+    })
+    .await
+}
+
+/// Stops listening: the last words come, then `end`.
+#[tauri::command]
+pub(super) async fn speech_stop(app: AppHandle) -> Result<(), String> {
+    tauri_plugin_push::stop_listening(&app).await
 }

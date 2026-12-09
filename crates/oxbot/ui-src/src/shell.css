@@ -1,4 +1,4 @@
-/* The page's frame: the sidebar beside the chat. On a phone (≤720px) the
+/* The page's frame: the sidebar beside the chat. On a phone or tablet (≤1024px) the
    sidebar is a drawer over the chat, with a scrim behind it. The chat
    column's insides are styled by screens/Chat. */
 .app {
@@ -14,28 +14,28 @@
 /* Behind the open drawer on a phone: a tap here closes it. */
 .scrim { display: none; position: fixed; inset: 0; z-index: 4; background: var(--scrim); }
 
-@media (max-width: 720px) {
+@media (max-width: 1024px) {
   .app { grid-template-columns: minmax(0, 1fr); }
+  /* All bots: a whole page that slides in from the right, above the tab
+     bar (which stays, on its bots side). */
   .app > .side {
-    position: fixed; inset: 0 auto 0 0; z-index: 5;
-    width: min(300px, 85vw);
+    position: fixed; inset: 0; z-index: 5;
+    width: auto;
     border-right: 0;
-    transform: translateX(-100%);
-    transition: transform var(--slow) var(--ease), box-shadow var(--slow) var(--ease);
+    background: var(--bg);
+    transform: translateX(100%);
+    visibility: hidden;
+    transition: transform var(--slow) var(--ease), visibility 0s linear var(--slow);
   }
-  .app > .side.open { transform: none; box-shadow: var(--shadow-dialog); }
-  /* The scrim fades in and out with the drawer: shown at once and gone
-     at once, it flashed the chat as the drawer closed. Taps go through it
-     while it's closed. */
-  .scrim { display: block; opacity: 0; pointer-events: none; transition: opacity var(--slow) var(--ease); }
-  .side.open + .scrim { opacity: 1; pointer-events: auto; }
+  .app > .side.open { transform: none; visibility: visible; transition: transform var(--slow) var(--ease), visibility 0s; }
+  .kb-open .app > .side { bottom: 0; }
 
-  /* Room for the tab bar; the menu button at the top opens the bots. */
-  .app { box-sizing: border-box; padding-bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom)); }
+  /* No tab bar: the home screen of tiles is the way around (Dashboard). */
+  .app { box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom); }
   /* The bar keeps clear of the phone's home indicator, so the box needn't. */
   .app .composer { padding-bottom: var(--s-3); }
   .phone-tabs {
-    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+    display: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 3;
     height: calc(var(--tabs-h) + env(safe-area-inset-bottom));
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
@@ -51,19 +51,74 @@
   /* The open one: its icon on a pill, its name in ink and bolder. */
   .phone-tab[aria-current="true"] { color: var(--ink); font-weight: var(--weight-bold); }
   .phone-tab .avatar { width: 56px; height: 30px; border-radius: 15px; display: grid; place-items: center; transition: background var(--fast) var(--ease); }
-  .phone-tab[aria-current="true"] .avatar { background: var(--selected); }
   .phone-tab .avatar svg { width: 24px; height: 24px; }
-  .phone-tab:not([aria-current="true"]) .avatar { opacity: .6; }
+  /* The open one stands out: its icon in colour on a pill of its own tint,
+     its name bold. The others step back, in grey. */
+  .phone-tab { --tab: var(--ink); --tab-soft: var(--selected); }
+  #tab-calendar { --tab: var(--home-cal); --tab-soft: var(--home-cal-soft); }
+  #tab-meals { --tab: var(--home-meals); --tab-soft: var(--home-meals-soft); }
+  #tab-groceries { --tab: var(--home-groceries); --tab-soft: var(--home-groceries-soft); }
+  #tab-notes { --tab: var(--home-notes); --tab-soft: var(--home-notes-soft); }
+  .phone-tab[aria-current="true"] .avatar { background: var(--tab-soft); width: 64px; }
+  .phone-tab:not([aria-current="true"]) .avatar { opacity: .55; filter: grayscale(1); }
   .phone-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
   /* Typing: the keyboard is up, so the bar steps aside for the message box. */
   .kb-open .phone-tabs { display: none; }
   .kb-open .app { padding-bottom: 0; }
-  /* The tab bar has the home's views, so the sidebar is just the bots. */
-  .side .side-home, .side .bots-head { display: none; }
-  /* Settings, People and Signed-in websites: easy to see and tap. */
-  .side-foot { gap: var(--s-2); padding-block: var(--s-1); }
-  .side-foot .gear { width: 48px; height: 48px; }
-  .side-foot .gear svg, .side-foot .foot-btn .btn-icon { width: 28px; height: 28px; }
-  .side-foot .foot-btn { height: 48px; }
+  /* The tab bar has the home's views, so the list is just the bots: the
+     pinned ones on top, then the rest. Settings (with People and
+     Signed-in websites) is the button at the top left of every view. */
+  /* Its top bar: the marketplace and New bot. Explore, search, the
+     home's name and plan, and Settings are elsewhere on a phone. */
+  .side .side-home .home-item, .side .bots-head, .side .side-foot,
+  .side .explore-btn, .side .find-btn, .side .side-find, .side-head .server { display: none; }
+  /* One quiet look for the top bar's buttons: a grey ground, the red only
+     on the mark (the sparkle, the +, your initial). */
+  /* Explore bots: a ghost pill (hairline, no fill), its gift in muted ink. */
+  .side .side-market {
+    display: inline-flex; align-items: center; gap: var(--s-1); flex: none; margin-left: auto;
+    height: 36px; padding: 0 var(--s-3) 0 var(--s-2); border-radius: 18px;
+    border: 1px solid var(--line-strong); background: none; color: var(--ink);
+    font: inherit; font-size: var(--text-sm); font-weight: var(--weight-mid); cursor: pointer;
+  }
+  .side .side-market:active { background: var(--sunken); }
+  .side .side-market .explore-icon { width: 22px; height: 22px; background: none; color: var(--muted); }
+  .side .side-market .explore-icon svg { width: 18px; height: 18px; }
+  /* New bot: a quiet thin plus in muted ink (the design system's Add bot
+     button A), on a 44-point tap area. */
+  .side .brand .new-bot, .side .brand .new-bot:hover:not(:disabled), .side .brand .new-bot:active:not(:disabled) { background: none; color: var(--muted); border-radius: var(--r-md); }
+  .side .brand .new-bot:active:not(:disabled) { background: var(--sunken); color: var(--ink); }
+  .side .brand .new-bot svg { width: 20px; height: 20px; stroke-width: 1.6; }
+  /* A section's name: big enough to find the family's groups by. */
+  .side .group-head { font-size: var(--text-lg, 17px); color: var(--ink); min-height: 44px; }
+  /* The list's header: the app tile, then the wordmark (the design
+     system's Sidebar header). */
+  .side .brand .mark { width: 30px; height: 30px; }
+  .side .brand .wordmark { height: 24px; }
+  /* Bots, open: the oxbot red's soft tint, like each Home view's own. */
+  #tab-bots { --tab-soft: var(--accent-soft); }
+  .side .side-home:not(:has(.bot-item)) { display: none; }
+  /* Each bot with its latest reply under its name. */
+  .side .bot-item .preview { display: block; }
+  .side .bot-item { align-items: flex-start; padding-block: var(--s-2); }
+  /* The Family Planner's Bots: greyed, with a small lock. */
+  .phone-tab.locked { color: var(--muted); }
+  .phone-tab.locked .avatar { opacity: .4; }
+  .phone-tab .tab-lock { position: absolute; right: 12px; bottom: 0; width: 13px; height: 13px; display: grid; place-items: center; border-radius: 50%; background: var(--surface); color: var(--ink); }
+  .phone-tab .tab-lock svg { width: 10px; height: 10px; }
+  /* The bar's own marks: a bot's face, a dot when one needs you. */
+  .phone-tab .avatar { position: relative; }
+  .phone-tab .bot-face { width: 26px; height: 26px; display: grid; place-items: center; color: var(--tint); }
+  .phone-tab .bot-face svg { width: 24px; height: 24px; }
+  .phone-tab .tab-dot, .to-settings .tab-dot { position: absolute; top: 2px; right: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+  .to-settings { position: relative; }
+  /* Your initial: the same 44-point grey circle as the list's +. */
+  .to-settings .me-mark {
+    width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--sunken); color: var(--accent);
+    font-size: 19px; font-weight: var(--weight-bold); line-height: 1;
+  }
+  .to-settings .tab-dot { box-shadow: 0 0 0 2px var(--bg); background: var(--warn, #B86E00); }
+  .to-settings .tab-dot { top: 6px; right: 6px; }
 }
 :root { --tabs-h: 56px; }

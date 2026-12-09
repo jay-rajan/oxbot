@@ -1,41 +1,29 @@
-// A phone's tab bar, at the bottom within the thumb's reach: the family
-// Home's views. The bot list stays behind the menu button at the top. Wider
-// screens have the sidebar instead, so it's hidden there (shell.css).
+// A phone's (or tablet's) way around: the home screen of tiles (Dashboard,
+// shown in the sidebar's place) is the first page, every bot and Home view
+// opens from it, and each one's back arrow, or Back, returns to it. Back on
+// the tiles leaves the app. Draws nothing itself; wider screens have the
+// sidebar and none of this (shell.css).
+import { useEffect, useRef } from "react";
 import { useApp, useSel } from "../../app/context";
-import { HOME_LEADS } from "../../state/sidebar";
 import { local } from "../../state/store";
-import { HomeIcon } from "./HomeIcon";
-
-/** Shorter names than the sidebar's, to fit four across a phone. */
-const SHORT: Record<string, string> = { "home-meals": "Meals" };
+import { useBackCloses } from "../../web/back";
+import { usePhone } from "./SideButton";
 
 export function PhoneTabs() {
-  const { store, dispatch } = useApp();
-  const page = useSel((s) => s.ui.page);
+  const { dispatch } = useApp();
   const sideOpen = useSel((s) => s.ui.sideOpen);
-  const hasBot = useSel((s) => s.bots.byId);
-  const open = (h: (typeof HOME_LEADS)[number]) => {
-    const s = store.getState();
-    if (s.bots.byId[h.id] && h.id !== s.ui.current) dispatch(local("ui/select", { bot: h.id, keepPage: true }));
-    dispatch(local("ui/page", { page: h.page }));
-  };
-  return (
-    <nav className="phone-tabs" aria-label="Views">
-      {HOME_LEADS.map((h) =>
-        h.page !== "calendar" && !hasBot[h.id] ? null : (
-          <button
-            key={h.id}
-            type="button"
-            className="phone-tab"
-            id={`tab-${h.page}`}
-            aria-current={String(page === h.page && !sideOpen) as "true" | "false"}
-            onClick={() => open(h)}
-          >
-            <HomeIcon id={h.id} />
-            <span>{SHORT[h.id] ?? h.name}</span>
-          </button>
-        ),
-      )}
-    </nav>
-  );
+  const known = useSel((s) => !!s.ui.current || s.connection.status === "open");
+  const phone = usePhone();
+
+  // The app opens on the tiles, wherever it was left.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !phone || !known) return;
+    started.current = true;
+    if (!sideOpen) dispatch(local("ui/side", { open: true }));
+  }, [phone, known, sideOpen, dispatch]);
+
+  // Back from a bot or a Home view: the tiles.
+  useBackCloses(phone && !sideOpen, () => dispatch(local("ui/side", { open: true })), "view");
+  return null;
 }

@@ -1,14 +1,15 @@
 // The message box: file chips, attach, the box itself, the microphone, Stop
 // and Send. Enter sends; the box grows with its text. It stays usable while
 // the bot works: a message then goes into its task.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useApp, useSel } from "../../app/context";
 import { Chip as ChipPiece, IconButton } from "../../components/ui";
 import type { BotInfo } from "../../net/protocol";
 import type { Chip } from "../../state/chat";
-import { HOME_LEADS } from "../../state/sidebar";
 import { local } from "../../state/store";
+import { PHONE, pageOf } from "../Calendar/HomeMode";
 import { Attach } from "./Attach";
+import { CancelIcon, MicIcon, StopIcon, usePhoneMic } from "./mic";
 import { NOTES_BOT, PHONE_FILES, PREMIUM_CHAT, premiumNote, addFiles, canAttach, isLocked, removeChip, sendMessage, sizeText, startDictation, stopDictation } from "./actions";
 
 const MIC_TITLE = "Dictate with the home computer's microphone (the audio stays on the home computer)";
@@ -55,6 +56,9 @@ export function Composer({ info, busy }: { info: BotInfo | undefined; busy: bool
   const aiOff = useSel((s) => !!s.home.profile?.ai_off);
   const records = current === NOTES_BOT;
   const premiumHint = () => premiumNote(app, PREMIUM_CHAT);
+  // A phone's own microphone (talking instead of typing), where the home
+  // computer's isn't offered.
+  const phoneMic = usePhoneMic(app, input, (text) => app.dispatch(local("chat/input", { text })), () => box.current);
 
   // The box grows with its text, up to 40% of the window.
   useLayoutEffect(() => {
@@ -76,15 +80,8 @@ export function Composer({ info, busy }: { info: BotInfo | undefined; busy: bool
   // brings up the keyboard over the chat before anyone asked for it.
   useEffect(() => { if (current && !matchMedia("(hover: none)").matches) box.current?.focus(); }, [current]);
 
-  // A Home bot's examples, rolling in the empty box (every 4 s).
-  const hints = HOME_LEADS.find((h) => h.id === current)?.hints;
-  const [roll, setRoll] = useState(0);
-  useEffect(() => {
-    if (!hints || input) return;
-    const t = setInterval(() => setRoll((n) => n + 1), 4000);
-    return () => clearInterval(t);
-  }, [hints, input]);
-  const idle = hints ? hints[roll % hints.length] : current === NOTES_BOT ? "Ask, or attach a file" : "Message";
+  // Always who you're writing to, so no one wonders which bot it goes to.
+  const idle = info?.name ? `Message ${info.name}` : "Message";
 
   const known = !!info;
   // Send lights up once there's something to send: words, or a file (a
@@ -99,14 +96,30 @@ export function Composer({ info, busy }: { info: BotInfo | undefined; busy: bool
         onSubmit={(ev) => {
           ev.preventDefault();
           if (aiOff && !(records && chips.length)) { premiumHint(); return; }
+          phoneMic.stop();
+          const had = !!app.store.getState().chat.input.trim() || chips.length > 0;
           sendMessage(app);
+          // Sent from a Home view's page (Calendar, Meal Plan…) on a phone:
+          // its chat shows, with the message and the bot at work, as a bot's
+          // own page does. The Page/Chat switch goes back.
+          const s = app.store.getState();
+          const page = pageOf(s);
+          if (had && page !== "chat" && page !== "view" && matchMedia(PHONE).matches) {
+            app.dispatch(local("ui/homeMode", { page, mode: "chat" }));
+          }
         }}
       >
         <div className="chips" id="chips" aria-live="polite">
           {current ? chips.map((c) => <ChipView key={c.key} c={c} />) : null}
         </div>
         <div className="composer-field">
+          {phoneMic.listening ? (
+            <IconButton className="icon-btn mic-cancel" id="micCancel" label="Cancel: drop what was said" onClick={phoneMic.cancel}>
+              <CancelIcon />
+            </IconButton>
+          ) : null}
           <Attach
+            hidden={phoneMic.listening}
             id="attach"
             disabled={known && locked}
             blocked={() => {
@@ -121,7 +134,7 @@ export function Composer({ info, busy }: { info: BotInfo | undefined; busy: bool
             className="composer-input"
             rows={1}
             ref={box}
-            placeholder={aiOff ? (records ? "Attach a file to keep it in Records" : "Chats need Premium") : known && locked ? "Private" : dictating ? "Listening…" : idle}
+            placeholder={aiOff ? (records ? "Attach a file to keep it in Records" : "Chats need Premium") : known && locked ? "Private" : dictating || phoneMic.listening ? "Listening…" : idle}
             aria-label="Message"
             disabled={known && locked}
             readOnly={aiOff}
@@ -150,15 +163,25 @@ export function Composer({ info, busy }: { info: BotInfo | undefined; busy: bool
             hidden={!known || locked || !micOk || aiOff}
             onClick={() => (dictating ? stopDictation(app) : startDictation(app, box.current))}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" /></svg>
+            <MicIcon />
+          </IconButton>
+          <IconButton
+            className={`icon-btn phone-mic${phoneMic.listening ? " on" : ""}`}
+            id="phoneMic"
+            label={phoneMic.listening ? "Stop listening" : "Talk instead of typing"}
+            pressed={phoneMic.listening}
+            hidden={!known || locked || micOk || aiOff || !phoneMic.usable}
+            onClick={() => void phoneMic.toggle()}
+          >
+            {phoneMic.listening ? <StopIcon /> : <MicIcon />}
           </IconButton>
           {/* Round buttons at the end of the box, like most chat apps: a
               square stops the bot, an arrow sends. */}
           <IconButton className="round-btn stop-btn" id="stop" label="Stop" hidden={!known || !busy || locked} onClick={() => current && app.send({ type: "cancel", bot: current })}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" /></svg>
           </IconButton>
-          <IconButton className="round-btn send-btn" id="send" label="Send" type="submit" disabled={!hasSomething || (known && (locked || !connected))}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M10 6.5 15.5 12 10 17.5" /></svg>
+          <IconButton className="round-btn send-btn" id="send" label="Send" type="submit" hidden={!hasSomething} disabled={!hasSomething || (known && (locked || !connected))}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 18V6.5M6.5 12 12 6.5 17.5 12" /></svg>
           </IconButton>
         </div>
       </form>

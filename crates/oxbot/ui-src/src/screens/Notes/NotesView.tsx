@@ -7,7 +7,8 @@
 // Records chat beside it.
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, Dialog, DialogFrame, IconButton, Input, MenuIcon } from "../../components/ui";
+import { SideButton } from "../Sidebar/SideButton";
+import { Button, Dialog, DialogFrame, Input } from "../../components/ui";
 import type { HomeNoteInfo } from "../../net/protocol";
 import { byYearTopic, dayFrom, search, topics as topicsOf } from "../../state/notes";
 import { local } from "../../state/store";
@@ -99,9 +100,7 @@ export function NotesView() {
   return (
     <main className="cal notes" id="notes" aria-label="Records">
       <header className="cal-head">
-        <IconButton className="menu cal-menu" label="Bots" onClick={() => dispatch(local("ui/side", { open: true }))}>
-          <MenuIcon />
-        </IconButton>
+        <SideButton className="menu cal-menu" />
         <div className="page-who">
           <HomeIcon id="home-notes" />
           <h1>Records</h1>

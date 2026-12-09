@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { STEPS, TOUR_DUE, takeTourDue } from "./Tour";
+import { PHONE_STEPS, STEPS, TOUR_DUE, takeTourDue } from "./Tour";
 
 function store(start: Record<string, string>) {
   const m = new Map(Object.entries(start));
@@ -14,7 +14,9 @@ describe("the tour", () => {
     expect(takeTourDue(store({}))).toBe(false);
   });
   it("is short: a welcome and a handful of steps", () => {
-    expect(STEPS.length).toBeLessThanOrEqual(6);
-    expect(STEPS[0]?.target).toBeUndefined();
+    for (const steps of [STEPS, PHONE_STEPS]) {
+      expect(steps.length).toBeLessThanOrEqual(6);
+      expect(steps[0]?.target).toBeUndefined();
+    }
   });
 });

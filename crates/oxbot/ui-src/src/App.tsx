@@ -10,7 +10,7 @@ import { MealsView } from "./screens/Meals/MealsView";
 import { GroceriesView } from "./screens/Meals/GroceriesView";
 import { pageOf, useHomeMode, useSavedHomeMode } from "./screens/Calendar/HomeMode";
 import { BotSettingsDialog } from "./screens/BotSettings/BotSettingsDialog";
-import { ChatMain } from "./screens/Chat/ChatMain";
+import { ChatMain, UsageToasts } from "./screens/Chat/ChatMain";
 import { ReportDialog } from "./screens/Chat/ReportDialog";
 import { CaseDialog } from "./screens/Compare/CaseDialog";
 import { CompareDialog } from "./screens/Compare/CompareDialog";
@@ -71,6 +71,7 @@ export function App() {
       <CompareDialog />
       <PiecesDialog />
       <Updating />
+      <UsageToasts />
       <Toast />
     </>
   );

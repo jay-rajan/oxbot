@@ -38,6 +38,29 @@ export interface DeviceBridge {
   push?: PushBridge;
   /** The camera and photos (a phone app from 1.0.5 on). */
   media?: MediaBridge;
+  /** The microphone, for talking instead of typing (a phone app from 1.0.6
+   *  on). Only ever while the app is open and in front. */
+  speech?: SpeechBridge;
+}
+
+/** What the microphone hears: the words so far, the last words, and that
+ *  it stopped ("end", always last). */
+export interface Heard {
+  event: "ready" | "partial" | "final" | "end";
+  text?: string;
+}
+
+export interface SpeechBridge {
+  /** Whether the phone lets the app use the microphone. */
+  state(): Promise<MediaPermission>;
+  /** Asks the phone's question (the first time it's tapped). */
+  ask(): Promise<MediaPermission>;
+  /** Listens until the person stops talking, or `stop`; `again` (after a
+   *  pause, not a tap) keeps the phone's start chime quiet. */
+  listen(onHeard: (h: Heard) => void, lang?: string, again?: boolean): Promise<void>;
+  stop(): Promise<void>;
+  /** The app's page in the phone's settings, to turn it on. */
+  openSettings(): Promise<void>;
 }
 
 /** Where the camera or photos stand for the app ("while using the app"). */

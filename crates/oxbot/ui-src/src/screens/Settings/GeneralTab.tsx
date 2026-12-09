@@ -10,7 +10,7 @@ import { local } from "../../state/store";
 import { deviceBridge } from "../../web/address";
 import { isOwner } from "../Compare/devTools";
 import { fixParts, missingChecks, setupReady } from "./format";
-import { getTheme, onThemeChange, setTheme, type Theme } from "../../theme/theme";
+import { getTheme, getTilesAcross, onThemeChange, onTilesChange, setTheme, setTilesAcross, type Theme, type TilesAcross } from "../../theme/theme";
 
 export const KEYCHAIN_WAITING = "Waiting for the Mac's Keychain: allow oxbot in the dialog.";
 
@@ -123,6 +123,11 @@ function HomeSection() {
   );
 }
 
+const ACROSS: readonly (readonly ["2" | "3", string])[] = [
+  ["2", "2"],
+  ["3", "3"],
+];
+
 const THEMES: readonly (readonly [Theme, string])[] = [
   ["auto", "Automatic"],
   ["light", "Light"],
@@ -133,10 +138,15 @@ const THEMES: readonly (readonly [Theme, string])[] = [
 function LookSection() {
   const [theme, setChoice] = useState<Theme>(getTheme);
   useEffect(() => onThemeChange(() => setChoice(getTheme())), []);
+  const [across, setAcross] = useState<TilesAcross>(getTilesAcross);
+  useEffect(() => onTilesChange(() => setAcross(getTilesAcross())), []);
   return (
     <Section id="lookSection" title="Look">
       <Field label="Theme" hint="For this device only. Automatic follows the device's light or dark setting.">
         <Segmented<Theme> id="theme" name="theme" label="Theme" options={THEMES} value={theme} onChange={setTheme} />
+      </Field>
+      <Field label="Tiles across" hint="How many bots fit across the home screen on a phone.">
+        <Segmented<"2" | "3"> id="tilesAcross" name="tilesAcross" label="Tiles across" options={ACROSS} value={String(across) as "2" | "3"} onChange={(v) => setTilesAcross(Number(v) as TilesAcross)} />
       </Field>
     </Section>
   );

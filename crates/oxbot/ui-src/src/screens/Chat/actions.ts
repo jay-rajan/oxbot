@@ -299,6 +299,8 @@ export const PREMIUM_CHAT = "Chats need Premium, which adds AI for the whole fam
 
 /** What New bot says on the Family Planner. */
 export const PREMIUM_BOTS = "Making your own bots needs Premium, which adds AI for the whole family.";
+/** The Bots tab on the Family Planner: greyed, and this when tapped. */
+export const PREMIUM_BOTS_TAB = "Bots come with Premium, which adds AI for the whole family. Upgrading from the app is coming soon.";
 
 /** Shows what needs Premium: a note across the bottom that stays a while. */
 export function premiumNote(app: App, text: string): void {

@@ -32,6 +32,7 @@
   --accent-pressed: #AE181D;
   --accent-ink: #FFFFFF;
   --accent-soft: #FDECEC;
+  --btn-ink: #D91F1F;     /* red text on a white button: 4.8:1 */
 
   /* Status */
   --ok: #1F7A45;
@@ -136,6 +137,7 @@
   --accent-pressed: #D02C31;
   --accent-ink: #FFFFFF;
   --accent-soft: #3A1B1D;
+  --btn-ink: #FF6B6B;
   --ok: #62C98F;
   --ok-soft: #173024;
   --danger: #FF8579;

@@ -229,7 +229,12 @@
 .composer-field .send-btn { background: var(--accent); color: var(--accent-ink); }
 .composer-field .send-btn:hover:not(:disabled) { background: var(--accent-hover); color: var(--accent-ink); }
 .composer-field .send-btn:active:not(:disabled) { background: var(--accent-pressed); }
-.composer-field .send-btn:disabled { background: var(--sunken); color: var(--muted); opacity: 1; }
+/* Send shows only once there's something to send (the microphone alone
+   before); while it can't send (not connected), a faint arrow. */
+.composer-field .send-btn[hidden] { display: none; }
+.composer-field .send-btn:disabled { background: none; color: var(--muted); opacity: .45; }
+/* Room between the microphone and Send, so neither is hit for the other. */
+.composer-field .send-btn { margin-left: var(--s-2); }
 .composer-field .stop-btn { background: var(--ink); color: var(--surface); }
 .composer-field .stop-btn:hover:not(:disabled) { background: var(--ink); color: var(--surface); filter: brightness(1.2); }
 .file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
@@ -264,7 +269,7 @@
 .report-title { flex: 1; min-width: 0; font-size: var(--text-lg); font-weight: var(--weight-bold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #reportFrame { flex: 1; width: 100%; min-height: 0; border: 0; background: var(--bg); }
 
-@media (max-width: 720px) {
+@media (max-width: 1024px) {
   .chat-head { padding-left: max(var(--s-3), env(safe-area-inset-left)); padding-right: max(var(--s-3), env(safe-area-inset-right)); gap: var(--s-2); }
   .chat-head .menu { display: inline-grid; margin-left: 0; }
   .chat-banner { margin-left: var(--s-3); margin-right: var(--s-3); }
@@ -293,3 +298,21 @@
 .msg-photo:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* A photo waiting to send shows its picture on its chip. */
 .chip-thumb { width: 36px; height: 36px; border-radius: var(--r-sm, 6px); object-fit: cover; flex: none; }
+/* The usage alert's Dismiss: a whole fingertip to aim at on a phone. */
+.alert-banner .alert-close { min-width: 44px; min-height: 44px; }
+
+/* The phone's microphone while it listens: lit in the oxbot red, pulsing
+   gently, until the person taps it off. */
+/* Idle: a plain microphone in muted ink, like Send before anything's typed.
+   Listening: the same red circle as Send, white microphone, in every state
+   (a phone keeps a tapped button "hovered", which mustn't grey it). */
+.composer-field .phone-mic { border-radius: 50%; color: var(--muted); }
+.composer-field .phone-mic.on,
+.composer-field .phone-mic.on:hover:not(:disabled),
+.composer-field .phone-mic.on:active:not(:disabled) { color: var(--accent-ink); background: var(--accent); animation: mic-on 1.4s ease-in-out infinite; }
+@keyframes mic-on { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .composer-field .phone-mic.on { animation: none; } }
+
+/* Cancel while listening: where Attach is, a plain ✕ in muted ink. */
+.composer-field .attach-spot[hidden] { display: none; }
+.composer-field .mic-cancel { color: var(--muted); }

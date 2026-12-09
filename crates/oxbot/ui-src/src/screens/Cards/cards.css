@@ -9,7 +9,7 @@
   background: var(--bg);
 }
 .cards:empty { display: none; }
-@media (max-width: 720px) {
+@media (max-width: 1024px) {
   .cards { max-height: 38vh; max-height: 38dvh; padding-left: var(--s-3); padding-right: var(--s-3); }
 }
 @media (max-height: 520px) { .cards { max-height: 50vh; max-height: 50dvh; } } /* phone on its side, keyboard up */
@@ -31,7 +31,7 @@
   border: 1px solid var(--line); border-radius: var(--r-md); cursor: zoom-in;
 }
 .cards .card img.big { max-width: 100%; max-height: none; cursor: zoom-out; }
-@media (max-width: 720px) { .cards .card img { max-height: 14vh; } }
+@media (max-width: 1024px) { .cards .card img { max-height: 14vh; } }
 
 /* A schedule to confirm */
 .card.sched .sched-text { font-weight: var(--weight-bold); overflow-wrap: anywhere; }
@@ -50,7 +50,7 @@
 .waiting-bot .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-mid); }
 .waiting-bot .btn { flex: none; color: var(--warn-ink); text-decoration: underline; }
 .waiting-more { color: var(--warn-ink); white-space: nowrap; }
-@media (max-width: 720px) { .waiting { margin-left: var(--s-3); margin-right: var(--s-3); } }
+@media (max-width: 1024px) { .waiting { margin-left: var(--s-3); margin-right: var(--s-3); } }
 
 /* The sign-in page, live from the home computer. */
 .signin-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 8px; }

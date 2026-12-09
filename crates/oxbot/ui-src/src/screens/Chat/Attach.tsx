@@ -17,12 +17,14 @@ export function Attach(props: {
   id: string;
   label?: string;
   disabled?: boolean;
+  /** Not shown for now (the microphone's Cancel is in its place). */
+  hidden?: boolean;
   /** Says why not (a toast) and returns true when files can't be added now. */
   blocked?: () => boolean;
   /** The files picked. */
   onFiles: (files: FileList | null) => void;
 }) {
-  const { id, label = "Attach files", disabled, blocked, onFiles } = props;
+  const { id, label = "Attach files", disabled, hidden, blocked, onFiles } = props;
   const touch = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
   const [menu, setMenu] = useState(false);
   const spot = useRef<HTMLSpanElement>(null);
@@ -62,7 +64,7 @@ export function Attach(props: {
     input?.click();
   };
   return (
-    <span className="attach-spot" ref={spot}>
+    <span className="attach-spot" ref={spot} hidden={hidden}>
       <IconButton
         className="icon-btn"
         id={id}

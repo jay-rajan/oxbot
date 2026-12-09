@@ -15,6 +15,7 @@ import { deviceBridge, sessionStore, takeKey } from "./web/address";
 import { LOGO } from "./components/brand";
 import { enableTestBridge, expose, exposeFn } from "./web/testBridge";
 import { fitToVisible } from "./web/viewport";
+import { updatingSign } from "./web/updating";
 import { openFromPush } from "./web/push";
 import { initTheme } from "./theme/theme";
 import "./theme/tokens.css";
@@ -40,12 +41,9 @@ if (device) keepCached(store, globalThis.localStorage);
 // Each bot's unsent typing, kept on this device.
 keepDrafts(store, globalThis.localStorage);
 // "Updating…" goes once the home's catch-up has had a moment to arrive.
-const UPDATED_AFTER_MS = 2500;
-let updatedTimer: ReturnType<typeof setTimeout> | undefined;
-function updatedSoon() {
-  clearTimeout(updatedTimer);
-  updatedTimer = setTimeout(() => store.dispatch(local("connection/updating", { on: false })), UPDATED_AFTER_MS);
-}
+// Never longer than 10 s: a home that doesn't answer (asleep, a weak
+// network) shows as the connection's own status instead (web/updating.ts).
+const updating = updatingSign((on) => store.dispatch(local("connection/updating", { on })), { afterOpenMs: 2500, atMostMs: 10_000 });
 const socket = connect({
   // The phone app wakes a sleeping home computer as it opens, and as it
   // comes back on screen (below), so the home is up by the time you've
@@ -56,11 +54,8 @@ const socket = connect({
   // A phone in the background can't reach the network anyway: wait until
   // it's opened again (visibilitychange below) instead of draining battery.
   holdRetries: () => Boolean(device) && document.hidden,
-  onUpdates: () => {
-    store.dispatch(local("connection/updating", { on: true }));
-    // Already connected (the answer came late): the catch-up is under way.
-    if (store.getState().connection.status === "open") updatedSoon();
-  },
+  // Already connected (the answer came late): the catch-up is under way.
+  onUpdates: () => updating.updates(store.getState().connection.status === "open"),
 });
 window.addEventListener("online", () => socket.reconnectNow());
 // In the background a while, it hangs up: a connection nobody looks at
@@ -114,8 +109,7 @@ document.addEventListener("visibilitychange", sayWatching);
 const held = new Held();
 let heldWas = store.getState().connection.status;
 socket.onStatus((status) => {
-  clearTimeout(updatedTimer);
-  if (status === "open" && store.getState().connection.updating) updatedSoon();
+  updating.status(status === "open", store.getState().connection.updating);
   const was = heldWas;
   heldWas = status;
   store.dispatch({ kind: "status", status });

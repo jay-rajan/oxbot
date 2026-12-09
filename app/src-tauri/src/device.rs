@@ -1077,7 +1077,11 @@ pub fn run() -> anyhow::Result<()> {
             push::push_ask,
             push::push_open_settings,
             push::push_settings,
-            push::push_watch
+            push::push_watch,
+            push::speech_state,
+            push::speech_ask,
+            push::speech_listen,
+            push::speech_stop
         ])
         .run(tauri::generate_context!())
         .context("couldn't run the app")

@@ -1,5 +1,6 @@
 import AVFoundation
 import Photos
+import Speech
 import SwiftRs
 import Tauri
 import UIKit
@@ -27,6 +28,11 @@ struct WatchArgs: Decodable {
   let handler: Channel
 }
 
+struct ListenArgs: Decodable {
+  let handler: Channel
+  let lang: String?
+}
+
 class PushPlugin: Plugin {
   private var token: String?
   private var waiting: [Invoke] = []
@@ -34,6 +40,10 @@ class PushPlugin: Plugin {
   private var pending: JsonObject?
   /// A sync push that came before anyone watched (the app was started for it).
   private var pendingSync = false
+  /// The microphone while it listens (see "The microphone" below).
+  var engine: AVAudioEngine?
+  var request: SFSpeechAudioBufferRecognitionRequest?
+  var task: SFSpeechRecognitionTask?
 
   override init() {
     super.init()
@@ -54,6 +64,10 @@ class PushPlugin: Plugin {
       DispatchQueue.main.async { self?.send(["event": "sync"]) }
     }
     center.post(name: askNote, object: nil)
+    // The app left the screen: the microphone stops at once.
+    center.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+      self?.stopAll()
+    }
   }
 
   private func gotToken(_ token: String) {
@@ -226,6 +240,117 @@ extension PushPlugin {
         if ok { invoke.resolve() } else { invoke.reject("The phone's settings couldn't be opened.") }
       }
     }
+  }
+
+  // MARK: The microphone
+
+  // Talking instead of typing: the microphone and speech recognition are
+  // asked the first time the person taps the microphone, and used only
+  // while the app is open and in front (it stops when the app leaves the
+  // screen). Words are made on the phone where it can (on-device).
+
+  static func speechState() -> String {
+    guard SFSpeechRecognizer() != nil else { return "unavailable" }
+    let speech = SFSpeechRecognizer.authorizationStatus()
+    let mic = AVAudioSession.sharedInstance().recordPermission
+    if speech == .denied || speech == .restricted || mic == .denied { return "denied" }
+    if speech == .authorized && mic == .granted { return "granted" }
+    return "prompt"
+  }
+
+  @objc public func speech(_ invoke: Invoke) {
+    invoke.resolve(["state": Self.speechState()])
+  }
+
+  @objc public func askSpeech(_ invoke: Invoke) {
+    SFSpeechRecognizer.requestAuthorization { _ in
+      AVAudioSession.sharedInstance().requestRecordPermission { _ in
+        DispatchQueue.main.async { invoke.resolve(["state": Self.speechState()]) }
+      }
+    }
+  }
+
+  @objc public func listen(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(ListenArgs.self)
+    guard Self.speechState() == "granted" else {
+      invoke.reject("The microphone isn't allowed for Oxbot.")
+      return
+    }
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else { return }
+      self.stopAll()
+      let recognizer = args.lang.flatMap { SFSpeechRecognizer(locale: Locale(identifier: $0)) } ?? SFSpeechRecognizer()
+      guard let recognizer = recognizer, recognizer.isAvailable else {
+        invoke.reject("Speech recognition isn't available right now.")
+        return
+      }
+      let session = AVAudioSession.sharedInstance()
+      do {
+        try session.setCategory(.record, mode: .measurement, options: .duckOthers)
+        try session.setActive(true, options: .notifyOthersOnDeactivation)
+      } catch {
+        invoke.reject("The microphone couldn't start.")
+        return
+      }
+      let request = SFSpeechAudioBufferRecognitionRequest()
+      request.shouldReportPartialResults = true
+      if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+      let engine = AVAudioEngine()
+      let input = engine.inputNode
+      input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
+        request.append(buffer)
+      }
+      engine.prepare()
+      do { try engine.start() } catch {
+        input.removeTap(onBus: 0)
+        invoke.reject("The microphone couldn't start.")
+        return
+      }
+      self.engine = engine
+      self.request = request
+      try? args.handler.send(["event": "ready"])
+      var ended = false
+      self.task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+        DispatchQueue.main.async {
+          if ended { return }
+          if let result = result {
+            let text = result.bestTranscription.formattedString
+            try? args.handler.send(["event": result.isFinal ? "final" : "partial", "text": text])
+            if !result.isFinal { return }
+          } else if error == nil {
+            return
+          }
+          ended = true
+          self?.stopAll()
+          try? args.handler.send(["event": "end"])
+        }
+      }
+      invoke.resolve()
+    }
+  }
+
+  /// Stops listening; the last words come as "final", then "end".
+  @objc public func stopListening(_ invoke: Invoke) {
+    DispatchQueue.main.async { [weak self] in
+      self?.engine?.stop()
+      self?.engine?.inputNode.removeTap(onBus: 0)
+      self?.engine = nil
+      self?.request?.endAudio()
+      invoke.resolve()
+    }
+  }
+
+  func stopAll() {
+    if let engine = engine {
+      engine.stop()
+      engine.inputNode.removeTap(onBus: 0)
+    }
+    request?.endAudio()
+    task?.cancel()
+    engine = nil
+    request = nil
+    task = nil
+    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
   }
 }
 

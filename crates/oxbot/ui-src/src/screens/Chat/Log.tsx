@@ -1,6 +1,7 @@
 // The chat log: every stored event as the hand-written page drew it, the
 // reply streaming in, the "Working…" line, meters, report cards, the owner's
 // thumbs, and the blurred picture of someone else's private bot.
+import { shortName } from "../../state/names";
 import { Fragment, type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import temml from "temml";
 import { useApp, useSel } from "../../app/context";
@@ -265,7 +266,7 @@ const EventView = memo(function EventView({ e, ctx }: { e: BotEvent; ctx: Ctx })
       const color = e.from ? ctx.people[e.from] || "var(--muted)" : undefined;
       return (
         <div className="mine" title={title} style={color ? vars({ person: color }) : undefined}>
-          {e.from ? <div className="who"><i className="person-dot" />{e.from}</div> : null}
+          {e.from ? <div className="who" title={e.from}><i className="person-dot" />{shortName(e.from, Object.keys(ctx.people))}</div> : null}
           {e.text || !e.files?.length ? <div className="msg me">{e.text}<When ms={e.ts_ms} /></div> : null}
           {e.files?.length ? <SentFiles e={e} homeComputer={ctx.homeComputer} /> : null}
           {e.text || !e.files?.length ? null : <When ms={e.ts_ms} />}

@@ -173,38 +173,54 @@ async function testAndroid(phone) {
   };
 
   console.log(`▶ ${phone.model} (${phone.serial})`);
+  // Stays on while plugged in (put back at the end): a screen that goes
+  // dark mid-run holds every step that needs the home.
+  spawnSync(ADB, ["-s", phone.serial, "shell", "svc", "power", "stayon", "usb"]);
   // Fresh start: as someone opening it.
   spawnSync(ADB, ["-s", phone.serial, "shell", "am", "force-stop", APP]);
   spawnSync(ADB, ["-s", phone.serial, "shell", "input", "keyevent", "KEYCODE_WAKEUP"]);
   spawnSync(ADB, ["-s", phone.serial, "shell", "monkey", "-p", APP, "-c", "android.intent.category.LAUNCHER", "1"]);
   const launched = Date.now();
 
-  const opened = await step("The app opens", async () => {
+  const opened = await step("The app opens on its home screen of tiles", async () => {
     page = await attach(phone.serial);
-    await page.waitFor(`!!document.querySelector('#side') || !!document.querySelector('#choose:not([hidden])')`, 30_000, "the app or its first screen");
+    await page.waitFor(`!!document.querySelector('.dash .tiles') || !!document.querySelector('#choose:not([hidden])')`, 30_000, "the tiles or the first screen");
     if (await page.js(`!!document.querySelector('#choose:not([hidden])')`)) throw new Error("it's on the first screen: this phone isn't paired with a family");
     // A locked or dark screen hides the app: it holds what it sends until
     // it's on screen again, so every step that needs the home would wait.
     if (await page.js(`document.hidden`)) throw new Error("the phone's screen is off or locked: unlock it and run again");
+    await page.waitFor(`document.getElementById('side')?.classList.contains('open')`, 10_000, "the tiles in front");
     return `${((Date.now() - launched) / 1000).toFixed(1)} s from launch`;
   });
   if (!opened) return { phone, steps };
 
-  await step("It shows the family's data straight away (kept on the phone)", async () => {
-    const kept = await page.js(`(() => { try { const c = JSON.parse(localStorage.getItem('oxbotCache.v1') || 'null'); return c ? { bots: c.bots.order.length, notes: c.notes.notes.length, groceries: c.meals.groceries.length } : null; } catch { return null; } })()`);
+  const onTiles = `document.getElementById('side')?.classList.contains('open')`;
+  const back = async () => {
+    await page.js(`[...document.querySelectorAll('button.menu')].find((b) => b.offsetParent)?.click()`);
+    await page.waitFor(onTiles, 10_000, "the tiles again");
+  };
+
+  await step("It shows the family's data straight away, as tiles", async () => {
+    const kept = await page.js(`(() => { try { const c = JSON.parse(localStorage.getItem('oxbotCache.v1') || 'null'); return c ? { bots: c.bots.order.length } : null; } catch { return null; } })()`);
     if (!kept) throw new Error("nothing kept yet (it fills once the home has answered; run again)");
-    const shown = await page.js(`document.querySelectorAll('#side .home-item, #side .bot-item').length`);
-    if (!shown) throw new Error("the sidebar is empty");
-    return `${kept.bots} bots, ${kept.notes} records, ${kept.groceries} groceries kept; ${shown} in the sidebar`;
+    const homes = await page.js(`document.querySelectorAll('.tiles .tile.home').length`);
+    const tiles = await page.js(`document.querySelectorAll('.tiles .tile').length`);
+    if (homes < 1) throw new Error("no Home tiles");
+    if (!(await page.js(`!!document.querySelector('#exploreTile')`))) throw new Error("no Explore bots tile");
+    return `${homes} Home tiles, ${tiles} tiles in all (${kept.bots} bots kept)`;
   });
 
-  await step("Its plan shows under the home's name", async () => {
-    const plan = await page.waitFor(`(document.querySelector('#plan')?.textContent || '').trim()`, 15_000, "the plan line");
-    return plan;
+  await step("Its plan shows beside the logo", async () => {
+    return await page.waitFor(`(document.querySelector('.dash-plan')?.textContent || '').trim()`, 15_000, "the plan");
   });
 
-  await step("Groceries opens", async () => {
-    await page.js(TAP("#groceriesBtn"));
+  await step("Each Home tile shows today at a glance", async () => {
+    const glances = await page.waitFor(`(() => { const t = [...document.querySelectorAll('.tiles .tile.home')].map((e) => (e.querySelector('.tile-big')?.textContent || '').trim()); return t.every(Boolean) && t.join(' · '); })()`, 20_000, "every Home tile's glance");
+    return glances;
+  });
+
+  await step("Groceries opens from its tile", async () => {
+    await page.js(TAP("#tile-groceries"));
     await page.waitFor(VISIBLE("#groceryAdd"), 10_000, "the grocery list and its +");
   });
 
@@ -232,36 +248,113 @@ async function testAndroid(phone) {
     });
   }
 
-  await step("Calendar opens, with the page/chat switch", async () => {
-    await page.js(TAP("#calendarBtn"));
-    await page.waitFor(VISIBLE("#calendar") + ` || ${VISIBLE(".app.home .cal-head")}`, 10_000, "the calendar");
-    return (await page.js(`!!document.querySelector('.cal-head .home-mode')`)) ? "switch shown" : "no switch";
+  await step("The top-left ‹ goes back to the tiles", back);
+
+  await step("Calendar opens from its tile, on its page", async () => {
+    await page.js(TAP("#tile-calendar"));
+    await page.waitFor(VISIBLE("#calendar"), 10_000, "the calendar");
+    await back();
   });
 
-  await step("Records opens, with its + to add a record", async () => {
-    await page.js(TAP("#notesBtn"));
+  await step("Records opens from its tile, with its + to add a record", async () => {
+    await page.js(TAP("#tile-notes"));
     await page.waitFor(VISIBLE("#addRecord"), 10_000, "Records and its Add button");
-    return `${await page.js(`document.querySelectorAll('#notes li, #notes .note-row').length`)} shown`;
+    const n = await page.js(`document.querySelectorAll('#notes li, #notes .note-row').length`);
+    await back();
+    return `${n} shown`;
   });
 
-  await step("Explore opens and lists ready-made bots", async () => {
-    await page.js(TAP("#exploreBtn"));
+  await step("Explore bots opens from its tile, and closes back to the tiles", async () => {
+    await page.js(TAP("#exploreTile"));
     const n = await page.waitFor(`document.querySelector('#exploreDlg')?.open && document.querySelectorAll('#exploreDlg li').length`, 30_000, "Explore's list");
     await page.js(`document.querySelector('#exploreDlg')?.dispatchEvent(new Event('cancel'))`);
-    await page.waitFor(`!document.querySelector('#exploreDlg')?.open`, 5_000, "Explore to close");
+    await page.waitFor(`!document.querySelector('#exploreDlg')?.open && ${onTiles}`, 5_000, "Explore to close, on the tiles");
     return `${n} bots`;
   });
 
-  await step("A bot opens, with the same header in chat and page", async () => {
-    const opened = await page.js(`(() => { const b = document.querySelector('#side .bot-item:not(.pinned)'); if (!b) return ''; b.click(); return b.textContent.trim().slice(0, 40); })()`);
-    if (!opened) return "no bots to open";
-    await sleep(1500);
+  let bot = "";
+  await step("A bot opens from its tile, on its page, with its message bar", async () => {
+    bot = await page.js(`(() => { const t = [...document.querySelectorAll('.tiles .tile[data-bot].has-page')][0] || document.querySelector('.tiles .tile[data-bot]'); if (!t) return ''; t.click(); return t.dataset.bot; })()`);
+    if (!bot) return "no bots to open";
+    await page.waitFor(`!${onTiles}`, 10_000, "the bot open");
+    await sleep(1200);
     const head = `(document.querySelector('.cal-head .head-avatar') || document.querySelector('.chat-head .head-avatar'))?.outerHTML.length || 0`;
     if (!(await page.js(head))) throw new Error("no bot icon in the header");
-    return opened;
+    const bar = await page.js(`!![...document.querySelectorAll('form.composer, #pageBar')].find((f) => f.offsetParent)`);
+    if (!bar) throw new Error("no message bar");
+    const box = await page.js(`([...document.querySelectorAll('#pageBarText, form.composer textarea, form.composer input[type=text]')].find((e) => e.offsetParent)?.placeholder || '')`);
+    if (!/^Message /.test(box)) throw new Error(`the box says “${box}”, not “Message …”`);
+    return `${bot} · “${box}”`;
   });
 
+  await step("The microphone shows in the bot's bar (asked only when tapped)", async () => {
+    if (!bot) return "no bot open";
+    const shown = await page.js(`!!document.getElementById('pageMic')?.offsetParent || !!document.getElementById('phoneMic')?.offsetParent`);
+    const state = await page.js(`window.oxbotDevice?.speech?.state?.()`).catch(() => null);
+    if (!shown) throw new Error(`no microphone button (the phone says ${state ?? "nothing"})`);
+    return `permission: ${state ?? "?"}`;
+  });
+
+  await step("Android's Back goes from a bot to the tiles", async () => {
+    if (!bot) return "no bot open";
+    spawnSync(ADB, ["-s", phone.serial, "shell", "input", "keyevent", "KEYCODE_BACK"]);
+    await page.waitFor(onTiles, 10_000, "the tiles after Back");
+  });
+
+  await step("Settings opens from your initial, and closes back to the tiles", async () => {
+    await page.js(TAP(".dash-me"));
+    await page.waitFor(`!!document.querySelector('dialog[open]')`, 10_000, "Settings");
+    await page.js(`document.querySelector('dialog[open]')?.dispatchEvent(new Event('cancel'))`);
+    await page.waitFor(`!document.querySelector('dialog[open]') && ${onTiles}`, 10_000, "Settings closed, on the tiles");
+  });
+
+  await step("The tour walks through the tiles and ends on them", async () => {
+    await page.js(`dispatchEvent(new Event('oxbot:tour'))`);
+    await page.waitFor(`!!document.querySelector('.tour')`, 5_000, "the tour");
+    const total = Number((await page.js(`(document.querySelector('.tour-count')?.textContent || '').split('of')[1]`)) || 0);
+    const missed = [];
+    for (let i = 1; i < total; i += 1) {
+      await page.js(TAP("#tourNext"));
+      await sleep(500);
+      const pointed = await page.js(`!!document.querySelector('.tour-hole')`);
+      if (!pointed) missed.push(i + 1);
+    }
+    await page.js(TAP("#tourNext"));
+    await page.waitFor(`!document.querySelector('.tour') && ${onTiles}`, 5_000, "the tour closed, on the tiles");
+    if (missed.length) throw new Error(`step ${missed.join(", ")} pointed at nothing`);
+    return `${total} steps`;
+  });
+
+  if (bot) {
+    await step("A notification tap opens its bot (the app running)", async () => {
+      spawnSync(ADB, ["-s", phone.serial, "shell", "am", "start", "-n", `${APP}/dev.oxbot.gate.MainActivity`, "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-f", "0x20000000", "--es", "bot", bot, "--es", "kind", "result"]);
+      await page.waitFor(`!${onTiles} && document.querySelector('.chat-head, .cal-head')?.textContent?.length > 0`, 15_000, "the bot open");
+      const now = await page.js(`(document.querySelector('[data-bot].bot-item[aria-current=true]') || {}).dataset?.bot || ''`);
+      return now ? `opened ${now}` : `opened`;
+    });
+
+    page?.close();
+    page = null;
+    await step("A notification tap opens its bot from a closed app (no freeze)", async () => {
+      spawnSync(ADB, ["-s", phone.serial, "shell", "am", "force-stop", APP]);
+      spawnSync(ADB, ["-s", phone.serial, "logcat", "-c"]);
+      spawnSync(ADB, ["-s", phone.serial, "shell", "am", "start", "-n", `${APP}/dev.oxbot.gate.MainActivity`, "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-f", "0x14000000", "--es", "bot", bot, "--es", "kind", "result"]);
+      await sleep(1500);
+      // What a notification arriving during startup did: open it again.
+      spawnSync(ADB, ["-s", phone.serial, "shell", "am", "start", "-n", `${APP}/dev.oxbot.gate.MainActivity`, "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-f", "0x20000000", "--es", "bot", bot, "--es", "kind", "result"]);
+      page = await attach(phone.serial);
+      await page.waitFor(`!!document.querySelector('.dash .tiles')`, 30_000, "the app up");
+      await sleep(4000);
+      const anr = spawnSync(ADB, ["-s", phone.serial, "logcat", "-d"], { encoding: "utf8", maxBuffer: 1e8 }).stdout.match(/ANR in [^\n]*oxbot[^\n]*/);
+      if (anr) throw new Error(anr[0]);
+      const open = await page.js(`!document.getElementById('side')?.classList.contains('open')`);
+      if (!open) throw new Error("it opened on the tiles, not the bot");
+      return "opened the bot, no freeze";
+    });
+  }
+
   page?.close();
+  spawnSync(ADB, ["-s", phone.serial, "shell", "svc", "power", "stayon", "false"]);
   return { phone, steps };
 }
 

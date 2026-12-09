@@ -33,7 +33,7 @@
 .note-title { font-size: var(--text-md); font-weight: var(--weight-mid); }
 .note-meta { font-size: var(--text-sm); color: var(--muted); }
 .note-actions { flex: none; display: flex; gap: var(--s-1); padding-right: var(--s-2); }
-@media (max-width: 720px) {
+@media (max-width: 1024px) {
   .notes-find, .notes-body { padding-left: var(--s-4); padding-right: var(--s-4); }
 }
 

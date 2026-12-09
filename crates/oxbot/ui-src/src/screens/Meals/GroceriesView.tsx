@@ -3,8 +3,7 @@
 // meals need to the same list.
 import { useEffect, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { IconButton, MenuIcon } from "../../components/ui";
-import { local } from "../../state/store";
+import { SideButton } from "../Sidebar/SideButton";
 import { HomeMode } from "../Calendar/HomeMode";
 import { HomeIcon } from "../Sidebar/HomeIcon";
 import { AddGroceries } from "./AddGroceries";
@@ -13,7 +12,7 @@ import "../Calendar/calendar.css";
 import "./meals.css";
 
 export function GroceriesView() {
-  const { send, dispatch } = useApp();
+  const { send } = useApp();
   const changed = useSel((s) => s.meals.changed);
   const status = useSel((s) => s.connection.status);
   const [adding, setAdding] = useState(false);
@@ -24,9 +23,7 @@ export function GroceriesView() {
   return (
     <main className="cal groceries-view" id="groceries" aria-label="Groceries">
       <header className="cal-head">
-        <IconButton className="menu cal-menu" label="Bots" onClick={() => dispatch(local("ui/side", { open: true }))}>
-          <MenuIcon />
-        </IconButton>
+        <SideButton className="menu cal-menu" />
         <div className="page-who">
           <HomeIcon id="home-groceries" />
           <h1>

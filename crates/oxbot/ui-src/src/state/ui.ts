@@ -75,8 +75,14 @@ export function uiReducer(state: UiState, action: Action): UiState {
   }
   if (action.kind !== "local") return state;
   switch (action.type) {
-    case "ui/select":
-      return { ...state, current: action.bot as string | null, pendingSelect: null, sideOpen: false, page: action.keepPage ? state.page : pageFor(action.bot as string | null) };
+    case "ui/select": {
+      const bot = action.bot as string | null;
+      // Another bot opens on its own page (a tracker's Today), not on the
+      // chat the last one was left on: bots with a page share one mode.
+      const fresh = !action.keepPage && bot !== state.current && state.homeMode.view === "chat";
+      const homeMode = fresh ? Object.fromEntries(Object.entries(state.homeMode).filter(([k]) => k !== "view")) : state.homeMode;
+      return { ...state, current: bot, pendingSelect: null, sideOpen: false, homeMode, page: action.keepPage ? state.page : pageFor(bot) };
+    }
     case "ui/page":
       return { ...state, page: action.page as UiState["page"], sideOpen: false };
     case "ui/pendingSelect":

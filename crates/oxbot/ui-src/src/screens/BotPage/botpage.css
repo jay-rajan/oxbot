@@ -14,7 +14,7 @@
 .botpage-doc h2 { font-size: var(--text-lg); margin: var(--s-5) 0 var(--s-2); }
 .botpage-doc h3 { font-size: var(--text-md); margin: var(--s-4) 0 var(--s-2); }
 .botpage-empty { max-width: 28rem; margin: var(--s-6) auto; text-align: center; color: var(--muted); display: grid; gap: var(--s-3); justify-items: center; }
-@media (max-width: 720px) { .botpage-body { padding: var(--s-3) var(--s-3) var(--s-5); } }
+@media (max-width: 1024px) { .botpage-body { padding: var(--s-3) var(--s-3) var(--s-5); } }
 /* Laid out as the chat's header: the name takes the room, the switch at the end. */
 .cal-head .botpage-who { flex: 1; }
 

@@ -37,7 +37,7 @@ export function ReportDialog() {
   }, [dialog, arg, report, app, dispatch]);
 
   // The phone's Back closes the report, not the app.
-  useBackCloses(open, () => ref.current?.close());
+  useBackCloses(open, () => ref.current?.close(), "report");
 
   useEffect(() => {
     const d = ref.current;

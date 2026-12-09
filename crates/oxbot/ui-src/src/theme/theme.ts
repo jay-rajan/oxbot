@@ -4,7 +4,7 @@
 
 export type Theme = "auto" | "light" | "dark";
 
-/** Where this device keeps the choice (index.html reads it too, before the first paint). */
+/** Where this device keeps the choice. */
 export const THEME_KEY = "oxbot.theme";
 const CHANGED = "oxbot:theme";
 
@@ -62,4 +62,32 @@ export function initTheme() {
   apply();
   dark()?.addEventListener?.("change", apply);
   globalThis.addEventListener?.("storage", (e: StorageEvent) => e.key === THEME_KEY && apply());
+}
+
+/** How many tiles across the phone's home screen: 2 (the default) or 3. */
+export type TilesAcross = 2 | 3;
+const TILES_KEY = "oxbot.tilesAcross";
+const TILES_CHANGED = "oxbot:tiles";
+
+export function getTilesAcross(): TilesAcross {
+  try {
+    return globalThis.localStorage?.getItem(TILES_KEY) === "3" ? 3 : 2;
+  } catch {
+    return 2;
+  }
+}
+
+export function setTilesAcross(n: TilesAcross) {
+  try {
+    globalThis.localStorage?.setItem(TILES_KEY, String(n));
+  } catch {
+    // Not kept: still shown for now.
+  }
+  globalThis.dispatchEvent?.(new Event(TILES_CHANGED));
+}
+
+/** Calls `on` when this device's tiles-across choice changes. */
+export function onTilesChange(on: () => void): () => void {
+  globalThis.addEventListener?.(TILES_CHANGED, on);
+  return () => globalThis.removeEventListener?.(TILES_CHANGED, on);
 }

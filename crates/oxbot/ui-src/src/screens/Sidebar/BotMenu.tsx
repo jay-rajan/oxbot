@@ -130,11 +130,11 @@ export function BotMenu({
           },
         });
       }
-      // Pinned bots sit under the Home items, on this device.
+      // Pinned bots sit at the top of the list, on this device.
       if (!HOME_LEADS.some((h) => h.id === id)) {
         const on = pinned.includes(id);
         items.push({
-          label: on ? "Unpin" : "Pin under Home",
+          label: on ? "Unpin" : "Pin to top",
           act: () => {
             close();
             dispatch(local("sidebar/pin", { bot: id, pinned: !on }));

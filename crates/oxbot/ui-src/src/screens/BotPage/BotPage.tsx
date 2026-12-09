@@ -6,12 +6,14 @@
 // app comes back to the screen, and whenever the bot finishes a turn.
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
-import { Button, IconButton, MenuIcon } from "../../components/ui";
+import { SideButton } from "../Sidebar/SideButton";
+import { Button, IconButton } from "../../components/ui";
 import { avatarSvg } from "../../components/brand";
 import { local } from "../../state/store";
 import { HomeMode } from "../Calendar/HomeMode";
 import { Attach } from "../Chat/Attach";
 import { addFiles, canAttach, PHONE_FILES } from "../Chat/actions";
+import { CancelIcon, MicIcon, StopIcon, usePhoneMic } from "../Chat/mic";
 import { MdView } from "../Chat/Log";
 import { type Ctx, PageView, type Where } from "./layouts";
 import { brokenPage, readPage } from "./page";
@@ -105,9 +107,7 @@ export function BotPage() {
   return (
     <main className="cal botpage" id="botPage" aria-label={`${info.name}: ${info.view}`}>
       <header className="cal-head">
-        <IconButton className="menu cal-menu" label="Bots" onClick={() => dispatch(local("ui/side", { open: true }))}>
-          <MenuIcon />
-        </IconButton>
+        <SideButton className="menu cal-menu" />
         {/* The bot's icon and name open its settings (or its reports), as in its chat. */}
         <button type="button" className="botpage-who" id="botPageWho" title={settingsLabel} aria-label={`${info.name}: ${settingsLabel}`} onClick={openSettings}>
           {/* biome-ignore lint/security/noDangerouslySetInnerHtml: oxbot's own SVG */}
@@ -212,10 +212,14 @@ function PageBar(props: {
   const { botName, view, aiOff, layout, where, ask, add, toast, files } = props;
   const at = barPlace(layout, where, ymdToday());
   const [draft, setDraft] = useState("");
+  const text = useRef<HTMLInputElement>(null);
+  // The phone's microphone: talking instead of typing (a phone app from 1.0.6 on).
+  const mic = usePhoneMic(app, draft, setDraft, () => text.current);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const t = draft.trim();
     if (!t) return;
+    mic.stop();
     if (aiOff) add(t, at);
     else ask(t);
     setDraft("");
@@ -224,7 +228,13 @@ function PageBar(props: {
   return (
     <form className="composer page-bar" id="pageBar" onSubmit={submit}>
       <div className="composer-field">
+        {mic.listening ? (
+          <IconButton className="icon-btn mic-cancel" id="pageMicCancel" label="Cancel: drop what was said" onClick={mic.cancel}>
+            <CancelIcon />
+          </IconButton>
+        ) : null}
         <Attach
+          hidden={mic.listening}
           id="pageAttach"
           label="Add a photo or file"
           blocked={() => {
@@ -240,9 +250,19 @@ function PageBar(props: {
           }}
           onFiles={files}
         />
-        <input id="pageBarText" className="composer-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={label} aria-label={label} autoComplete="off" />
-        <IconButton className="round-btn send-btn" label={aiOff ? `Add to ${view}` : `Send to ${botName}`} type="submit" disabled={!draft.trim()}>
-          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M10 6.5 15.5 12 10 17.5" /></svg>
+        <input ref={text} id="pageBarText" className="composer-input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={mic.listening ? "Listening…" : label} aria-label={label} autoComplete="off" />
+        <IconButton
+          className={`icon-btn phone-mic${mic.listening ? " on" : ""}`}
+          id="pageMic"
+          label={mic.listening ? "Stop listening" : "Talk instead of typing"}
+          pressed={mic.listening}
+          hidden={!mic.usable}
+          onClick={() => void mic.toggle()}
+        >
+          {mic.listening ? <StopIcon /> : <MicIcon />}
+        </IconButton>
+        <IconButton className="round-btn send-btn" label={aiOff ? `Add to ${view}` : `Send to ${botName}`} type="submit" hidden={!draft.trim()} disabled={!draft.trim()}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M12 18V6.5M6.5 12 12 6.5 17.5 12" /></svg>
         </IconButton>
       </div>
     </form>

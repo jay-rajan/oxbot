@@ -19,6 +19,8 @@ export interface SidebarState {
   lastSeq: Readonly<Record<string, number>>;
   /** The bot's latest reply's number. */
   lastReply: Readonly<Record<string, number>>;
+  /** The bot's latest reply, its first line, for the phone's bot list. */
+  lastText: Readonly<Record<string, string>>;
   /** The latest reply the user has seen, per bot. */
   seen: Readonly<Record<string, number>>;
   /** Our copy of the open bot (ui.current). */
@@ -45,6 +47,7 @@ export const initialSidebar: SidebarState = {
   busy: {},
   lastSeq: {},
   lastReply: {},
+  lastText: {},
   seen: {},
   current: null,
   visible: true,
@@ -194,11 +197,21 @@ function viewing(state: SidebarState, id: string): boolean {
   return id === state.current && state.visible;
 }
 
+/** A reply's first line as plain words: no Markdown marks, at most 120 characters. */
+export function firstLine(text: string | undefined): string {
+  const line = String(text || "")
+    .split("\n")
+    .map((l) => l.replace(/[*_`#>]+/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim())
+    .find((l) => l && !/^Updated your /.test(l));
+  return line ? line.slice(0, 120) : "";
+}
+
 /** What stored events say about the bots (no drawing). */
 function applyEvents(state: SidebarState, events: readonly BotEvent[], onlyNew: boolean): SidebarState {
   let busy: Record<string, boolean> | null = null;
   let lastSeq: Record<string, number> | null = null;
   let lastReply: Record<string, number> | null = null;
+  let lastText: Record<string, string> | null = null;
   let seen: Record<string, number> | null = null;
   for (const e of events) {
     const known = (lastSeq ?? state.lastSeq)[e.bot] ?? 0;
@@ -215,6 +228,13 @@ function applyEvents(state: SidebarState, events: readonly BotEvent[], onlyNew: 
       busy[e.bot] = false;
     } else if (e.kind === "assistant_message") {
       lastReply ??= { ...state.lastReply };
+      if (e.seq >= (lastReply[e.bot] ?? 0)) {
+        const line = firstLine(e.text);
+        if (line) {
+          lastText ??= { ...state.lastText };
+          lastText[e.bot] = line;
+        }
+      }
       lastReply[e.bot] = Math.max(lastReply[e.bot] ?? 0, e.seq);
       if (viewing(state, e.bot)) {
         seen ??= { ...state.seen };
@@ -228,6 +248,7 @@ function applyEvents(state: SidebarState, events: readonly BotEvent[], onlyNew: 
     busy: busy ?? state.busy,
     lastSeq: lastSeq ?? state.lastSeq,
     lastReply: lastReply ?? state.lastReply,
+    lastText: lastText ?? state.lastText,
     seen: seen ?? state.seen,
   };
 }
@@ -255,7 +276,7 @@ function onBots(state: SidebarState, list: readonly BotInfo[]): SidebarState {
     if (!(info.id in seen)) markSeen(seen, lastReply, info.id); // first time: old replies aren't new
     if (viewing(next, info.id)) markSeen(seen, lastReply, info.id);
   }
-  return { ...next, busy, lastReply, seen, lastSeq: keep(state.lastSeq), botsN: state.botsN + 1 };
+  return { ...next, busy, lastReply, seen, lastSeq: keep(state.lastSeq), lastText: keep(state.lastText), botsN: state.botsN + 1 };
 }
 
 function onServer(state: SidebarState, msg: ServerMsg): SidebarState {

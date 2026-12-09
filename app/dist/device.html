@@ -273,6 +273,22 @@ function installDevice(homeComputer, person) {
       ask: () => T.invoke("media_ask"),
       openSettings: () => T.invoke("app_settings"),
     },
+    // The microphone, for talking instead of typing (a phone app from 1.0.6
+    // on): where it stands (granted | denied | prompt | unavailable), asking
+    // the phone's question (the first time it's tapped), and listening:
+    // onHeard({event: ready | partial | final | end, text}). Only ever while
+    // the app is open and in front; it stops when the app leaves the screen.
+    speech: {
+      state: () => T.invoke("speech_state"),
+      ask: () => T.invoke("speech_ask"),
+      listen: (onHeard, lang, again) => {
+        const heard = new T.Channel();
+        heard.onmessage = (h) => { try { onHeard(h); } catch (e) { console.warn(e); } };
+        return T.invoke("speech_listen", { lang: lang || null, again: !!again, heard });
+      },
+      stop: () => T.invoke("speech_stop"),
+      openSettings: () => T.invoke("app_settings"),
+    },
   };
   // A home computer not yet updated reads the bridge by its old name.
   window.oxbotGate = { socket: window.oxbotDevice.socket, farm: homeComputer, person };

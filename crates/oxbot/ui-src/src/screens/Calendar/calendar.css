@@ -1,7 +1,7 @@
 /* The Home's calendar (look A: ink on white, rows and hairlines, one red).
    Wide: a week of columns. Under 900px: the week is a list of days, the
    month keeps its grid with dots, and the chat moves under the calendar
-   (under 1100px). Under 720px the header wraps and the sidebar's button
+   (under 1100px). Up to 1024px (phones, tablets) the header wraps and the sidebar's button
    shows. */
 .cal { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); }
 
@@ -142,7 +142,7 @@
 }
 
 /* Phone: the sidebar is a drawer; the header wraps. */
-@media (max-width: 720px) {
+@media (max-width: 1024px) {
   .app.home { grid-template-columns: minmax(0, 1fr); }
   .app.home > .cal, .app.home > .chat { grid-column: 1; }
   .app.home.mode-full, .app.home.mode-chat { grid-template-columns: minmax(0, 1fr); }
@@ -213,7 +213,7 @@
 .cal-tg-now::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: var(--r-full); background: var(--accent); }
 @media (min-width: 900px) { .cal-week { display: none; } }
 @media (max-width: 899px) { .cal-week-grid { display: none; } }
-@media (max-width: 720px) { .cal-tg { --gut: 48px; --hour: 44px; } }
+@media (max-width: 1024px) { .cal-tg { --gut: 48px; --hour: 44px; } }
 .app.home { overflow-x: clip; }
 /* The Family Planner (no AI): the switch is shown, greyed but for the page. */
 .home-mode.ai-off .seg-option:has(input:not(:checked)) { opacity: .45; }
@@ -229,7 +229,7 @@
 .app.home.mode-full:not(.ai-off):not(.page-view) { grid-template-rows: minmax(0, 1fr) auto; }
 .app.home.mode-full:not(.ai-off):not(.page-view) > .chat { display: flex; grid-column: 2; grid-row: 2; max-height: 55dvh; border: 0; border-top: 1px solid var(--line); }
 .app.home.mode-full:not(.ai-off):not(.page-view) > .chat > :not(.composer):not(#cards):not(.waiting) { display: none; }
-@media (max-width: 720px) {
+@media (max-width: 1024px) {
   .app.home.mode-full:not(.ai-off):not(.page-view) > .chat { grid-column: 1; }
 }
 

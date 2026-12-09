@@ -37,7 +37,7 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null);
   const [closing, setClosing] = useState(false);
   // The phone's Back closes it, not the app.
-  useBackCloses(open, onClose);
+  useBackCloses(open, onClose, `dialog:${id ?? ""}`);
   useEffect(() => {
     const d = ref.current;
     if (!d) return;

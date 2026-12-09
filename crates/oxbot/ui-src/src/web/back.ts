@@ -4,7 +4,7 @@
 // the top one instead. In a browser, its Back button does the same.
 import { useEffect, useRef } from "react";
 
-type Layer = { close: () => void };
+type Layer = { close: () => void; who: string };
 
 const open: Layer[] = [];
 /** Back steps the page took itself (a window closed by its own button). */
@@ -36,12 +36,12 @@ let listening = false;
 
 /** Adds a window that Back closes (calling `close`). Returns what to call
  *  when the page closes it itself, which takes its history entry back out. */
-export function addLayer(close: () => void): () => void {
+export function addLayer(close: () => void, who = ""): () => void {
   if (!listening) {
     window.addEventListener("popstate", onPop);
     listening = true;
   }
-  const layer = { close };
+  const layer = { close, who };
   open.push(layer);
   if (spare > 0) spare -= 1;
   else history.pushState(history.state, "");
@@ -56,13 +56,30 @@ export function addLayer(close: () => void): () => void {
 }
 
 /** While `isOpen`, Back calls `close` instead of leaving the page. */
-export function useBackCloses(isOpen: boolean, close: () => void) {
+export function useBackCloses(isOpen: boolean, close: () => void, who = "") {
   const latest = useRef(close);
   latest.current = close;
   useEffect(() => {
     if (!isOpen) return;
-    return addLayer(() => latest.current());
-  }, [isOpen]);
+    return addLayer(() => latest.current(), who);
+  }, [isOpen, who]);
+}
+
+/** The Android app's Back (MainActivity.kt) asks here first: the top
+ *  window closes and it says so (true), or nothing's open (false) and the app
+ *  leaves. Its history entry stays behind, unused: Android's Back no longer
+ *  walks the page's history, which skips entries a tap didn't add. */
+export function nativeBack(): boolean {
+  const layer = open.pop();
+  if (!layer) return false;
+  layer.close();
+  return true;
+}
+if (typeof window !== "undefined") {
+  const w = window as unknown as { oxbotBack?: () => boolean; oxbotLayers?: () => string[] };
+  w.oxbotBack = nativeBack;
+  // What Back would close, top last (for checking on a device).
+  w.oxbotLayers = () => open.map((l) => l.who || "?");
 }
 
 /** For tests: forgets every window. */

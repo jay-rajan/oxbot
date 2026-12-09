@@ -14,7 +14,7 @@ import { PREMIUM_CHAT, premiumNote } from "../Chat/actions";
 
 const KEY = "oxbot.homeMode.";
 /** Phone-sized: a Home view and its chat show one at a time. */
-export const PHONE = "(max-width: 720px)";
+export const PHONE = "(max-width: 1024px)";
 
 /** The page in effect: a bot with its own page shows it ("view") where
  *  another bot shows its chat. */

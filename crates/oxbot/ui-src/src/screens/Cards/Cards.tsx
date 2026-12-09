@@ -81,7 +81,7 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
   const [full, setFull] = useState(() => !!window.matchMedia?.(PHONE).matches);
   // The phone's Back leaves full screen for the card in the chat (Full
   // screen and Start again are there), not the chat itself.
-  useBackCloses(full, () => setFull(false));
+  useBackCloses(full, () => setFull(false), "card");
   // After a tap, typing or a key: where the tap was (a dot that fades), and
   // "Loading…" until the page's next picture comes.
   const [busy, setBusy] = useState(false);

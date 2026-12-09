@@ -3,6 +3,15 @@
   <!-- Android 13+: asked once, at a friendly moment after pairing with a
        cloud home (never before). -->
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <!-- Talking instead of typing: asked the first time someone taps the
+       microphone, and used only while the app is open and in front. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <!-- Android 11+: to find the phone's speech recognizer. -->
+  <queries>
+    <intent>
+      <action android:name="android.speech.RecognitionService" />
+    </intent>
+  </queries>
   <application>
     <!-- New push tokens, and pushes that come while the app is open. -->
     <service

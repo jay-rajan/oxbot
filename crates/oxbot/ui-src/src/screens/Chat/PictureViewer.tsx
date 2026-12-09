@@ -9,7 +9,7 @@ import { FLAT, panFrom, pinchFrom, toggleAt, type View } from "../Cards/zoom";
 const DOUBLE_MS = 280;
 
 export function PictureViewer({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
-  useBackCloses(true, onClose);
+  useBackCloses(true, onClose, "picture");
   const [view, setView] = useState<View>(FLAT);
   const [ratio, setRatio] = useState(0);
   const viewRef = useRef(view);

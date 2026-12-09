@@ -1,11 +1,13 @@
 // The open bot's chat: header, setup checks, the offline bar, the usage
 // alert banner, the log, the note about the AI account, the cards, and the
 // message box. Same ids, classes and words as the hand-written page.
+import { pickUsageToast } from "../../state/usage";
 import { type DragEvent, useEffect, useRef, useState } from "react";
 import { type App, useApp, useSel } from "../../app/context";
+import { SideButton } from "../Sidebar/SideButton";
 import { avatarSvg } from "../../components/brand";
-import { Banner, Button, CloseIcon, IconButton, MenuIcon } from "../../components/ui";
-import type { BotInfo, UsageAlert } from "../../net/protocol";
+import { Banner, Button } from "../../components/ui";
+import type { BotInfo } from "../../net/protocol";
 import { local } from "../../state/store";
 import { expose, exposeFn } from "../../web/testBridge";
 import { Cards, Waiting } from "../Cards/Cards";
@@ -25,7 +27,6 @@ const OR_ALERT_NAMES: Record<string, string> = {
   openrouter_credits: "AI account credit",
 };
 const DISMISSED = "oxbotAlertsDismissed";
-const alertKey = (a: UsageAlert) => `${a.limit}:${a.resets_at_ms}:${a.level}`;
 function readDismissed(): string[] {
   try { return JSON.parse(localStorage.getItem(DISMISSED) || "[]") || []; } catch { return []; }
 }
@@ -37,66 +38,30 @@ function resetsIn(ms: number): string {
   return mins < 60 ? `resets in ${mins} min` : mins < 24 * 60 ? `resets in ${Math.floor(mins / 60)} h ${mins % 60} min (${when})` : `resets ${when}`;
 }
 
-function UsageAlertBanner() {
+/** Usage alerts (a limit at 90% or 100%): a toast at the bottom, once
+ *  each, whether it came live or was waiting when the app opened. Each is
+ *  kept as shown on this device, so it never repeats; a higher level, or a
+ *  new window, is a new alert and shows. No banner. */
+export function UsageToasts() {
   const app = useApp();
   const alerts = useSel((s) => s.home.usageAlerts);
-  const helloAt = useSel((s) => s.home.helloAt);
   const on = useSel((s) => s.connection.settings?.usage_alerts !== false);
   const byId = useSel((s) => s.bots.byId);
-  // A window that resets takes its alert away, and "resets in" keeps up.
-  const [, tick] = useState(0);
-  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 60000); return () => clearInterval(t); }, []);
-
-  // A live alert (not the banner coming back on connect) also toasts.
-  const known = useRef<Record<string, UsageAlert>>({});
   useEffect(() => {
-    for (const a of Object.values(alerts)) {
-      const k = known.current[a.limit];
-      const fresh = !k || k.level !== a.level || k.resets_at_ms !== a.resets_at_ms;
-      if (fresh && k !== a && Date.now() - helloAt > 3000) app.toast(a.message);
-    }
-    known.current = { ...alerts };
-  }, [alerts, helloAt, app]);
-
-  const now = Date.now();
-  const dismissed = readDismissed();
-  const live = on
-    ? Object.values(alerts).filter((a) => (!a.resets_at_ms || a.resets_at_ms > now) && !dismissed.includes(alertKey(a)))
-    : [];
-  live.sort((a, b) => b.level - a.level || (a.resets_at_ms || Infinity) - (b.resets_at_ms || Infinity));
-  const a = live[0];
-  const label = (limit: string) => {
-    const bot = limit.startsWith("openrouter_bot_daily:") ? limit.slice("openrouter_bot_daily:".length) : null;
-    if (bot !== null) return `${byId[bot]?.name ?? bot}'s questions today`;
-    return OR_ALERT_NAMES[limit] || limit.replace(/_/g, " ");
-  };
-  const when = a ? resetsIn(a.resets_at_ms) : "";
-  const dismiss = () => {
+    if (!on) return;
+    const { say: a, shown: next } = pickUsageToast(Object.values(alerts), readDismissed(), Date.now());
     if (!a) return;
-    const all = Object.values(alerts).map(alertKey);
-    const next = [...readDismissed().filter((k) => all.includes(k)), alertKey(a)];
+    const label = (limit: string) => {
+      const bot = limit.startsWith("openrouter_bot_daily:") ? limit.slice("openrouter_bot_daily:".length) : null;
+      if (bot !== null) return `${byId[bot]?.name ?? bot}'s questions today`;
+      return OR_ALERT_NAMES[limit] || limit.replace(/_/g, " ");
+    };
+    // The highest one says it; the rest count as shown with it.
+    const when = resetsIn(a.resets_at_ms);
+    app.toast(`${label(a.limit)} at ${Math.round(a.used * 100)}%${when ? ` · ${when}` : ""}. Details in Settings → Plan & usage.`);
     try { localStorage.setItem(DISMISSED, JSON.stringify(next)); } catch { /* blocked */ }
-    tick((n) => n + 1);
-  };
-  return (
-    <Banner
-      tone="warn"
-      className="chat-banner offline alert-banner"
-      id="usageAlert"
-      role="status"
-      hidden={!a}
-      actions={
-        <>
-          <Button kind="quiet" size="sm" className="alert-more" id="usageAlertMore" onClick={() => openEngines(app)}>Details</Button>
-          <IconButton label="Dismiss" size="sm" id="usageAlertClose" onClick={dismiss}><CloseIcon /></IconButton>
-        </>
-      }
-    >
-      <span className="alert-text" id="usageAlertText" title={a?.message}>
-        {a ? <><b>{`${label(a.limit)} at ${Math.round(a.used * 100)}%`}</b>{when ? ` · ${when}` : ""}</> : null}
-      </span>
-    </Banner>
-  );
+  }, [alerts, on, byId, app]);
+  return null;
 }
 
 function SetupBox() {
@@ -241,7 +206,6 @@ export function ChatMain() {
   const app = useApp();
   const { dispatch } = app;
   const current = useSel((s) => s.ui.current);
-  const sideOpen = useSel((s) => s.ui.sideOpen);
   const homeView = useSel((s) => {
     const page = pageOf(s);
     if (page === "view") return (s.ui.current && s.bots.byId[s.ui.current]?.view) || null;
@@ -286,7 +250,7 @@ export function ChatMain() {
       onDrop={(ev) => { if (!hasFiles(ev)) return; ev.preventDefault(); dragDepth.current = 0; setDrag(false); addFiles(app, ev.dataTransfer.files); }}
     >
       <header className="chat-head">
-        <IconButton className="menu" id="menu" label="Show bots" onClick={() => dispatch(local("ui/side", { open: !sideOpen }))}><MenuIcon /></IconButton>
+        <SideButton className="menu" id="menu" />
         {/* The bot's icon and name open its settings (or its reports). */}
         <div
           className="head-who"
@@ -323,7 +287,6 @@ export function ChatMain() {
       </header>
       <SetupBox />
       <Offline />
-      <UsageAlertBanner />
       <Log />
       <EngineNote info={info} />
       <Waiting />
