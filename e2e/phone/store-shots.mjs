@@ -16,14 +16,17 @@ const OUT = args.out || "target/store/shots";
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const DEVICES = [
   { name: "iphone-6.3", width: 402, height: 874, scale: 3, mobile: true },
-  { name: "ipad-13", width: 1024, height: 1366, scale: 2, mobile: true },
+  { name: "ipad-13", width: 1024, height: 1366, scale: 2, mobile: true, across: 3 },
 ];
+// Phones and tablets open on the home screen of tiles; every other picture
+// is a view opened from its tile (the page is reloaded in between, which
+// lands on the tiles again).
 const SCREENS = [
-  { name: "1-calendar", tap: "#calendarBtn" },
-  { name: "2-meals", tap: "#mealsBtn" },
-  { name: "3-groceries", tap: "#groceriesBtn" },
-  { name: "4-records", tap: "#notesBtn" },
-  { name: "5-bot", js: "document.querySelector('#side .bot-item:not(.pinned)')?.click()" },
+  { name: "0-tiles" },
+  { name: "1-calendar", tap: "#tile-calendar" },
+  { name: "2-meals", tap: "#tile-meals" },
+  { name: "3-groceries", tap: "#tile-groceries" },
+  { name: "4-records", tap: "#tile-notes" },
 ];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(OUT, { recursive: true });
@@ -49,13 +52,23 @@ const call = (method, params = {}) => new Promise((ok) => { const n = ++id; wait
 const js = async (expression) => (await call("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }))?.result?.value;
 
 for (const d of DEVICES) {
+  // Tiles across (Settings → General → Look), kept in the page's storage.
+  await call("Page.navigate", { url: URL });
+  await sleep(1500);
+  await js(`localStorage.setItem("oxbot.tilesAcross", "${d.across || 2}")`);
   await call("Emulation.setDeviceMetricsOverride", { width: d.width, height: d.height, deviceScaleFactor: d.scale, mobile: d.mobile });
   await call("Emulation.setTouchEmulationEnabled", { enabled: true });
-  await call("Page.navigate", { url: URL });
-  await sleep(4000);
-  // No tour or toasts in the pictures.
-  await js("localStorage.removeItem('oxbotTourDue')");
   for (const s of SCREENS) {
+    await call("Page.navigate", { url: URL });
+    // Wait for the tiles (the app opens on them once the home answers).
+    // In a browser it can open on the last view instead: its ‹ goes to the tiles.
+    for (let i = 0; i < 40 && !(await js("!!document.querySelector('#side.open .tiles .tile')")); i++) {
+      await js("document.querySelector('.to-bots')?.click()");
+      await sleep(250);
+    }
+    await sleep(1500);
+    // No tour or toasts in the pictures.
+    await js("localStorage.removeItem('oxbotTourDue'); document.querySelector('.tour-skip, [data-tour-skip]')?.click()");
     if (s.tap) await js(`document.querySelector(${JSON.stringify(s.tap)})?.click()`);
     if (s.js) await js(s.js);
     await js("document.querySelector('#toast') && (document.querySelector('#toast').hidden = true)");
