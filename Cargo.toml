@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "app/src-tauri"]
+# A patched copy of a dependency (see [patch.crates-io]), not ours to build alone.
+exclude = ["vendor/wry"]
 
 [workspace.package]
 version = "0.4.0"
@@ -129,3 +131,11 @@ debug = false
 [profile.release]
 lto = "thin"
 strip = true
+
+# wry 0.57.1 with one fix: its Android main-thread channel is unbounded. As
+# bounded(8), a WebView destroyed while 8 messages waited (a notification
+# opening the app during startup) blocked the main thread for good: the app
+# froze ("isn't responding"). Drop this when wry fixes it upstream.
+[patch.crates-io]
+wry = { path = "vendor/wry" }
+
