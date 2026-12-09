@@ -203,8 +203,10 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
     const b: BotInfo | undefined = byId[id];
     if (!b) return null;
     const page = b.view ? readPage(s.home.botViews[id]) : null;
-    const glance: Glance = page ? pageGlance(page, now) : { line: s.sidebar.lastText[id] };
-    if (page && !glance.line && !glance.big) glance.line = s.sidebar.lastText[id];
+    // A bot without a page shows its face, always: its last reply is known
+    // only once its messages have loaded this session, so showing it made
+    // the tile flip between the reply and the face (new replies get the dot).
+    const glance: Glance = page ? pageGlance(page, now) : {};
     const unread = isUnread(s.sidebar, id);
     return (
       <button
