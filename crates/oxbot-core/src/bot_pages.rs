@@ -202,14 +202,24 @@ pub fn calendar(page: &BotPage, entries: &[LogEntry], today: &str) -> Value {
         out["ring"] = json!({ "value": number(sum), "max": number(target) });
     }
     if let Some(bars) = page.extra.get("bars").and_then(Value::as_array) {
-        out["bars"] = json!(bars
-            .iter()
-            .map(|b| {
-                let key = b["key"].as_str().unwrap_or_default();
-                let sum: f64 = todays.iter().filter_map(|e| e.extra.get(key).and_then(Value::as_f64)).sum();
-                json!({ "label": b["label"], "value": number(sum), "max": b["max"], "unit": b["unit"] })
-            })
-            .collect::<Vec<_>>());
+        let sums = |of: &[&LogEntry]| {
+            json!(bars
+                .iter()
+                .map(|b| {
+                    let key = b["key"].as_str().unwrap_or_default();
+                    let sum: f64 = of.iter().filter_map(|e| e.extra.get(key).and_then(Value::as_f64)).sum();
+                    json!({ "label": b["label"], "value": number(sum), "max": b["max"], "unit": b["unit"] })
+                })
+                .collect::<Vec<_>>())
+        };
+        out["bars"] = sums(&todays);
+        // Each day's too, so the page shows the day picked, not only today.
+        if let Some(days) = out["days"].as_object_mut() {
+            for (day, v) in days.iter_mut() {
+                let of: Vec<&LogEntry> = entries.iter().filter(|e| e.at.starts_with(day.as_str())).collect();
+                v["bars"] = sums(&of);
+            }
+        }
     }
     out
 }
@@ -417,6 +427,10 @@ mod tests {
         assert_eq!(v["days"]["2026-12-02"]["items"][1]["time"], "13:57");
         assert_eq!(v["ring"], json!({ "value": 560.5, "max": 1900 }));
         assert_eq!(v["bars"][0]["value"], 24);
+        // Each day carries its own macros, for the day picked on the page.
+        assert_eq!(v["days"]["2026-12-01"]["bars"][0]["value"], 30);
+        assert_eq!(v["days"]["2026-12-02"]["bars"][0]["value"], 24);
+        assert_eq!(v["days"]["2026-12-02"]["bars"][0]["max"], 151);
         assert_eq!((v["target"].clone(), v["unit"].clone()), (json!(1900), json!("kcal")));
     }
 

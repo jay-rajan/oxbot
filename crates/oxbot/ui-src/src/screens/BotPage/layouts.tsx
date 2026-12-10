@@ -293,21 +293,34 @@ function CalendarLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   useEffect(() => ctx.pickWhere?.({ day, label: `${dayName(day)} ${dayNum(day)}` }), [day]);
   const weeks = monthOf(day);
   const now = today();
+  // The top follows the day picked: its total against the target, and its
+  // own macros (the home sends each day's). Today falls back to the page's;
+  // another day without its own shows no bars rather than today's.
+  const picked = page.days?.[day];
+  const ring =
+    day === now && page.ring
+      ? page.ring
+      : page.target
+        ? { value: picked?.total ?? 0, max: page.target }
+        : day === now
+          ? page.ring
+          : undefined;
+  const bars = picked?.bars ?? (day === now ? page.bars : undefined);
   return (
     <>
       <Head page={page} />
-      {page.ring || page.bars?.length ? (
+      {ring || bars?.length ? (
         <div className="vw-card vw-row vw-gauges">
-          {page.ring ? (
-            <div className="vw-ring" style={vars({ fill: pct(page.ring.value, page.ring.max) })}>
+          {ring ? (
+            <div className="vw-ring" style={vars({ fill: pct(ring.value, ring.max) })}>
               <div>
-                <b>{fmt(page.ring.value)}</b>
-                <span>of {fmt(page.ring.max)}</span>
+                <b>{fmt(ring.value)}</b>
+                <span>of {fmt(ring.max)}</span>
               </div>
             </div>
           ) : null}
           <div className="vw-grow vw-bars">
-            {page.bars?.map((b, i) => (
+            {bars?.map((b, i) => (
               <div key={b.label}>
                 <div className="vw-row vw-sub">
                   <span className="vw-grow">{b.label}</span>

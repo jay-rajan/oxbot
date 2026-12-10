@@ -49,6 +49,8 @@ export interface Tab {
 
 export interface Day {
   total?: number;
+  /** That day's named numbers (a tracker's macros), as the page's `bars`. */
+  bars?: { label: string; value: number; max: number; unit?: string }[];
   note?: string;
   items?: Item[];
 }
