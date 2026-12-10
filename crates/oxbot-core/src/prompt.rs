@@ -16,10 +16,14 @@ pub fn date_line(now: chrono::NaiveDateTime, zone: &str) -> String {
     let day = |d: chrono::NaiveDate| d.format("%b %-d").to_string();
     let back = |days: i64| day(today - chrono::Duration::days(days));
     let now_text = now.format("%A, %B %-d, %Y, %-I:%M %P").to_string();
+    let year = chrono::Datelike::year(&today);
+    let last_year = year - 1;
     format!(
         "[oxbot] Now: {now_text} ({zone}). Past periods end today: the last 2 days are {} – {}, \
          the last week {} – {}, the last two weeks {} – {}, the last 30 days {} – {}. Never plan \
-         past dates as future ones.",
+         past dates as future ones. The year is {year}, whatever year you think it is: \"new\", \
+         \"recent\" and \"latest\" mean {year} (and late {last_year}); never put an older year in a \
+         search or a pick unless the person asks for it.",
         back(1),
         day(today),
         back(6),
@@ -563,6 +567,7 @@ mod tests {
         assert!(line.contains("the last week Nov 25 – Dec 1"), "{line}");
         assert!(line.contains("the last two weeks Nov 18 – Dec 1"), "{line}");
         assert!(line.contains("the last 30 days Nov 2 – Dec 1"), "{line}");
+        assert!(line.contains("The year is 2026") && line.contains("mean 2026 (and late 2025)"), "{line}");
     }
 
     use super::*;
