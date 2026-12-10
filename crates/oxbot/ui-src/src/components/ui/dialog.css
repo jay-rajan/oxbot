@@ -64,3 +64,15 @@
   .dlg.dlg-page .dlg-body { flex: 1; }
   .dlg.dlg-page .dlg-head { padding-top: max(var(--s-4), env(safe-area-inset-top)); }
 }
+
+/* Dialogs stay below the status bar and clear of the screen's edges: on a
+   phone drawn edge to edge (Android, iPhone), a tall centered dialog would
+   otherwise put its close button under the clock. */
+@media (min-width: 601px) {
+  .dlg {
+    top: env(safe-area-inset-top, 0px);
+    bottom: env(safe-area-inset-bottom, 0px);
+    left: env(safe-area-inset-left, 0px);
+    right: env(safe-area-inset-right, 0px);
+  }
+}

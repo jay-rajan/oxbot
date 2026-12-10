@@ -344,6 +344,12 @@ async fn without_task_plans_a_bot_has_no_task_tools() {
     .await
     .unwrap();
     assert_eq!(hub.shown_tasks(), []);
+    // The household's setting turns them on (off by default).
+    assert!(!hub.task_plans_on());
+    hub.set_task_plans(true).unwrap();
+    assert!(hub.task_plans_on());
+    hub.set_task_plans(false).unwrap();
+    assert!(!hub.task_plans_on());
     assert!(
         !fake.requests().iter().any(|r| r.contains("start_task")),
         "no task tools, no task rules"

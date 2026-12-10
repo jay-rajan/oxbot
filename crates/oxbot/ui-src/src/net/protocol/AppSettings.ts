@@ -59,6 +59,13 @@ usage_alerts: boolean,
  */
 fresh_after_hours: number, 
 /**
+ * Whether task plans are on in this home (off by default): bots plan
+ * a task with several steps and carry it out step by step, and the app
+ * shows a plan card ([`ServerMsg::TaskChanged`]). Off, a bot says its
+ * plan in a line before it starts.
+ */
+task_plans: boolean, 
+/**
  * Whether this client may dictate with the Mac's microphone: the home computer
  * only, and only where the Mac can recognize speech on-device.
  */

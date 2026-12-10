@@ -10,6 +10,11 @@ function row(id: number): NetRow {
 }
 
 describe("activity", () => {
+  it("opens Schedules on its own page, and Plans on Bots", () => {
+    expect(activityReducer(initialActivity, local("ui/open", { dialog: "settings", arg: "setSchedules" }))).toMatchObject({ tab: "setScheduled", part: "setSchedules" });
+    expect(activityReducer(initialActivity, local("ui/open", { dialog: "settings", arg: "setTaskPlans" }))).toMatchObject({ tab: "setBots", part: "setTaskPlans" });
+  });
+
   it("opens on a named page, or a part's page at that part, else where it was left", () => {
     let s = activityReducer(initialActivity, local("ui/open", { dialog: "settings", arg: "setSignins" }));
     expect(s).toMatchObject({ tab: "setBots", part: "setSignins" });

@@ -35,6 +35,8 @@ use crate::id::BotId;
 use crate::store::TaskRecord;
 use crate::tools;
 
+/// The household's setting: task plans on (`1`) or off.
+pub const PREF_TASK_PLANS: &str = "task_plans";
 /// How long a finished task's card stays up in the app.
 const SHOWN_AFTER_END_MS: i64 = 30 * 60_000;
 /// The most steps a plan has.
@@ -220,10 +222,30 @@ fn next_line(task: &TaskView) -> String {
 }
 
 impl Hub {
-    /// Whether task plans are on in this home (the app shows planner cards).
+    /// Whether task plans are on in this home (the app shows plan cards):
+    /// the household's setting (Settings → Bots, off by default), or on for
+    /// tests ([`super::HubConfig::task_plans`]).
     #[must_use]
     pub fn task_plans_on(&self) -> bool {
         self.config.task_plans
+            || self
+                .store
+                .pref(PREF_TASK_PLANS)
+                .ok()
+                .flatten()
+                .is_some_and(|v| v.trim() == "1")
+    }
+
+    /// Turns task plans on or off for the household. Bots get the task
+    /// tools (or lose them) when their conversation next starts.
+    ///
+    /// # Errors
+    /// Fails if the store fails.
+    pub fn set_task_plans(&self, on: bool) -> Result<(), super::HubError> {
+        self.store
+            .set_pref(PREF_TASK_PLANS, if on { "1" } else { "0" })?;
+        tracing::info!(on, "task plans turned {}", if on { "on" } else { "off" });
+        Ok(())
     }
 
     /// Runs one of the task plan tools for `bot`.
@@ -233,7 +255,7 @@ impl Hub {
         tool: &str,
         args: &Value,
     ) -> (bool, String) {
-        if !self.config.task_plans {
+        if !self.task_plans_on() {
             return (false, "Task plans aren't on in this home.".to_owned());
         }
         let result = match tool {
@@ -265,7 +287,7 @@ impl Hub {
 
     /// `bot`'s open task, if task plans are on.
     pub(super) fn open_task_of(&self, bot: &BotId) -> Option<TaskRecord> {
-        if !self.config.task_plans {
+        if !self.task_plans_on() {
             return None;
         }
         self.store.open_task(bot.as_str()).ok().flatten()
@@ -276,7 +298,7 @@ impl Hub {
     /// server sends each only to those who see its bot.
     #[must_use]
     pub fn shown_tasks(&self) -> Vec<TaskView> {
-        if !self.config.task_plans {
+        if !self.task_plans_on() {
             return Vec::new();
         }
         let since = crate::store::now_ms_pub() - SHOWN_AFTER_END_MS;
@@ -553,7 +575,7 @@ impl Hub {
         let mut task = match self.open_task_of(bot) {
             Some(t) => t,
             None => match self.store.latest_task(bot.as_str()).ok().flatten() {
-                Some(t) if t.view.status == TaskStatus::Failed && self.config.task_plans => t,
+                Some(t) if t.view.status == TaskStatus::Failed && self.task_plans_on() => t,
                 _ => {
                     return Err("You have no task plan open. Start one with start_task.".to_owned());
                 }
@@ -754,7 +776,7 @@ impl Hub {
     /// At start-up: tasks that were running when oxbot stopped go on by
     /// themselves.
     pub(super) fn resume_tasks(self: &Arc<Self>) {
-        if !self.config.task_plans {
+        if !self.task_plans_on() {
             return;
         }
         // Only tasks left from before this start: one a bot starts now is
@@ -774,7 +796,7 @@ impl Hub {
 
     /// Each minute (the scheduler): waiting tasks whose time came go on.
     pub fn wake_tasks(self: &Arc<Self>, now: i64) {
-        if !self.config.task_plans {
+        if !self.task_plans_on() {
             return;
         }
         for mut task in self.store.open_tasks().unwrap_or_default() {
@@ -869,7 +891,7 @@ impl Hub {
     /// When the soonest waiting task goes on: a sleeping cloud home is
     /// woken for it.
     pub(super) fn next_task_wake(&self) -> Option<i64> {
-        if !self.config.task_plans {
+        if !self.task_plans_on() {
             return None;
         }
         self.store.next_task_wake().ok().flatten()

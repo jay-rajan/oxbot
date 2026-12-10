@@ -52,7 +52,7 @@ impl Hub {
             lists: matches!(self.page_kind(&bot).as_deref(), Some("list" | "plan")),
             logs: self.page_kind(&bot).as_deref() == Some("log"),
             plans: self.page_kind(&bot).as_deref() == Some("plan"),
-            tasks: self.config.task_plans,
+            tasks: self.task_plans_on(),
         };
         let HostToolCall { name, args, reply } = call;
         let name = name

@@ -6,17 +6,18 @@ import type { BotUsage, NetKind, NetRow, NetTotals } from "../net/protocol";
 import type { Action } from "./store";
 
 /** Settings' pages (tabs down the side; a phone's menu). */
-export type SettingsTab = "setPlan" | "setFamily" | "setBots" | "setNotify" | "setActivity" | "setGeneral";
-export const SETTINGS_TABS: readonly SettingsTab[] = ["setPlan", "setFamily", "setBots", "setNotify", "setActivity", "setGeneral"];
+export type SettingsTab = "setPlan" | "setFamily" | "setBots" | "setScheduled" | "setNotify" | "setActivity" | "setGeneral";
+export const SETTINGS_TABS: readonly SettingsTab[] = ["setPlan", "setFamily", "setBots", "setScheduled", "setNotify", "setActivity", "setGeneral"];
 
 /** A part of a page, by its element id. */
-export type SettingsPart = "setUsage" | "setPeople" | "setMemory" | "setSchedules" | "setSignins" | "setLegal";
+export type SettingsPart = "setUsage" | "setPeople" | "setMemory" | "setSchedules" | "setTaskPlans" | "setSignins" | "setLegal";
 /** Which page each part is on. */
 export const PAGE_OF: Record<SettingsPart, SettingsTab> = {
   setUsage: "setPlan",
   setPeople: "setFamily",
   setMemory: "setFamily",
-  setSchedules: "setBots",
+  setSchedules: "setScheduled",
+  setTaskPlans: "setBots",
   setSignins: "setBots",
   setLegal: "setGeneral",
 };

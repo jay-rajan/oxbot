@@ -16,6 +16,7 @@ const settings: AppSettings = {
   admin: true,
   usage_alerts: true,
   fresh_after_hours: 6,
+  task_plans: false,
   dictation: false,
   owner: true,
   dev_tools: false,

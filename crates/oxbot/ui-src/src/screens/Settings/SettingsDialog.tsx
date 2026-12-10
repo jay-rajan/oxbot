@@ -20,6 +20,7 @@ import { MemoryTab } from "./MemoryTab";
 import { NotificationsTab, usePushOffered } from "./NotificationsTab";
 import { DeleteFamily, PeopleTab, SignOut } from "./PeopleTab";
 import { SchedulesTab } from "./SchedulesTab";
+import { TaskPlansSetting } from "./TaskPlansSetting";
 import { UsageTab } from "./UsageTab";
 import { WebsitesTab } from "./WebsitesTab";
 import { PrivacyText, TermsText } from "./Legal";
@@ -29,6 +30,7 @@ const TABS: (readonly [SettingsTab, string, string?])[] = [
   ["setPlan", "Plan & usage", "planTab"],
   ["setFamily", "Family", "familyTab"],
   ["setBots", "Bots", "botsTab"],
+  ["setScheduled", "Schedules", "schedulesTab"],
   ["setNotify", "Notifications", "notifyTab"],
   ["setActivity", "Activity", "activityTab"],
   ["setGeneral", "General", "generalTab"],
@@ -54,6 +56,12 @@ const ICONS: Record<SettingsTab, ReactNode> = {
     <svg {...line}>
       <rect x="4.5" y="8" width="15" height="11" rx="3" />
       <path d="M12 8V4.5M9.5 13h.01M14.5 13h.01M2.5 13v2M21.5 13v2" />
+    </svg>
+  ),
+  setScheduled: (
+    <svg {...line}>
+      <circle cx="12" cy="12.5" r="7.5" />
+      <path d="M12 8.5v4l2.5 2M9 3h6" />
     </svg>
   ),
   setNotify: (
@@ -97,7 +105,8 @@ function SettingsMenu({ tabs, go, pop }: { tabs: typeof TABS; go: (tab: Settings
   const about: Record<SettingsTab, string> = {
     setPlan: "Your plan, and AI used this month",
     setFamily: [people ? `${people} of 6 people` : "Add the family", "what bots remember"].join(" · "),
-    setBots: [schedules ? `${schedules} repeating` : "Schedules", sites ? `${sites} ${sites === 1 ? "site" : "sites"} signed in` : "websites"].join(" · "),
+    setBots: ["Plan cards", sites ? `${sites} ${sites === 1 ? "site" : "sites"} signed in` : "websites"].join(" · "),
+    setScheduled: schedules ? `${schedules} repeating` : "Tasks bots run on their own",
     setNotify: "Scheduled results, OKs and sign-ins",
     setActivity: "What went in and out today",
     setGeneral: "AI, startup, about, terms & privacy",
@@ -256,10 +265,13 @@ export function SettingsDialog() {
             <MemoryTab hidden={!open || tab !== "setFamily"} />
           </div>
           <div id="setBots" className="settings-pane" role="tabpanel" hidden={tab !== "setBots"}>
-            <PartTitle id="setSchedulesTitle">Schedules</PartTitle>
-            <SchedulesTab hidden={!open || tab !== "setBots"} />
+            <PartTitle id="setTaskPlansTitle">Plans</PartTitle>
+            <TaskPlansSetting />
             <PartTitle id="setSigninsTitle">Websites</PartTitle>
             <WebsitesTab hidden={false} />
+          </div>
+          <div id="setScheduled" className="settings-pane" role="tabpanel" hidden={tab !== "setScheduled"}>
+            <SchedulesTab hidden={!open || tab !== "setScheduled"} />
           </div>
           {pushOffered ? (
             <div id="setNotify" className="settings-pane" role="tabpanel" hidden={tab !== "setNotify"}>

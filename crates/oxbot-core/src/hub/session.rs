@@ -101,7 +101,7 @@ impl Hub {
         };
         let caps = Capabilities {
             browser: shared.is_some(),
-            tasks: self.config.task_plans && !super::trials::is_trial(&bot.id),
+            tasks: self.task_plans_on() && !super::trials::is_trial(&bot.id),
         };
         // House rules for every bot, and for one from Explore its job, from
         // the catalog; a page
@@ -173,7 +173,7 @@ impl Hub {
             lists: matches!(self.page_kind(&bot.id).as_deref(), Some("list" | "plan")),
             logs: self.page_kind(&bot.id).as_deref() == Some("log"),
             plans: self.page_kind(&bot.id).as_deref() == Some("plan"),
-            tasks: self.config.task_plans && !super::trials::is_trial(&bot.id),
+            tasks: self.task_plans_on() && !super::trials::is_trial(&bot.id),
         };
         let gate_mode = overrides.gate_mode;
         let earlier_chat = if overrides.ephemeral {

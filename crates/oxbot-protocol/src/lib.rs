@@ -653,6 +653,13 @@ pub enum ClientMsg {
         /// Hours.
         hours: u32,
     },
+    /// Administrators: turn task plans on or off ([`AppSettings::task_plans`]):
+    /// bots plan a task with several steps and carry it out step by step,
+    /// with a plan card. The asker gets the new [`ServerMsg::Settings`].
+    SetTaskPlans {
+        /// On or off.
+        on: bool,
+    },
     /// Home computer only: turn "Keep the Mac awake while plugged in" on or
     /// off ([`AppSettings::keep_awake`]). The asker gets the new
     /// [`ServerMsg::Settings`].
@@ -1992,6 +1999,12 @@ pub struct AppSettings {
     /// conversation (0: never; see [`ClientMsg::SetFreshAfter`]).
     #[serde(default = "six")]
     pub fresh_after_hours: u32,
+    /// Whether task plans are on in this home (off by default): bots plan
+    /// a task with several steps and carry it out step by step, and the app
+    /// shows a plan card ([`ServerMsg::TaskChanged`]). Off, a bot says its
+    /// plan in a line before it starts.
+    #[serde(default)]
+    pub task_plans: bool,
     /// Whether this client may dictate with the Mac's microphone: the home computer
     /// only, and only where the Mac can recognize speech on-device.
     #[serde(default)]
@@ -4038,6 +4051,7 @@ mod tests {
             home_country: String::new(),
             usage_alerts: true,
             fresh_after_hours: 6,
+            task_plans: false,
             dictation: false,
             owner: true,
             dev_tools: false,

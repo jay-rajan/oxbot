@@ -485,7 +485,11 @@ on: boolean, } | { "type": "set_fresh_after",
 /**
  * Hours.
  */
-hours: number, } | { "type": "set_keep_awake", 
+hours: number, } | { "type": "set_task_plans", 
+/**
+ * On or off.
+ */
+on: boolean, } | { "type": "set_keep_awake", 
 /**
  * On or off.
  */

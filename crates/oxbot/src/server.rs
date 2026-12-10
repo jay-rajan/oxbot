@@ -156,6 +156,7 @@ impl AppState {
             admin: viewer.sees_all(),
             usage_alerts: self.hub.usage_alerts_on(),
             fresh_after_hours: self.hub.fresh_after_hours(),
+            task_plans: self.hub.task_plans_on(),
             home_area: self.hub.home_area_text(),
             week_start: self.hub.week_start(),
             home_country: self.hub.home_country(),
@@ -2372,6 +2373,10 @@ async fn handle_home_computer(
             Ok(()) => vec![ServerMsg::Settings(state.settings_for(viewer))],
             Err(e) => error(&e),
         },
+        ClientMsg::SetTaskPlans { on } => match state.hub.set_task_plans(on) {
+            Ok(()) => vec![ServerMsg::Settings(state.settings_for(viewer))],
+            Err(e) => error(&e),
+        },
         ClientMsg::SetKeepAwake { on } => {
             let Some(awake) = &state.awake else {
                 return Ok(error(
@@ -2541,6 +2546,7 @@ fn admin_only(msg: &ClientMsg) -> bool {
             | ClientMsg::SetKid { .. }
             | ClientMsg::SetUsageAlerts { .. }
             | ClientMsg::SetFreshAfter { .. }
+            | ClientMsg::SetTaskPlans { .. }
             | ClientMsg::SetHomeArea { .. }
             | ClientMsg::SetWeekStart { .. }
             | ClientMsg::SetHomeCountry { .. }
@@ -2982,9 +2988,10 @@ fn forward(msg: ServerMsg, client: &mut Client) -> Option<ServerMsg> {
         | ServerMsg::Memory { .. }
         | ServerMsg::NetLog { .. } => None,
         ServerMsg::Report(ref r) => client.sees(&r.bot).then_some(msg),
-        ServerMsg::BotViewChanged { ref bot } => client.sees(bot).then_some(msg),
-        // A task plan goes to everyone who sees its bot.
-        ServerMsg::TaskChanged { ref bot, .. } => client.sees(bot).then_some(msg),
+        // A page change, or a task plan, goes to everyone who sees its bot.
+        ServerMsg::BotViewChanged { ref bot } | ServerMsg::TaskChanged { ref bot, .. } => {
+            client.sees(bot).then_some(msg)
+        }
         ServerMsg::Bots { bots } => {
             client.see(&bots);
             Some(ServerMsg::Bots {

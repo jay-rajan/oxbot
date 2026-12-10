@@ -179,9 +179,8 @@ pub struct HubConfig {
     /// before its first web visit in a task (see [`plans`]). On in the
     /// app; off by default, for tests whose bots browse at once.
     pub plan_first: bool,
-    /// Task plans (see [`tasks`]): bots plan a multi-step task as steps,
-    /// carry it out one step at a time, and go on after a restart. Off
-    /// unless the home is set up for it (`OXBOT_TASK_PLANS=1`).
+    /// Task plans always on (tests). Otherwise the household's setting
+    /// decides ([`Hub::task_plans_on`], see [`tasks`]).
     pub task_plans: bool,
     /// Model requests a task makes before it checks in (see
     /// [`checkpoints`]): the bot writes where it is, and carries on.
