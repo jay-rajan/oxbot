@@ -22,8 +22,8 @@ pub fn page_json(store: &Store, bot: &str, today: &str) -> Result<Option<Value>,
     };
     Ok(Some(match page.kind.as_str() {
         "documents" => reader(&page, &store.documents(bot, None, MOST_DOCUMENTS)?),
-        "list" => lists(&page, &store.list_items(bot, None)?),
-        "plan" => plan(&page, &store.plan_steps(bot)?, &store.list_items(bot, None)?),
+        "list" => lists(&page, &store.list_items(bot, None)?, today),
+        "plan" => plan(&page, &store.plan_steps(bot)?, &store.list_items(bot, None)?, today),
         "log" => {
             // A year back and a few months ahead of today.
             let year: i32 = today.get(..4).and_then(|y| y.parse().ok()).unwrap_or(2026);
@@ -51,7 +51,7 @@ fn heading(page: &BotPage, layout: &str) -> Value {
 }
 
 /// One list item as the app draws it.
-fn list_item(item: &ListItem) -> Value {
+fn list_item(item: &ListItem, today: &str) -> Value {
     let ticks = matches!(item.status.as_str(), "todo" | "done");
     let mut out = json!({ "id": item.id, "title": item.title });
     if !item.details.is_empty() {
@@ -61,7 +61,7 @@ fn list_item(item: &ListItem) -> Value {
         out["link"] = json!(item.link);
     }
     if let Some(due) = &item.due {
-        out["time"] = json!(due);
+        out["time"] = json!(when(due, today));
     }
     let tag = item.tags.split(',').map(str::trim).find(|t| !t.is_empty());
     match (tag, ticks || item.status.is_empty()) {
@@ -81,6 +81,23 @@ fn list_item(item: &ListItem) -> Value {
     out
 }
 
+/// A due date as people read it: `2027-01-06` is "Wed, Jan 6" (with the
+/// year when it isn't this year's or the coming months'), a time after it
+/// kept ("Thu, Dec 17, 9:00 AM"); anything else as it was written.
+fn when(due: &str, today: &str) -> String {
+    use chrono::{Datelike as _, NaiveDate, NaiveTime};
+    let Some(date) = due.get(..10).and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()) else {
+        return due.to_owned();
+    };
+    let now = NaiveDate::parse_from_str(today.get(..10).unwrap_or(today), "%Y-%m-%d").ok();
+    let far = now.is_none_or(|n| date.year() != n.year() && (date - n).num_days().abs() > 270);
+    let mut out = if far { date.format("%a, %b %-d, %Y").to_string() } else { date.format("%a, %b %-d").to_string() };
+    if let Some(time) = due.get(11..16).and_then(|t| NaiveTime::parse_from_str(t, "%H:%M").ok()) {
+        out.push_str(&time.format(", %-I:%M %p").to_string());
+    }
+    out
+}
+
 /// The lists' names in order, and each one's items.
 fn by_list(items: &[ListItem]) -> Vec<(&str, Vec<&ListItem>)> {
     let mut out: Vec<(&str, Vec<&ListItem>)> = Vec::new();
@@ -94,13 +111,13 @@ fn by_list(items: &[ListItem]) -> Vec<(&str, Vec<&ListItem>)> {
 }
 
 /// A list's items in sections by their group (`extra.group`), in order.
-fn sections(items: &[&ListItem]) -> Vec<Value> {
+fn sections(items: &[&ListItem], today: &str) -> Vec<Value> {
     let mut groups: Vec<(String, Vec<Value>)> = Vec::new();
     for item in items {
         let group = item.extra.get("group").and_then(Value::as_str).unwrap_or_default().to_owned();
         match groups.iter_mut().find(|(g, _)| *g == group) {
-            Some((_, v)) => v.push(list_item(item)),
-            None => groups.push((group, vec![list_item(item)])),
+            Some((_, v)) => v.push(list_item(item, today)),
+            None => groups.push((group, vec![list_item(item, today)])),
         }
     }
     groups
@@ -112,22 +129,42 @@ fn sections(items: &[&ListItem]) -> Vec<Value> {
 /// Lists as a checklist (each list a section) or as cards (each list a
 /// tab, its groups as sections).
 #[must_use]
-pub fn lists(page: &BotPage, items: &[ListItem]) -> Value {
+pub fn lists(page: &BotPage, items: &[ListItem], today: &str) -> Value {
     let cards = page.layout == "cards";
     let mut out = heading(page, if cards { "cards" } else { "checklist" });
     let lists = by_list(items);
     if cards && lists.len() > 1 {
         out["tabs"] = json!(lists
             .iter()
-            .map(|(name, items)| json!({ "label": if name.is_empty() { "List" } else { name }, "sections": sections(items) }))
+            .map(|(name, items)| json!({ "label": if name.is_empty() { "List" } else { name }, "sections": sections(items, today) }))
             .collect::<Vec<_>>());
     } else if cards {
-        out["sections"] = json!(lists.first().map(|(_, items)| sections(items)).unwrap_or_default());
+        out["sections"] = json!(lists.first().map(|(_, items)| sections(items, today)).unwrap_or_default());
     } else {
+        // A checklist: lists to tick first, then dated ones, then the rest
+        // (a list of emails read); in each, what's open and soonest first.
+        let mut lists = lists;
+        lists.sort_by_key(|(_, items)| {
+            let ticks = items.iter().any(|i| matches!(i.status.as_str(), "todo" | "done"));
+            let dated = items.iter().any(|i| i.due.is_some());
+            match (ticks, dated) {
+                (true, _) => 0,
+                (false, true) => 1,
+                (false, false) => 2,
+            }
+        });
+        for (_, items) in &mut lists {
+            if items.iter().any(|i| i.due.is_some()) {
+                items.sort_by(|a, b| {
+                    let key = |i: &ListItem| (i.status == "done", i.due.is_none(), i.due.clone());
+                    key(a).cmp(&key(b))
+                });
+            }
+        }
         out["sections"] = json!(lists
             .iter()
             .map(|(name, items)| {
-                let mut s = json!({ "items": items.iter().map(|i| list_item(i)).collect::<Vec<_>>() });
+                let mut s = json!({ "items": items.iter().map(|i| list_item(i, today)).collect::<Vec<_>>() });
                 if !name.is_empty() {
                     s["title"] = json!(name);
                 }
@@ -252,7 +289,7 @@ fn step_item(step: &PlanStep) -> Value {
 /// plan (plan: dated days); the bot's lists, if it keeps some too (stays to
 /// compare), as tabs beside it.
 #[must_use]
-pub fn plan(page: &BotPage, steps: &[PlanStep], items: &[ListItem]) -> Value {
+pub fn plan(page: &BotPage, steps: &[PlanStep], items: &[ListItem], today: &str) -> Value {
     let trail = page.layout == "trail";
     let mut out = heading(page, if trail { "trail" } else { "plan" });
     if trail {
@@ -283,7 +320,7 @@ pub fn plan(page: &BotPage, steps: &[PlanStep], items: &[ListItem]) -> Value {
     if !lists.is_empty() {
         out["tabs"] = json!(lists
             .iter()
-            .map(|(name, items)| json!({ "label": if name.is_empty() { "More" } else { name }, "sections": sections(items) }))
+            .map(|(name, items)| json!({ "label": if name.is_empty() { "More" } else { name }, "sections": sections(items, today) }))
             .collect::<Vec<_>>());
     }
     out
@@ -384,9 +421,37 @@ mod tests {
     }
 
     #[test]
+    fn a_checklist_puts_what_to_do_first_soonest_first_with_dates_as_people_read_them() {
+        let (page, _) = films("checklist");
+        let item = |id: &str, list: &str, status: &str, due: Option<&str>| ListItem {
+            id: id.into(),
+            list: list.into(),
+            title: id.into(),
+            status: status.into(),
+            due: due.map(Into::into),
+            ..ListItem::default()
+        };
+        let items = vec![
+            item("email", "Emails", "", None),
+            item("feb", "To do", "todo", Some("2027-02-05")),
+            item("ticked", "To do", "done", Some("2026-12-11")),
+            item("dec", "To do", "todo", Some("2026-12-17T09:00")),
+        ];
+        let v = lists(&page, &items, "2026-12-10");
+        assert_eq!(v["sections"][0]["title"], "To do");
+        assert_eq!(v["sections"][1]["title"], "Emails");
+        let ids: Vec<&str> = v["sections"][0]["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["dec", "feb", "ticked"]);
+        assert_eq!(v["sections"][0]["items"][0]["time"], "Thu, Dec 17, 9:00 AM");
+        assert_eq!(v["sections"][0]["items"][1]["time"], "Fri, Feb 5");
+        assert_eq!(when("2028-03-01", "2026-12-10"), "Wed, Mar 1, 2028");
+        assert_eq!(when("next week", "2026-12-10"), "next week");
+    }
+
+    #[test]
     fn lists_show_as_a_checklist_or_as_cards() {
         let (page, items) = films("checklist");
-        let v = lists(&page, &items);
+        let v = lists(&page, &items, "2026-12-10");
         assert_eq!(v["layout"], "checklist");
         assert_eq!(v["sections"][0]["title"], "Watch list");
         assert_eq!(v["sections"][0]["items"][1]["done"], true);
@@ -394,7 +459,7 @@ mod tests {
         assert_eq!(v["progress"], json!({ "label": "Done", "done": 1, "total": 2 }));
         assert_eq!(v["note"], "Picked for Friday");
         let (page, items) = films("cards");
-        let v = lists(&page, &items);
+        let v = lists(&page, &items, "2026-12-10");
         assert_eq!(v["tabs"][1]["label"], "Watched");
         assert_eq!(v["tabs"][0]["sections"][0]["items"][0]["link"], "https://www.imdb.com/title/tt1/");
     }
@@ -452,7 +517,7 @@ mod tests {
         first.place = "Asakusa".into();
         let steps = [first, step("b", "Day 1 · Tokyo", "Ueno Park"), step("c", "Day 2 · Kyoto", "Fushimi Inari")];
         let stays = [ListItem { id: "h".into(), list: "Stays".into(), title: "Hotel Granvia".into(), link: "https://x/h".into(), ..ListItem::default() }];
-        let v = plan(&page, &steps, &stays);
+        let v = plan(&page, &steps, &stays, "2026-12-10");
         assert_eq!(v["layout"], "trail");
         assert_eq!(v["steps"][0]["label"], "Day 1 · Tokyo");
         assert_eq!(v["steps"][0]["items"][0], json!({ "id": "a", "title": "Senso-ji", "sub": "Asakusa", "time": "09:00", "travel": "8 min walk" }));
@@ -461,7 +526,7 @@ mod tests {
         page.layout = "plan".into();
         let mut maths = step("m", "2026-12-03", "Maths");
         maths.done = Some(true);
-        let v = plan(&page, &[maths, step("r", "2026-12-03", "Reading")], &[]);
+        let v = plan(&page, &[maths, step("r", "2026-12-03", "Reading")], &[], "2026-12-10");
         assert_eq!(v["days"]["2026-12-03"]["items"][0]["done"], true);
         assert_eq!(v["progress"], json!({ "label": "Done", "done": 1, "total": 1 }));
     }
