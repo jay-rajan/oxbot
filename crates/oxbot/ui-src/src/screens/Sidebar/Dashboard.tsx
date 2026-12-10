@@ -212,7 +212,7 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
       <button
         key={id}
         type="button"
-        className={`tile${page ? " has-page" : ""}`}
+        className={`tile${page ? " has-page" : ""}${waiting.has(id) ? " needs" : ""}`}
         data-bot={id}
         style={vars({ tint: avatarColor(id) })}
         onClick={() => tapped() && openBot(id)}
