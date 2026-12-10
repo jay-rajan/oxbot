@@ -631,3 +631,22 @@ async fn a_video_becomes_still_frames_on_a_mac_with_the_helper() {
         "{note}"
     );
 }
+
+#[test]
+fn a_name_is_free_in_the_folder_a_sent_file_moves_to_as_well() {
+    // Uploads wait in a bot's private folder and move to its work folder
+    // once sent: a name taken there isn't given again (it overwrote the
+    // family's earlier photo, image.jpg after image.jpg).
+    let tmp = tempfile::tempdir().unwrap();
+    let here = tmp.path().join("private/inbox/2026-12-10");
+    let there = tmp.path().join("work/inbox/2026-12-10");
+    std::fs::create_dir_all(&there).unwrap();
+    std::fs::write(there.join("1-image.jpg"), b"the first meal").unwrap();
+    std::fs::write(there.join("2-image.jpg"), b"the second").unwrap();
+    let got = super::reserve(&here, "image.jpg", Some(&there)).unwrap();
+    assert_eq!(got.file_name().unwrap(), "3-image.jpg");
+    assert_eq!(std::fs::read(there.join("1-image.jpg")).unwrap(), b"the first meal");
+    // Without a twin, as before: the first free one here.
+    let alone = super::reserve(&tmp.path().join("other"), "image.jpg", None).unwrap();
+    assert_eq!(alone.file_name().unwrap(), "1-image.jpg");
+}

@@ -227,7 +227,15 @@ function SentFiles({ e, homeComputer }: { e: Extract<BotEvent, { kind: "user_mes
     if (!device?.chatFile || !f.thumb) return;
     setBig({ id: f.id, name: f.name, thumb: f.thumb, full: null, failed: false });
     device.chatFile(e.bot, e.seq, f.id, f.name).then(
-      (b64) => setBig((b) => (b && b.id === f.id ? { ...b, full: `data:${pictureType(f.name)};base64,${b64}` } : b)),
+      async (b64) => {
+        // Decoded first, off screen, then swapped in at once: no flash
+        // between the small picture and the original.
+        const full = `data:${pictureType(f.name)};base64,${b64}`;
+        const img = new Image();
+        img.src = full;
+        await img.decode().catch(() => {});
+        setBig((b) => (b && b.id === f.id ? { ...b, full } : b));
+      },
       () => setBig((b) => (b && b.id === f.id ? { ...b, failed: true } : b)),
     );
   };

@@ -2204,6 +2204,40 @@ async fn a_file_kept_private_never_reaches_the_bot() {
 }
 
 #[tokio::test]
+async fn files_with_the_same_name_sent_one_after_another_each_keep_their_own() {
+    // A phone names every photo image.jpg: each sent with its own message,
+    // each must stay itself (it once landed on the one before).
+    let tmp = tempfile::tempdir().unwrap();
+    if codex().await.is_none() {
+        return;
+    }
+    let (hub, _model) = listening_hub(tmp.path()).await;
+    let mut updates = hub.subscribe();
+    let jay = Viewer::device("Jay");
+    let mut sent = Vec::new();
+    for (i, body) in ["first\n", "second\n", "third\n"].into_iter().enumerate() {
+        let f = upload(&hub, "notes", &jay, "image.txt", body.as_bytes()).await.unwrap();
+        hub.send_files_choosing("notes", &format!("meal {i}"), std::slice::from_ref(&f.id), std::slice::from_ref(&f.id), &jay)
+            .await
+            .unwrap();
+        wait_for_turn_done(&mut updates).await;
+        sent.push((f, body));
+    }
+    let paths: std::collections::HashSet<_> = sent.iter().map(|(f, _)| f.path.clone()).collect();
+    assert_eq!(paths.len(), 3, "three names: {paths:?}");
+    let history = hub.history("notes", 0).unwrap();
+    for (f, body) in &sent {
+        let seq = history
+            .iter()
+            .find(|e| matches!(&e.kind, EventKind::UserMessage { files, .. } if files.iter().any(|x| x.id == f.id)))
+            .unwrap()
+            .seq;
+        let (_, path) = hub.attachment_file("notes", seq, &f.id, &jay).unwrap();
+        assert_eq!(std::fs::read_to_string(path).unwrap(), *body, "{} kept its own", f.path);
+    }
+}
+
+#[tokio::test]
 async fn files_go_with_a_message_and_the_bot_is_told_where_they_are() {
     let tmp = tempfile::tempdir().unwrap();
     if codex().await.is_none() {

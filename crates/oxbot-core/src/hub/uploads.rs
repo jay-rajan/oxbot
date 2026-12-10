@@ -49,7 +49,9 @@ impl Hub {
                 "You have {waiting} files waiting to be sent. Send or remove some first."
             )));
         }
-        let inbox = Inbox::new(private_root(&bot));
+        // Kept private until sent, then moved to the work folder if the AI
+        // may read it: names are free in both, so no file lands on another.
+        let inbox = Inbox::with_twin(private_root(&bot), bot.work_dir());
         Ok((bot.id, inbox))
     }
 
@@ -86,6 +88,13 @@ impl Hub {
                     continue;
                 };
                 let dest = to.join(below);
+                // Never onto another file (a family's earlier photo): stop
+                // instead, and say so.
+                if path.exists() && dest.exists() {
+                    return Err(HubError::NotAllowed(
+                        "A file with the same name is already there; send it again.".to_owned(),
+                    ));
+                }
                 if path.exists() {
                     if let Some(parent) = dest.parent() {
                         attach::make_dir_in(to, parent).map_err(moved)?;

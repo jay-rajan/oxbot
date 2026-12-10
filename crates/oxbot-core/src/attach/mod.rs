@@ -78,6 +78,10 @@ pub enum AttachError {
 #[derive(Debug, Clone)]
 pub struct Inbox {
     work: PathBuf,
+    /// The other folder an upload may move to when it's sent (a bot's
+    /// work folder for its private one): a saved file's name is free in
+    /// both, so the move never lands on another file.
+    twin: Option<PathBuf>,
 }
 
 impl Inbox {
@@ -86,6 +90,17 @@ impl Inbox {
     pub fn new(work_dir: impl Into<PathBuf>) -> Self {
         Self {
             work: work_dir.into(),
+            twin: None,
+        }
+    }
+
+    /// The same, for uploads that may move to `twin` (the same places
+    /// below it) once they're sent: names are kept free in both.
+    #[must_use]
+    pub fn with_twin(work_dir: impl Into<PathBuf>, twin: impl Into<PathBuf>) -> Self {
+        Self {
+            work: work_dir.into(),
+            twin: Some(twin.into()),
         }
     }
 
@@ -253,7 +268,8 @@ async fn take(
     let stored = stored_name(&shown, found.extension());
     let day = inbox.dir().join(today());
     make_dir_in(inbox.work_dir(), &day)?;
-    let final_path = reserve(&day, &stored)?;
+    let twin_day = inbox.twin.as_ref().map(|t| t.join("inbox").join(today()));
+    let final_path = reserve(&day, &stored, twin_day.as_deref())?;
     saved.push(final_path.clone());
     std::fs::rename(incoming, &final_path)?;
 
@@ -494,11 +510,18 @@ fn today() -> String {
 
 /// Claims the next free `<n>-<name>` in `dir` (made empty, so no other
 /// upload can take it), and returns it.
-fn reserve(dir: &Path, name: &str) -> std::io::Result<PathBuf> {
+fn reserve(dir: &Path, name: &str, twin: Option<&Path>) -> std::io::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
-    let start = std::fs::read_dir(dir)?.count() + 1;
+    let here = std::fs::read_dir(dir)?.count();
+    let there = twin.and_then(|t| std::fs::read_dir(t).ok()).map_or(0, Iterator::count);
+    let start = here.max(there) + 1;
     for n in start..start + 10_000 {
-        let path = dir.join(format!("{n}-{name}"));
+        let file = format!("{n}-{name}");
+        // Taken in the twin folder (where a sent file moves): not this one.
+        if twin.is_some_and(|t| t.join(&file).exists()) {
+            continue;
+        }
+        let path = dir.join(file);
         match std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
