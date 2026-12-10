@@ -8,7 +8,21 @@ import { FLAT, panFrom, pinchFrom, toggleAt, type View } from "../Cards/zoom";
 /** Two taps this close together are a double tap, in ms. */
 const DOUBLE_MS = 280;
 
-export function PictureViewer({ src, alt, onClose }: { src: string; alt: string; onClose: () => void }) {
+export function PictureViewer({
+  src,
+  alt,
+  onClose,
+  note,
+  action,
+}: {
+  src: string;
+  alt: string;
+  onClose: () => void;
+  /** A line under it in place of the zoom hint ("Getting the full photo…"). */
+  note?: string | undefined;
+  /** A button under it, e.g. Save or share. */
+  action?: { label: string; onClick: () => void } | undefined;
+}) {
   useBackCloses(true, onClose, "picture");
   const [view, setView] = useState<View>(FLAT);
   const [ratio, setRatio] = useState(0);
@@ -95,7 +109,14 @@ export function PictureViewer({ src, alt, onClose }: { src: string; alt: string;
           style={vars({ zx: `${view.x}px`, zy: `${view.y}px`, zs: view.s })}
         />
       </div>
-      <p className="picture-hint">{view.s > 1 ? "Drag to move · double-tap to zoom out" : "Pinch or double-tap to zoom"}</p>
+      <div className="picture-foot">
+        <p className="picture-hint">{note ?? (view.s > 1 ? "Drag to move · double-tap to zoom out" : "Pinch or double-tap to zoom")}</p>
+        {action ? (
+          <button type="button" className="picture-action" onClick={action.onClick}>
+            {action.label}
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 }

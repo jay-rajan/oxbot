@@ -329,6 +329,52 @@ async fn record_open(
     tauri_plugin_open_record::open(&app, &path)
 }
 
+/// The folder chat files fetched whole are kept in: the app's own cache,
+/// which the phone may clear.
+const CHAT_FILES_DIR: &str = "chat-files";
+
+/// A chat file's copy on this phone, fetched from the home computer the
+/// first time (bot `bot`, message `seq`, file `id`, named `name`).
+async fn chat_file_copy(app: &AppHandle, device: &Device, bot: &str, seq: u64, id: &str, name: &str) -> Result<PathBuf, String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join(CHAT_FILES_DIR);
+    // One name per file: its bot, message and id (made safe), its own
+    // extension kept so the phone's viewer knows what it is.
+    let safe = |t: &str| t.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect::<String>();
+    let ext = name.rsplit_once('.').map(|(_, e)| safe(e)).unwrap_or_default();
+    let path = dir.join(format!("{}-{seq}-{}{}{ext}", safe(bot), safe(id), if ext.is_empty() { "" } else { "." }));
+    if path.is_file() {
+        return Ok(path);
+    }
+    let Some(paired) = paired(app, device).await? else {
+        return Err("This phone isn't paired.".to_owned());
+    };
+    let bytes = oxbot_device::chat_file(&paired, bot, seq, id).await.map_err(|e| match e {
+        DeviceError::Refused(why) => why,
+        other => format!("Couldn't get it from the home computer: {other}"),
+    })?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    write_whole(&path, &bytes).map_err(|e| format!("{e:#}"))?;
+    Ok(path)
+}
+
+/// A chat file, whole, for the page to show (a photo full screen): its
+/// bytes as base64 (Android's bridge carries text).
+#[tauri::command]
+async fn chat_file(app: AppHandle, device: State<'_, Arc<Device>>, bot: String, seq: u64, id: String, name: String) -> Result<String, String> {
+    use base64::Engine as _;
+    let path = chat_file_copy(&app, &device, &bot, seq, &id, &name).await?;
+    let bytes = std::fs::read(&path).map_err(|e| e.to_string())?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// Opens a chat file in the phone's own viewer, which can save or share
+/// it (Photos, Files, another app).
+#[tauri::command]
+async fn chat_file_open(app: AppHandle, device: State<'_, Arc<Device>>, bot: String, seq: u64, id: String, name: String) -> Result<(), String> {
+    let path = chat_file_copy(&app, &device, &bot, seq, &id, &name).await?;
+    tauri_plugin_open_record::open(&app, &path)
+}
+
 /// A file the page attached, sent to the home computer over the phone's
 /// link: for bot `bot`, named `name`, its bytes as base64 `data` (Android's
 /// bridge carries text, not raw bytes). The answer is the home computer's
@@ -1063,6 +1109,8 @@ pub fn run() -> anyhow::Result<()> {
             device_close,
             records_sync,
             record_open,
+            chat_file,
+            chat_file_open,
             device_upload,
             cloud_offered,
             cloud_send_code,

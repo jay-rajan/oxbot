@@ -614,6 +614,8 @@ pub fn door_router(state: AppState, door: &Arc<crate::door::Door>) -> Router {
         // The records this phone keeps a copy of, and each one's file.
         .route("/records", get(kept_records))
         .route("/records/{id}", get(kept_record))
+        // A file sent in a chat, whole (a photo shown full screen).
+        .route("/files/{bot}/{seq}/{id}", get(chat_file))
         // The asking device signs itself out.
         .route("/sign-out", post(sign_out))
         // Files sent from the phone, like the page's own uploads.
@@ -694,6 +696,43 @@ async fn kept_record(
             )
                 .into_response()
         }
+    }
+}
+
+/// `GET /files/{bot}/{seq}/{id}`: a file sent in a chat, whole, for a
+/// phone to show (a photo full screen) or hand to the phone's own viewer.
+/// Only to someone who sees that bot, as the home computer opens it
+/// (`open_file`).
+async fn chat_file(
+    State(state): State<AppState>,
+    Extension(auth): Extension<crate::door::http::DeviceAuth>,
+    axum::extract::Path((bot, seq, id)): axum::extract::Path<(String, u64, String)>,
+) -> Response {
+    let (file, path) = match state.hub.attachment_file(&bot, seq, &id, &auth.viewer) {
+        Ok(found) => found,
+        Err(e) => return (StatusCode::FORBIDDEN, e.to_string()).into_response(),
+    };
+    match tokio::fs::read(&path).await {
+        Ok(bytes) => ([(header::CONTENT_TYPE, media_type(&file.name))], bytes).into_response(),
+        Err(err) => {
+            tracing::warn!(%err, "couldn't read a chat file for a phone");
+            (StatusCode::NOT_FOUND, "That file isn't there any more.").into_response()
+        }
+    }
+}
+
+/// A file's media type from its name, for the common ones a phone shows.
+fn media_type(name: &str) -> &'static str {
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
+    match ext.as_str() {
+        "jpg" | "jpeg" => "image/jpeg",
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "heic" => "image/heic",
+        "heif" => "image/heif",
+        "pdf" => "application/pdf",
+        _ => "application/octet-stream",
     }
 }
 

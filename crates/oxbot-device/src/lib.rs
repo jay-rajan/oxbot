@@ -334,6 +334,24 @@ pub async fn kept_record(paired: &Paired, id: i64) -> Result<Vec<u8>, DeviceErro
     Ok(body)
 }
 
+/// A file sent in bot `bot`'s chat (message `seq`, file `id`), whole: a
+/// photo to show full screen. A big one may take a while on slow Wi-Fi.
+///
+/// # Errors
+/// The home computer can't be reached, or refuses (not a bot this person
+/// sees, or the file is gone).
+pub async fn chat_file(paired: &Paired, bot: &str, seq: u64, id: &str) -> Result<Vec<u8>, DeviceError> {
+    let enc = |s: &str| -> String {
+        s.bytes()
+            .map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+            .collect()
+    };
+    let path = format!("/files/{}/{seq}/{}", enc(bot), enc(id));
+    let limits = (MAX_RECORD, Duration::from_secs(300));
+    let (_, body) = request_within(&paired.home_computer, "GET", &path, Some(&paired.key), None, limits).await?;
+    Ok(body)
+}
+
 /// Sends a file for the next message to bot `bot`, as the page's own
 /// uploads do (`POST /upload`). The answer is the file as the home computer
 /// took it (an `Attachment`, JSON), for the page.

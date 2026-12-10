@@ -12,6 +12,7 @@ import { isLocked, maybeLoadOlder, openReport, sizeText } from "./actions";
 import { type MdNode, md } from "./md";
 import { Board } from "../../components/Board";
 import { PictureViewer } from "./PictureViewer";
+import { deviceBridge } from "../../web/address";
 import { doneLine, foldSteps, statusLine } from "./steps";
 import { Button, Chip, vars } from "../../components/ui";
 
@@ -208,10 +209,28 @@ function NoteCard({ e, homeComputer }: { e: Extract<BotEvent, { kind: "home_note
   );
 }
 
+/** A picture's media type from its name (the original's, for the viewer). */
+function pictureType(name: string): string {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  return { png: "image/png", gif: "image/gif", webp: "image/webp", heic: "image/heic", heif: "image/heif" }[ext] ?? "image/jpeg";
+}
+
 /** The files sent with a message. On the home computer a click opens one there. */
 function SentFiles({ e, homeComputer }: { e: Extract<BotEvent, { kind: "user_message" }>; homeComputer: boolean }) {
-  const { send } = useApp();
+  const { send, toast } = useApp();
   const photos = e.files.filter((f) => f.thumb);
+  // A phone shows a photo full screen: its small picture at once, then the
+  // original from the home computer; Save or share hands it to the phone.
+  const device = deviceBridge(window);
+  const [big, setBig] = useState<{ id: string; name: string; thumb: string; full: string | null; failed: boolean } | null>(null);
+  const showBig = (f: (typeof photos)[number]) => {
+    if (!device?.chatFile || !f.thumb) return;
+    setBig({ id: f.id, name: f.name, thumb: f.thumb, full: null, failed: false });
+    device.chatFile(e.bot, e.seq, f.id, f.name).then(
+      (b64) => setBig((b) => (b && b.id === f.id ? { ...b, full: `data:${pictureType(f.name)};base64,${b64}` } : b)),
+      () => setBig((b) => (b && b.id === f.id ? { ...b, failed: true } : b)),
+    );
+  };
   return (
     <div className="msg-files">
       {photos.map((f) => (
@@ -220,11 +239,24 @@ function SentFiles({ e, homeComputer }: { e: Extract<BotEvent, { kind: "user_mes
           type="button"
           className="msg-photo"
           title={homeComputer ? `Open ${f.name} on the home computer` : f.name}
-          onClick={homeComputer ? () => send({ type: "open_file", bot: e.bot, seq: e.seq, id: f.id }) : undefined}
+          onClick={homeComputer ? () => send({ type: "open_file", bot: e.bot, seq: e.seq, id: f.id }) : device?.chatFile ? () => showBig(f) : undefined}
         >
           <img src={f.thumb} alt={f.name} loading="lazy" />
         </button>
       ))}
+      {big ? (
+        <PictureViewer
+          src={big.full ?? big.thumb}
+          alt={big.name}
+          onClose={() => setBig(null)}
+          note={big.full ? undefined : big.failed ? "The full photo couldn't be fetched: this is its preview." : "Getting the full photo…"}
+          action={
+            big.full && device?.openChatFile
+              ? { label: "Save or share", onClick: () => device.openChatFile?.(e.bot, e.seq, big.id, big.name).catch((err) => toast(String(err), true)) }
+              : undefined
+          }
+        />
+      ) : null}
       {e.files.filter((f) => !f.thumb).map((f) => {
         const kept = f.filed != null ? " · in Records" : "";
         const sub = f.private

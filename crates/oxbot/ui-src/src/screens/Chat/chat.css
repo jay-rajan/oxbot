@@ -363,3 +363,8 @@
 .task-evidence a { color: inherit; text-decoration: underline; }
 .task-revised { margin-top: var(--s-2); font-size: var(--text-sm); color: var(--muted); }
 .task-line { color: var(--muted); }
+
+/* Under a picture: the hint, and a button (a chat photo's Save or share). */
+.picture-foot { display: grid; justify-items: center; gap: var(--s-2); padding-bottom: max(var(--s-3), env(safe-area-inset-bottom)); }
+.picture-action { all: unset; cursor: pointer; min-height: 44px; padding: 0 var(--s-4); border-radius: 99px; background: rgba(255, 255, 255, .16); color: #fff; font-weight: var(--weight-mid); display: inline-flex; align-items: center; }
+.picture-action:active { background: rgba(255, 255, 255, .28); }
