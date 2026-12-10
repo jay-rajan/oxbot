@@ -306,7 +306,8 @@
 /* Idle: a plain microphone in muted ink, like Send before anything's typed.
    Listening: the same red circle as Send, white microphone, in every state
    (a phone keeps a tapped button "hovered", which mustn't grey it). */
-.composer-field .phone-mic { border-radius: 50%; color: var(--muted); }
+/* Room for its pulsing ring (6px), so the ring never covers the words. */
+.composer-field .phone-mic { border-radius: 50%; color: var(--muted); margin-left: var(--s-2); }
 .composer-field .phone-mic.on,
 .composer-field .phone-mic.on:hover:not(:disabled),
 .composer-field .phone-mic.on:active:not(:disabled) { color: var(--accent-ink); background: var(--accent); animation: mic-on 1.4s ease-in-out infinite; }

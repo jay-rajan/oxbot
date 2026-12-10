@@ -48,6 +48,17 @@ export function withWords(before: string, words: string, after: string): string 
 
 type Box = HTMLInputElement | HTMLTextAreaElement | null;
 
+/** Keeps the newest words in sight as they come in: a one-line box
+ *  doesn't scroll by itself when its text is set, so a long sentence ran
+ *  on out of view, under the buttons. */
+function followWords(el: Box): void {
+  requestAnimationFrame(() => {
+    if (!el) return;
+    if (el instanceof HTMLTextAreaElement) el.scrollTop = el.scrollHeight;
+    else el.scrollLeft = el.scrollWidth;
+  });
+}
+
 /** The microphone for a box whose text is `value` (`set` changes it). */
 export function usePhoneMic(app: Pick<App, "toast">, value: string, set: (text: string) => void, box: () => Box) {
   const speech: SpeechBridge | undefined = deviceBridge(window)?.speech;
@@ -112,7 +123,10 @@ export function usePhoneMic(app: Pick<App, "toast">, value: string, set: (text: 
           .listen((h) => {
             if ((h.event === "partial" || h.event === "final") && h.text !== undefined) {
               heard = h.text;
-              if (on.current) latest.current.set(withWords(before, withWords(said, heard, ""), after));
+              if (on.current) {
+                latest.current.set(withWords(before, withWords(said, heard, ""), after));
+                followWords(box());
+              }
             } else if (h.event === "end") {
               done();
             }
