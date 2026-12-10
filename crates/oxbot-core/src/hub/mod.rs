@@ -379,6 +379,9 @@ pub struct Hub {
     /// Whether the page was last told the `OpenRouter` account's privacy
     /// settings rule out the free models.
     data_policy_shown: std::sync::atomic::AtomicBool,
+    /// oxbot is stopping: turns it cuts short weren't stopped by anyone
+    /// (a task plan stays running, to go on after the restart).
+    stopping: std::sync::atomic::AtomicBool,
     /// When stored loop results were last swept (ms since the epoch).
     context_swept: std::sync::atomic::AtomicI64,
     /// When Settings → Activity's old rows were last deleted.
@@ -508,6 +511,7 @@ impl Hub {
                 .map(|parts| looped::build_engine(parts, &store, &config, me.clone())),
             codex: std::sync::OnceLock::new(),
             data_policy_shown: std::sync::atomic::AtomicBool::new(false),
+            stopping: std::sync::atomic::AtomicBool::new(false),
             context_swept: std::sync::atomic::AtomicI64::new(0),
             net_pruned: std::sync::atomic::AtomicI64::new(0),
             store,

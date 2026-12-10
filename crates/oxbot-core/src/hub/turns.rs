@@ -835,6 +835,7 @@ impl Hub {
     /// Stops every session, Codex's processes and the browser (sign-ins
     /// stay).
     pub async fn shutdown(&self) {
+        self.stopping.store(true, std::sync::atomic::Ordering::SeqCst);
         let runtimes: Vec<_> = self.runtimes.lock().await.drain().collect();
         for (_, runtime) in runtimes {
             runtime.session.shutdown().await;

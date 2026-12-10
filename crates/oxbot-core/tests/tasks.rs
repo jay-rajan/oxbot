@@ -350,3 +350,44 @@ async fn without_task_plans_a_bot_has_no_task_tools() {
     );
     hub.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_submit_step_isnt_done_until_its_action_ran() {
+    if codex().await.is_none() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let (hub, fake) = hub(
+        tmp.path(),
+        vec![
+            call(
+                "start_task",
+                json!({"title": "Test order", "steps": [
+                    {"kind": "act", "text": "Submit the order form"},
+                    {"kind": "check", "text": "See the response"},
+                ]}),
+            ),
+            // Claims it with a page, without submitting: refused.
+            call(
+                "step_done",
+                json!({"note": "Form filled", "url": "https://httpbin.org/forms/post"}),
+            ),
+        ],
+    )
+    .await;
+    let mut updates = hub.subscribe();
+    hub.send("claims", "submit the test order", Some("Jay"))
+        .await
+        .unwrap();
+    let waiting = task_when(&mut updates, |t| t.status == TaskStatus::WaitingPerson).await;
+    assert_eq!(waiting.current, Some(1));
+    assert_eq!(waiting.steps[0].state, StepState::Doing);
+    assert!(
+        fake.heard()
+            .iter()
+            .any(|r| r.contains("its action hasn't run")),
+        "{:?}",
+        fake.heard()
+    );
+    hub.shutdown().await;
+}

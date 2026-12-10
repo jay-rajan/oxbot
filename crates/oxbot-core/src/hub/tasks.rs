@@ -125,6 +125,28 @@ fn read_steps(args: &Value, first: u32) -> Result<Vec<TaskStep>, String> {
     Ok(steps)
 }
 
+/// Whether a step's note says it wasn't done ("couldn't", "requires your
+/// approval"): such a step failed, it isn't done.
+fn says_not_done(note: &str) -> bool {
+    let n = note.to_lowercase();
+    [
+        "could not",
+        "couldn't",
+        "cannot",
+        "can't",
+        "not completed",
+        "wasn't completed",
+        "unable to",
+        "not submitted",
+        "requires your approval",
+        "requires user approval",
+        "needs your approval",
+        "failed to",
+    ]
+    .iter()
+    .any(|w| n.contains(w))
+}
+
 /// The task as the bot reads it: every step, the one it's on marked.
 #[must_use]
 pub(super) fn render(task: &TaskView) -> String {
@@ -435,16 +457,18 @@ impl Hub {
             _ => return Err(format!("Step {} isn't open.", step.n)),
         }
         if step.kind == StepKind::Act && step.attempted_ms.is_none() {
-            // Not marked attempted: its action never ran through oxbot's
-            // gate (or this is a home that just turned task plans on).
-            let has_page = !tools::text_arg(args, "page").trim().is_empty()
-                || !tools::text_arg(args, "url").trim().is_empty();
-            if !has_page {
-                return Err(
-                    "This step changes something outside: do its action first (the person is asked), then mark it done with the page that shows it went through."
-                        .to_owned(),
-                );
-            }
+            // Its action never ran through oxbot's gate with the person's
+            // OK: it isn't done, whatever the page says.
+            return Err(
+                "This step changes something outside, and its action hasn't run: do it yourself on the page (click the button; the person is asked first), then call step_done. If it can't be done, call step_failed."
+                    .to_owned(),
+            );
+        }
+        if says_not_done(tools::text_arg(args, "note")) {
+            return Err(
+                "Your note says it wasn't done. Call step_failed with why, or change the plan with revise_plan."
+                    .to_owned(),
+            );
         }
         let needs_page = matches!(step.kind, StepKind::Act | StepKind::Check);
         let evidence = self.evidence(bot, args, needs_page)?;
@@ -667,6 +691,11 @@ impl Hub {
         quiet: bool,
         seq: u64,
     ) -> bool {
+        // Cut short by oxbot stopping: the task stays running and goes on
+        // after the restart.
+        if self.stopping.load(std::sync::atomic::Ordering::SeqCst) {
+            return false;
+        }
         let Some(mut task) = self.open_task_of(bot) else {
             return false;
         };
@@ -728,12 +757,15 @@ impl Hub {
         if !self.config.task_plans {
             return;
         }
+        // Only tasks left from before this start: one a bot starts now is
+        // its own turn's.
+        let started = crate::store::now_ms_pub();
         let hub = Arc::downgrade(self);
         tokio::spawn(async move {
             tokio::time::sleep(RESUME_AFTER).await;
             let Some(hub) = hub.upgrade() else { return };
             for task in hub.store.open_tasks().unwrap_or_default() {
-                if task.view.status == TaskStatus::Running {
+                if task.view.status == TaskStatus::Running && task.view.updated_ms < started {
                     hub.go_on_with(task, "oxbot restarted while you were on it");
                 }
             }
@@ -861,6 +893,13 @@ mod tests {
         assert_eq!(steps[1].kind, StepKind::Act);
         let bad = serde_json::json!({"steps": [{"kind": "maybe", "text": "Pay"}]});
         assert!(read_steps(&bad, 1).unwrap_err().contains("needs a kind"));
+    }
+
+    #[test]
+    fn a_note_that_says_it_failed_isnt_done() {
+        assert!(says_not_done("Submission requires user approval/sign-in."));
+        assert!(says_not_done("Form submission could not be completed"));
+        assert!(!says_not_done("Confirmation CLM-20931"));
     }
 
     #[test]
