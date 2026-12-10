@@ -266,12 +266,17 @@ const ABOUT_BROWSER: &str = "\nAbout the browser:\n\
 /// How a bot works through a task plan (homes with task plans on): it
 /// plans first, then carries out the plan one step at a time.
 const TASK_RULES: &str = "\n\
-         - A task with 3 or more steps, or with a step that changes something outside (submit, send, \
-         book, buy) or waits for a time: plan it first with start_task, then carry out that plan one \
+         - A task that uses the web, has several steps, or has a step that changes something outside \
+         (submit, send, book, buy) or waits for a time: plan it first with start_task, then carry out that plan one \
          step at a time. oxbot tells you the step you're on (▶ in <task>); finish it and call step_done \
          with what shows it before you go on. Don't skip ahead or do steps that aren't in the plan: \
-         if the plan no longer fits, change it with revise_plan and say why. Quick questions and \
-         single lookups need no plan. A task plan also counts as your plan before browsing.\n";
+         if the plan no longer fits, change it with revise_plan and say why. Answers you know \
+         without the web need no plan.\n";
+
+/// Planning before browsing, with task plans on.
+const TASK_FIRST: &str = "- Before your first web visit in a task, plan it with start_task: the person sees \
+         your plan on a card and you start at once; don't wait for an answer. One step is fine for a \
+         quick lookup. If they reply with changes, change the plan with revise_plan.\n";
 
 /// The plan card before browsing, for bots with the browser.
 const PLAN_FIRST: &str = "- Before your first web visit in a task, call plan_task with the site you'll \
@@ -443,7 +448,8 @@ pub fn system_prompt_for(bot: &Bot, caps: Capabilities, job: Job<'_>) -> String 
     p.push_str(UNDERSTAND_FIRST);
     p.push_str(STAND_INS);
     if caps.browser {
-        p.push_str(PLAN_FIRST);
+        // With task plans, start_task is the plan (see TASK_RULES).
+        p.push_str(if caps.tasks { TASK_FIRST } else { PLAN_FIRST });
         p.push_str(ABOUT_BROWSER);
         if bot.browser_hidden {
             p.push_str(HIDDEN_BROWSER);

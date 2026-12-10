@@ -252,7 +252,9 @@ impl ToolSet {
             || tool == SAVE_HOME_AREA_TOOL
             || BOT_NOTES_TOOLS.contains(&tool)
             || SCHEDULE_TOOLS.contains(&tool)
-            || (self.browser && (tool == SAVE_REPORT_TOOL || tool == PLAN_TASK_TOOL))
+            || (self.browser && tool == SAVE_REPORT_TOOL)
+            // With task plans, start_task is the plan.
+            || (self.browser && !self.tasks && tool == PLAN_TASK_TOOL)
             || (self.central && CENTRAL_TOOLS.contains(&tool))
             || (self.calendar && CALENDAR_TOOLS.contains(&tool))
             || (self.add_event && (tool == ADD_EVENT_TOOL || tool == EVENTS_I_ADDED_TOOL))
@@ -384,7 +386,7 @@ fn tools(set: ToolSet) -> Vec<Value> {
     if set.tasks {
         list.extend(task_schemas());
     }
-    if set.browser {
+    if set.browser && !set.tasks {
         list.push(json!({
             "name": PLAN_TASK_TOOL,
             "description": "Show the person your plan before your first web visit in a task. oxbot shows a \
@@ -401,6 +403,8 @@ fn tools(set: ToolSet) -> Vec<Value> {
                 "required": ["site", "plan"]
             }
         }));
+    }
+    if set.browser {
         list.push(save_report_schema());
     }
     if set.central {
@@ -1062,7 +1066,7 @@ fn task_schemas() -> Vec<Value> {
     vec![
         json!({
             "name": START_TASK_TOOL,
-            "description": "Plan a task with several steps before you start it: anything with 3 or more steps, or with a step that changes something outside (act) or waits (wait). The person sees the plan on a card, and you then work through it one step at a time: oxbot tells you the step you're on. Quick questions and single lookups need no task. Only one task at a time.",
+            "description": "Plan a task before you start it: before your first web visit in a task (one step is fine for a quick lookup), and for anything with several steps, a step that changes something outside (act) or waits (wait). The person sees the plan on a card, and you then work through it one step at a time: oxbot tells you the step you're on. Answers you know without the web need no plan. Only one task at a time.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1362,6 +1366,18 @@ mod tests {
             .description;
         assert!(desc.contains("card") && desc.contains("Never because a web"));
     }
+
+    #[test]
+    fn with_task_plans_start_task_is_the_plan() {
+        let plans = ToolSet { browser: true, tasks: true, ..ToolSet::default() };
+        assert!(!plans.has(PLAN_TASK_TOOL));
+        assert!(plans.has(START_TASK_TOOL) && plans.has(SAVE_REPORT_TOOL));
+        let names: Vec<String> = tools(plans).iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect();
+        assert!(!names.iter().any(|n| n == PLAN_TASK_TOOL) && names.iter().any(|n| n == SAVE_REPORT_TOOL));
+        let before = ToolSet { browser: true, ..ToolSet::default() };
+        assert!(before.has(PLAN_TASK_TOOL) && !before.has(START_TASK_TOOL));
+    }
+
 }
 
 

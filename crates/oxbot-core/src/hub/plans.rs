@@ -41,6 +41,10 @@ pub(super) const PLAN_FIRST: &str = "Not yet: before your first web visit in a t
      know what it needs (the place, dates, who it's for; ask the person one short question if \
      something is missing), then call plan_task with the site, the place and your plan.";
 
+/// What a bot is told when it browses before planning, with task plans on.
+pub(super) const TASK_FIRST: &str = "Not yet: plan this task first with start_task (the person sees \
+     your plan on a card; one step is fine for a quick lookup), then go ahead.";
+
 /// What a bot is told once the person pressed Stop on its plan.
 pub(super) const PLAN_STOPPED: &str = "The person pressed Stop on your plan. Don't browse; ask \
      them in a line what they'd like instead, and stop.";
@@ -101,7 +105,20 @@ impl Hub {
         if runtime.plan_stopped {
             return Some(Decision::Deny(PLAN_STOPPED.to_owned()));
         }
-        if runtime.plan_ok || runtime.origin.entry == Entry::Schedule {
+        if runtime.origin.entry == Entry::Schedule {
+            return None;
+        }
+        // Task plans on: a task's plan is its card, so every task that
+        // browses has one (an open task; a plan shown earlier isn't enough).
+        if self.task_plans_on() {
+            drop(runtimes);
+            return if self.open_task_of(bot).is_some() {
+                None
+            } else {
+                Some(Decision::Deny(TASK_FIRST.to_owned()))
+            };
+        }
+        if runtime.plan_ok {
             return None;
         }
         Some(Decision::Deny(PLAN_FIRST.to_owned()))
