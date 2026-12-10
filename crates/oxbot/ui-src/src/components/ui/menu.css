@@ -27,3 +27,29 @@
 .menu-item[aria-expanded]::after { content: "›"; margin-left: auto; color: var(--muted); transition: transform var(--fast) var(--ease); }
 .menu-item[aria-expanded="true"]::after { transform: rotate(90deg); }
 .menu-rule { border: 0; border-top: 1px solid var(--line); margin: var(--s-1) var(--s-2); }
+
+/* A phone's long-press menu: a sheet from the bottom, as phones' own (the
+   bot at the top, big rows, Move to as a second page), over a dimmed page.
+   Drag it down by its top to close it. */
+.sheet-scrim { position: fixed; inset: 0; z-index: 6; background: var(--scrim); animation: fade-in var(--page) var(--ease); }
+.menu-pop.menu-sheet {
+  left: 0; right: 0; bottom: 0; top: auto; min-width: 0; max-width: none; width: 100%;
+  max-height: calc(var(--usable-h, 100dvh) - 80px);
+  padding: 0 var(--s-2) max(var(--s-3), env(safe-area-inset-bottom));
+  border-radius: var(--r-lg) var(--r-lg) 0 0; gap: 0;
+  animation: sheet-up var(--page) var(--ease);
+  transition: transform var(--fast) var(--ease);
+}
+.menu-sheet .sheet-head { display: grid; justify-items: center; gap: var(--s-2); padding: 6px var(--s-2) var(--s-2); touch-action: none; border-bottom: 1px solid var(--line); margin-bottom: var(--s-1); }
+.menu-sheet .sheet-grab { width: 36px; height: 5px; border-radius: 99px; background: var(--line-strong); }
+.menu-sheet .sheet-who { display: flex; align-items: center; gap: var(--s-2); justify-self: start; font-size: var(--text-md); min-height: 40px; }
+.menu-sheet .sheet-face { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--tint); background: color-mix(in srgb, var(--tint) 14%, var(--surface)); }
+.menu-sheet .sheet-face svg { width: 22px; height: 22px; }
+.menu-sheet .sheet-back { all: unset; cursor: pointer; justify-self: start; display: flex; align-items: center; gap: var(--s-2); min-height: 40px; font-weight: var(--weight-bold); }
+.menu-sheet .sheet-back svg { width: 22px; height: 22px; }
+.menu-sheet .menu-item { min-height: 52px; padding-left: var(--s-3); font-size: var(--text-md); }
+.menu-sheet .menu-item.sub { padding-left: var(--s-5); }
+.menu-sheet .menu-item[aria-expanded]::after { content: "›"; transform: none; }
+/* On touch, a row shades only while pressed (a tap leaves a "hover"). */
+.menu-sheet .menu-item:hover, .menu-sheet .menu-item:focus-visible { background: transparent; }
+.menu-sheet .menu-item:active { background: var(--sunken); }

@@ -94,10 +94,12 @@ export function Sidebar() {
     const pending = s.ui.pendingSelect;
     const want = [pending, s.ui.current, keep.get("oxbot.bot"), HOME_LEADS[0].id, ids[0]].find(known);
     if (want && want !== s.ui.current && (!pending || want === pending)) {
-      dispatch(local("ui/select", { bot: want }));
+      // The app's own pick: a phone stays on its tiles (a bot just made,
+      // `pending`, opens).
+      dispatch(local("ui/select", { bot: want, quiet: !pending }));
       // A Home view open last time, with its bot, opens again.
       const home = HOME_LEADS.find((h) => h.page === lastPage.current && h.id === want);
-      if (home && !pending) dispatch(local("ui/page", { page: home.page }));
+      if (home && !pending) dispatch(local("ui/page", { page: home.page, quiet: true }));
     }
     if (want) {
       // From now on, each view is remembered as it's opened.
@@ -245,7 +247,7 @@ export function Sidebar() {
                   <path d="M12 8C10.5 4.5 6.5 4.2 6.5 6.4 6.5 8 9.5 8 12 8zM12 8c1.5-3.5 5.5-3.8 5.5-1.6C17.5 8 14.5 8 12 8z" />
                 </svg>
               </span>
-              <span>Explore bots</span>
+              <span>Explore</span>
             </button>
             <IconButton
               className="new-bot"
@@ -350,7 +352,7 @@ export function Sidebar() {
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round"><path d="M12 3.5l2.2 5.3 5.3 2.2-5.3 2.2L12 18.5l-2.2-5.3L4.5 11l5.3-2.2z" /></svg>
           </span>
           <span className="explore-text">
-            <span className="explore-title">Explore bots</span>
+            <span className="explore-title">Explore</span>
             <span className="explore-sub">Trips, study plans, meals and more</span>
           </span>
           <ChevronIcon />

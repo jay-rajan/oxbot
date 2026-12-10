@@ -76,3 +76,11 @@
     right: env(safe-area-inset-right, 0px);
   }
 }
+
+/* A phone's sheet: a handle at the top to drag it down by (Dialog). */
+.dlg-grab { display: none; }
+@media (max-width: 600px) {
+  .dlg-grab { display: block; width: 36px; height: 5px; border-radius: 99px; background: var(--line-strong); margin: 6px auto 0; flex: none; }
+  .dlg { transition: transform var(--fast) var(--ease); }
+  .dlg .dlg-head { touch-action: none; }
+}

@@ -64,16 +64,16 @@ export function initTheme() {
   globalThis.addEventListener?.("storage", (e: StorageEvent) => e.key === THEME_KEY && apply());
 }
 
-/** How many tiles across the phone's home screen: 2 (the default) or 3. */
+/** How many tiles across the phone's home screen: 3 (the default) or 2. */
 export type TilesAcross = 2 | 3;
 const TILES_KEY = "oxbot.tilesAcross";
 const TILES_CHANGED = "oxbot:tiles";
 
 export function getTilesAcross(): TilesAcross {
   try {
-    return globalThis.localStorage?.getItem(TILES_KEY) === "3" ? 3 : 2;
+    return globalThis.localStorage?.getItem(TILES_KEY) === "2" ? 2 : 3;
   } catch {
-    return 2;
+    return 3;
   }
 }
 
@@ -91,3 +91,4 @@ export function onTilesChange(on: () => void): () => void {
   globalThis.addEventListener?.(TILES_CHANGED, on);
   return () => globalThis.removeEventListener?.(TILES_CHANGED, on);
 }
+

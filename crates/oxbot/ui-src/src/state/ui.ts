@@ -81,10 +81,13 @@ export function uiReducer(state: UiState, action: Action): UiState {
       // chat the last one was left on: bots with a page share one mode.
       const fresh = !action.keepPage && bot !== state.current && state.homeMode.view === "chat";
       const homeMode = fresh ? Object.fromEntries(Object.entries(state.homeMode).filter(([k]) => k !== "view")) : state.homeMode;
-      return { ...state, current: bot, pendingSelect: null, sideOpen: false, homeMode, page: action.keepPage ? state.page : pageFor(bot) };
+      // `quiet`: picked by the app (the list came, or the open bot was
+      // deleted), not by a tap: a phone stays where it is (its tiles).
+      const sideOpen = action.quiet ? state.sideOpen : false;
+      return { ...state, current: bot, pendingSelect: null, sideOpen, homeMode, page: action.keepPage ? state.page : pageFor(bot) };
     }
     case "ui/page":
-      return { ...state, page: action.page as UiState["page"], sideOpen: false };
+      return { ...state, page: action.page as UiState["page"], sideOpen: action.quiet ? state.sideOpen : false };
     case "ui/pendingSelect":
       return { ...state, pendingSelect: action.bot as string | null };
     case "ui/open":

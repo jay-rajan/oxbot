@@ -15,12 +15,14 @@ import { botList } from "../../state/bots";
 import { waitingBots } from "../../state/cards";
 import { HOME_LEADS, isUnread } from "../../state/sidebar";
 import { local } from "../../state/store";
+import { useBackCloses } from "../../web/back";
 import { checkItems, type Page, readPage, ymd } from "../BotPage/page";
-import { PREMIUM_BOTS, PREMIUM_BOTS_TAB, premiumNote } from "../Chat/actions";
+import { PREMIUM_BOTS, premiumNote } from "../Chat/actions";
 import { BrandMark } from "./BrandMark";
 import type { MenuFor } from "./BotMenu";
 import { HomeIcon } from "./HomeIcon";
 import { GearIcon, initial } from "./SideButton";
+import { chosenGroups, groupBots, startTemplates, templateKinds } from "../../state/groups";
 import { getTilesAcross, onTilesChange } from "../../theme/theme";
 import "./dashboard.css";
 
@@ -171,15 +173,42 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
     if (!has(st.meals.from, st.meals.to)) send({ type: "home_meals", from: today, to: today });
     send({ type: "groceries" });
     send({ type: "home_notes" });
+    // The templates, for which bots came from which (they group alike).
+    if (st.home.readyBots === null) send({ type: "list_ready_bots" });
     for (const b of Object.values(st.bots.byId)) if (b.view) send({ type: "get_bot_view", bot: b.id });
   }, [open, status, send, store, today]);
 
   const byId = s.bots.byId;
   const homes = HOME_LEADS.filter((h) => h.page === "calendar" || byId[h.id]);
   const isHome = (id: string) => HOME_LEADS.some((h) => h.id === id);
-  const pinned = aiOff ? [] : s.sidebar.pinned.filter((id) => byId[id] && !byId[id].central && !isHome(id));
+  // On the free plan (no AI) only bots with a page work: the family fills it
+  // in itself. Those still show; the others wait for a plan with AI.
+  const usable = (id: string) => !!byId[id] && !byId[id].central && !isHome(id) && (!aiOff || !!byId[id].view);
+  const pinned = s.sidebar.pinned.filter(usable);
   // The Assistant (it leads the bots from the home computer) has no tile.
-  const rest = aiOff ? [] : botList(s.bots).filter((b) => !b.central).map((b) => b.id).filter((id) => !isHome(id) && !pinned.includes(id));
+  // Pinned bots join the Home tiles in Favourites; the rest are grouped by
+  // kind below.
+  const newBot = () => (aiOff ? premiumNote(app, PREMIUM_BOTS) : dispatch(local("ui/open", { dialog: "newBot" })));
+  // Templates open on every plan: on the free one they say which work
+  // without AI.
+  const templates = () => dispatch(local("ui/open", { dialog: "explore" }));
+  // Every + offers the two ways to a new bot: a template, or your own.
+  const [addAt, setAddAt] = useState<{ x: number; y: number } | null>(null);
+  useBackCloses(!!addAt, () => setAddAt(null), "add");
+  const openAdd = (ev: { currentTarget: HTMLElement }) => {
+    const r = ev.currentTarget.getBoundingClientRect();
+    const w = 240;
+    const h = 108;
+    const x = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
+    const below = r.bottom + 6;
+    setAddAt({ x, y: below + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : below });
+  };
+  // A family with few bots of its own: templates to start from, under
+  // Favourites, until they have three.
+  const own = botList(s.bots).filter((b) => !b.central && !isHome(b.id)).length;
+  const starters = own < 3 ? startTemplates(s.home.readyBots, { kids: s.home.people.some((p) => p.role === "kid"), aiOff, most: own === 0 ? 5 : 2 }) : [];
+  const openTemplate = (key: string) => dispatch(local("ui/open", { dialog: "explore", arg: key }));
+  const groups = groupBots(botList(s.bots).filter((b) => usable(b.id) && !pinned.includes(b.id)), templateKinds(s.home.readyBots), chosenGroups(s.home.sections, s.home.placed));
 
   // A long press opens the bot's menu (a phone's right click).
   const press = useRef<{ t: ReturnType<typeof setTimeout>; fired: boolean } | null>(null);
@@ -260,7 +289,8 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
           className="dash-new"
           id="newBot"
           aria-label="New bot"
-          onClick={() => (aiOff ? premiumNote(app, PREMIUM_BOTS) : dispatch(local("ui/open", { dialog: "newBot" })))}
+          aria-haspopup="menu"
+          onClick={openAdd}
         >
           <PlusIcon />
         </button>
@@ -274,7 +304,9 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
           </div>
         ) : null}
       </div>
-      <div className={`tiles across-${across}`}>
+      <section className="dash-group dash-favourites" aria-label="Favourites">
+      <h2 className="dash-group-title">Favourites</h2>
+      <div className={`tiles across-${across} tiles-home`}>
         {homes.map((h) => {
           const unread = byId[h.id] ? isUnread(s.sidebar, h.id) : false;
           return (
@@ -291,32 +323,59 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
           );
         })}
         {pinned.map((id) => botTile(id, true))}
-        {rest.map((id) => botTile(id, false))}
-        <button
-          type="button"
-          className={`tile explore${aiOff ? " locked" : ""}`}
-          id="exploreTile"
-          onClick={() => (aiOff ? premiumNote(app, PREMIUM_BOTS_TAB) : dispatch(local("ui/open", { dialog: "explore" })))}
-        >
-          <span className="tile-bubble">
-            <span className="tile-glance">
-              <span className="explore-gift" aria-hidden="true">
-                <GiftIcon />
-              </span>
-              <span className="tile-words">
-                <span className="tile-line">{aiOff ? "Bots come with Pro" : "Trips, study plans, meals and more"}</span>
-              </span>
-            </span>
-          </span>
-          <span className="tile-foot">
-            <span className="tile-face explore-face" aria-hidden="true">
-              <GiftIcon />
-            </span>
-            <span className="tile-name">Explore bots</span>
-          </span>
-        </button>
       </div>
+      </section>
+      {starters.length ? (
+        <section className="dash-group dash-start" aria-label="Get started">
+          <h2 className="dash-group-title">Get started</h2>
+          <p className="dash-start-lead">Bots do the family's busywork. Start from one of these, or make your own.</p>
+          <div className={`tiles across-${across}`}>
+            {starters.map((t) => (
+              <button key={t.key} type="button" className="tile tile-template" data-template={t.key} onClick={() => openTemplate(t.key)}>
+                <b className="tile-template-name">{t.name}</b>
+                <span className="tile-template-blurb">{t.blurb}</span>
+              </button>
+            ))}
+            <button type="button" className="tile tile-add tile-add-own" id="startOwn" onClick={newBot}>
+              <span className="tile-add-plus" aria-hidden="true">
+                <PlusIcon />
+              </span>
+              <span className="tile-add-label">Create your own</span>
+            </button>
+          </div>
+        </section>
+      ) : null}
+      {groups.map((g) => (
+        <section key={g.title} className="dash-group" aria-label={g.title}>
+          <h2 className="dash-group-title">{g.title}</h2>
+          <div className={`tiles across-${across}`}>
+            {g.ids.map((id) => botTile(id, false))}
+            {/* The end of each kind: make another bot, where the last row has
+                room (never a row of its own; the header's + is always there). */}
+            {g.ids.length % across === 0 ? null : (
+            <button type="button" className="tile tile-add" aria-label={`New bot (${g.title})`} aria-haspopup="menu" onClick={openAdd}>
+              <span className="tile-add-plus" aria-hidden="true">
+                <PlusIcon />
+              </span>
+            </button>
+            )}
+          </div>
+        </section>
+      ))}
       </div>
+      {addAt ? (
+        <>
+          <button type="button" className="add-scrim" aria-label="Close" onClick={() => setAddAt(null)} />
+          <div className="menu-pop add-menu" id="addMenu" role="menu" aria-label="New bot" style={{ left: addAt.x, top: addAt.y }}>
+            <button type="button" className="menu-item" role="menuitem" id="addTemplates" onClick={() => { setAddAt(null); templates(); }}>
+              Bot templates
+            </button>
+            <button type="button" className="menu-item" role="menuitem" id="addOwn" onClick={() => { setAddAt(null); newBot(); }}>
+              Create your own
+            </button>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -333,17 +392,6 @@ function Marks({ needs, unread, pin }: { needs: boolean; unread: boolean; pin: b
       ) : null}
       {needs ? <span className="tile-needs">needs you</span> : unread ? <i className="tile-dot" aria-label="New messages" /> : null}
     </span>
-  );
-}
-
-function GiftIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round">
-      <rect x="3.5" y="8" width="17" height="4" rx="1" />
-      <path d="M5 12v7.5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V12" />
-      <path d="M12 8v12.5" />
-      <path d="M12 8C10.5 4.5 6.5 4.2 6.5 6.4 6.5 8 9.5 8 12 8zM12 8c1.5-3.5 5.5-3.8 5.5-1.6C17.5 8 14.5 8 12 8z" />
-    </svg>
   );
 }
 

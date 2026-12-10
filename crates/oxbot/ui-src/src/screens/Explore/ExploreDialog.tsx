@@ -5,16 +5,16 @@
 // shared with the family; its settings can change who sees it). One the
 // family already has says what it's called now, opens it, offers the
 // ready-made bot's update when it changed, and can be added again.
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { BackIcon, Button, Dialog, DialogForm, DialogFrame, Field, IconButton, Input } from "../../components/ui";
 import type { ReadyBot } from "../../net/protocol";
 import { local } from "../../state/store";
 import { PREMIUM_BOTS, premiumNote } from "../Chat/actions";
-import { addedText, CAPS, KINDS } from "./catalog";
+import { KINDS, kindOfReady } from "../../state/groups";
+import { addedText, CAPS } from "./catalog";
 import "./explore.css";
 
-type Shelf = "All" | (typeof KINDS)[number];
 
 export function ExploreDialog() {
   const { dispatch } = useApp();
@@ -43,7 +43,6 @@ function Explore({ close }: { close: () => void }) {
   const ready = useSel((s) => s.home.readyBots);
   // Before any early return: hooks run the same every time.
   const aiOff = useSel((s) => !!s.home.profile?.ai_off);
-  const [shelf, setShelf] = useState<Shelf>("All");
   const [just, setJust] = useState<string[]>([]);
   const [open, setOpen] = useState<ReadyBot | null>(null);
   // A bot's details slide in from the right; Back slides the list in from the left.
@@ -52,6 +51,17 @@ function Explore({ close }: { close: () => void }) {
     setMove(b ? "push" : "pop");
     setOpen(b);
   };
+  // Opened on one template (the home screen's "Get started"): its details
+  // first, once the list is here; Back shows them all.
+  const arg = useSel((s) => s.ui.dialogArg);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current || !arg || !ready) return;
+    const t = ready.find((b) => b.key === arg);
+    if (!t) return;
+    opened.current = true;
+    setOpen(t);
+  }, [arg, ready]);
   const status = useSel((s) => s.connection.status);
   // A home computer too old to know Explore never answers: say so.
   const [slow, setSlow] = useState(false);
@@ -81,39 +91,35 @@ function Explore({ close }: { close: () => void }) {
     );
   }
 
-  const shown = (ready ?? []).filter((b) => shelf === "All" || b.kind === shelf);
+  // Ready-made bots in sections by kind, as the home screen groups bots.
+  const sections = KINDS.map((k) => [k, (ready ?? []).filter((b) => kindOfReady(b.kind) === k)] as const).filter(([, bots]) => bots.length > 0);
   return (
-    <DialogFrame id="exploreFrame" title="Explore bots" titleId="exTitle" onClose={close} closeId="exClose" className="explore" bodyClassName={move === "pop" ? "explore-body pop" : "explore-body"}>
+    <DialogFrame id="exploreFrame" title="Bot templates" titleId="exTitle" onClose={close} closeId="exClose" className="explore" bodyClassName={move === "pop" ? "explore-body pop" : "explore-body"}>
       <p className="explore-lead">
         {aiOff
-          ? "Ready-made bots for the family. Those marked “Works without AI” keep a page you fill in yourself; the others come with Pro."
-          : "Ready-made bots for the family. Open one to see what it does, make it yours, and add it."}{" "}
+          ? "Templates for the family's bots. Those marked “Works without AI” keep a page you fill in yourself; the others come with Pro."
+          : "Templates for the family's bots. Open one to see what it does, make it yours, and add it."}{" "}
         <button type="button" className="explore-own-link" id="exploreOwnTop" onClick={createOwn}>
           Or create your own ＋
         </button>
       </p>
-      <div className="explore-shelves" role="group" aria-label="Kind">
-        {(["All", ...KINDS] as const).map((k) => (
-          <button key={k} type="button" className="explore-shelf" aria-pressed={shelf === k} onClick={() => setShelf(k)}>
-            {k}
-          </button>
-        ))}
-      </div>
       {ready === null ? (
         <p className="explore-lead">{slow ? "The home computer needs oxbot's latest update to show ready-made bots." : "Getting the bots…"}</p>
       ) : null}
+      {sections.map(([kind, bots]) => (
+      <section key={kind} className="explore-section" aria-label={kind}>
+      <h3 className="explore-section-title">{kind}</h3>
       <ul className="explore-grid">
-        {shown.map((b) => {
+        {bots.map((b) => {
           const added = b.added ?? [];
           const have = added.length > 0 || just.includes(b.key);
           const update = added.some((a) => a.update);
           return (
             <li key={b.key}>
               <button type="button" className="explore-card" data-bot={b.key} onClick={() => show(b)}>
-                <span className="explore-kind">{b.kind}</span>
                 <b className="explore-name">{b.name}</b>
                 <span className="explore-blurb">{b.blurb}</span>
-                {b.view ? <span className="explore-has">Has a {b.view} page</span> : null}
+                {b.view ? <span className="explore-has">{b.view} page</span> : null}
                 {aiOff ? <span className={b.manual ? "explore-free" : "explore-premium"}>{b.manual ? "Works without AI" : "Needs Pro"}</span> : null}
                 {update ? <span className="explore-update">Update available</span> : null}
                 <span className={have ? "explore-go have" : "explore-go"}>{have ? `${addedText(added.map((a) => a.name)) || "Added"} ✓` : "See more ›"}</span>
@@ -121,7 +127,13 @@ function Explore({ close }: { close: () => void }) {
             </li>
           );
         })}
-        {ready !== null ? (
+      </ul>
+      </section>
+      ))}
+      {ready !== null ? (
+      <section className="explore-section" aria-label="Your own">
+      <h3 className="explore-section-title">Your own</h3>
+      <ul className="explore-grid">
           <li>
             <button type="button" className="explore-card explore-own" id="exploreOwn" onClick={createOwn}>
               <span className="explore-plus" aria-hidden="true">
@@ -132,8 +144,9 @@ function Explore({ close }: { close: () => void }) {
               <span className="explore-go">{aiOff ? "Needs Pro" : "Start ›"}</span>
             </button>
           </li>
-        ) : null}
       </ul>
+      </section>
+      ) : null}
     </DialogFrame>
   );
 }
@@ -170,7 +183,7 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
       titleId="exTitle"
       title={
         <>
-          <IconButton label="Back to Explore" id="exBack" className="set-back" onClick={back}>
+          <IconButton label="Back to Bot templates" id="exBack" className="set-back" onClick={back}>
             <BackIcon />
           </IconButton>
           {bot.name}
@@ -237,7 +250,9 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
         <h3>What it does</h3>
         <ul className="explore-list">
           {bot.does.map((d) => (
-            <li key={d}>{d}</li>
+            <li key={d}>
+              <Bold text={d} />
+            </li>
           ))}
         </ul>
       </section>
@@ -264,7 +279,9 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
         <h3>It asks first</h3>
         <ul className="explore-list">
           {bot.asks.map((d) => (
-            <li key={d}>{d}</li>
+            <li key={d}>
+              <Bold text={d} />
+            </li>
           ))}
         </ul>
       </section>
@@ -272,5 +289,22 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
         Once it's added, tell it anything it should know as you chat, or add your own instructions in its Bot settings.
       </p>
     </DialogForm>
+  );
+}
+
+/** A template's line with its **bold** words bold (the catalog's files are
+ *  Markdown), never showing the asterisks. */
+function Bold({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/(\*\*[^*]+\*\*)/).map((part, i) =>
+        part.startsWith("**") && part.endsWith("**") && part.length > 4 ? (
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts in order
+          <b key={i}>{part.slice(2, -2)}</b>
+        ) : (
+          part
+        ),
+      )}
+    </>
   );
 }

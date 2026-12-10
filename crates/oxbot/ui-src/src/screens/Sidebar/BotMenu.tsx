@@ -3,9 +3,14 @@
 // a press elsewhere, Escape, Tab, scrolling the list or resizing closes it.
 // Styled by components/ui/menu.css (its ›, drawn by CSS, turns when the
 // section list is open).
-import { type KeyboardEvent, type MouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, type PointerEvent as RPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useApp, useSel } from "../../app/context";
+import { avatarColor, avatarSvg } from "../../components/brand";
+import { vars } from "../../components/ui";
+import { useBackCloses } from "../../web/back";
+import { usePhone } from "./SideButton";
+import { chosenGroups, KINDS, kindOf, templateKinds } from "../../state/groups";
 import { HOME_LEADS } from "../../state/sidebar";
 import { local } from "../../state/store";
 import type { NameAsk as AskName } from "../Welcome/NameDialog";
@@ -59,10 +64,14 @@ export function BotMenu({
   const byId = useSel((s) => s.bots.byId);
   const sections = useSel((s) => s.home.sections);
   const placed = useSel((s) => s.home.placed);
+  const readyBots = useSel((s) => s.home.readyBots);
   const busyNow = useSel((s) => s.sidebar.busy);
   const settings = useSel((s) => s.connection.settings);
   const pinned = useSel((s) => s.sidebar.pinned);
   const [openSub, setOpenSub] = useState(false);
+  // A phone shows it as a sheet from the bottom (as phones' own long-press
+  // menus): the bot at the top, big rows, Move to as a second page.
+  const phone = usePhone();
   const [armed, setArmed] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const menuFor = at?.for ?? null;
@@ -87,6 +96,12 @@ export function BotMenu({
   }, [gone, close]);
 
   const open = !!at && !gone;
+  // Back closes the sheet (or its second page) first.
+  useBackCloses(open && phone, () => (openSub ? setOpenSub(false) : close()), "botMenu");
+  // A short tap of vibration as it opens, as a phone's long press does.
+  useEffect(() => {
+    if (open && phone) navigator.vibrate?.(12);
+  }, [open, phone]);
   // Escape closes it first (before the phone drawer or a dialog); a press
   // anywhere else, or the window changing, closes it.
   useEffect(() => {
@@ -183,35 +198,38 @@ export function BotMenu({
           });
         }
       }
-      items.push({ label: "Move to section", sub: true, expanded: openSub, act: () => setOpenSub((o) => !o) });
-      if (openSub) {
-        for (const sec of sections)
+      if (!HOME_LEADS.some((h) => h.id === id)) {
+        // The home screen groups bots by kind: Move to files the bot
+        // in this person's own section of that name (made the first time),
+        // so it shows there on every device of theirs; Automatic goes back
+        // to its template's kind, or the one its name suggests.
+        const chosen = chosenGroups(sections, placed)[id];
+        const auto = templateKinds(readyBots)[id] ?? kindOf(b);
+        items.push({ label: "Move to", sub: true, expanded: openSub, act: () => setOpenSub((o) => !o) });
+        if (openSub) {
+          for (const kind of KINDS.filter((k) => k !== "Other"))
+            items.push({
+              label: kind,
+              indent: true,
+              checked: chosen === kind,
+              act: () => {
+                close(true);
+                if (chosen === kind) return;
+                const sec = sections.find((x) => x.name === kind);
+                send(sec ? { type: "move_bot", bot: id, section: sec.id } : { type: "create_section", name: kind, bot: id });
+              },
+            });
           items.push({
-            label: sec.name,
+            label: `Automatic (${auto})`,
             indent: true,
-            checked: placed[id] === sec.id,
+            checked: chosen === undefined,
+            title: "Where its template or its name puts it",
             act: () => {
               close(true);
-              if (placed[id] !== sec.id) send({ type: "move_bot", bot: id, section: sec.id });
+              if (placed[id]) send({ type: "move_bot", bot: id, section: null });
             },
           });
-        items.push({
-          label: "Not in a section",
-          indent: true,
-          checked: !sections.some((s) => s.id === placed[id]),
-          act: () => {
-            close(true);
-            if (placed[id]) send({ type: "move_bot", bot: id, section: null });
-          },
-        });
-        items.push({
-          label: "New section…",
-          indent: true,
-          act: () => {
-            close();
-            askName({ title: "New section", value: "", max: 40, done: (n) => send({ type: "create_section", name: n, bot: id }) });
-          },
-        });
+        }
       }
       // Compare is a developer tool: only the owner, and only with developer tools on.
       if (settings?.owner && settings.dev_tools && !b.central && !b.locked)
@@ -273,6 +291,11 @@ export function BotMenu({
       opened.current = null;
       return;
     }
+    if (phone) {
+      menu.style.left = "";
+      menu.style.top = "";
+      return;
+    }
     const r = menu.getBoundingClientRect();
     menu.style.left = `${Math.max(8, Math.min(at.x, innerWidth - r.width - 8))}px`;
     menu.style.top = `${Math.max(8, Math.min(at.y, innerHeight - r.height - 8))}px`;
@@ -296,10 +319,52 @@ export function BotMenu({
     } else if (ev.key === "Tab") close(true);
   };
 
+  // The sheet: its first page leaves out Move to's choices (they're the
+  // second page), the second shows only them.
+  const sheetItems = phone ? items.filter((it) => (openSub ? it.indent : !it.indent)) : items;
+  const drag = useRef<{ y: number; dy: number } | null>(null);
+  const grab = (ev: RPointerEvent<HTMLDivElement>) => {
+    drag.current = { y: ev.clientY, dy: 0 };
+    ev.currentTarget.setPointerCapture(ev.pointerId);
+  };
+  const pull = (ev: RPointerEvent<HTMLDivElement>) => {
+    if (!drag.current || !ref.current) return;
+    drag.current.dy = Math.max(0, ev.clientY - drag.current.y);
+    ref.current.style.transform = `translateY(${drag.current.dy}px)`;
+  };
+  const letGo = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (ref.current) ref.current.style.transform = "";
+    if (d && d.dy > 80) close();
+  };
+  const botId = menuFor?.bot;
+  const sheetHead = phone && open ? (
+    <div className="sheet-head" onPointerDown={grab} onPointerMove={pull} onPointerUp={letGo} onPointerCancel={letGo}>
+      <span className="sheet-grab" aria-hidden="true" />
+      {openSub ? (
+        <button type="button" className="sheet-back" onClick={(ev) => { ev.stopPropagation(); setOpenSub(false); }} aria-label="Back">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+          <span>Move {who} to</span>
+        </button>
+      ) : (
+        <span className="sheet-who">
+          {botId ? (
+            // biome-ignore lint/security/noDangerouslySetInnerHtml: oxbot's own SVG
+            <span className="sheet-face" style={vars({ tint: avatarColor(botId) })} dangerouslySetInnerHTML={{ __html: avatarSvg(botId, !!byId[botId]?.central) }} />
+          ) : null}
+          <b>{who}</b>
+        </span>
+      )}
+    </div>
+  ) : null;
   return createPortal(
-    <div className="menu-pop" id="botMenu" role="menu" hidden={!open} ref={ref} aria-label={open ? who || "Menu" : undefined} onKeyDown={keyDown}>
+    <>
+    {phone && open ? <div className="sheet-scrim" aria-hidden="true" /> : null}
+    <div className={phone ? "menu-pop menu-sheet" : "menu-pop"} id="botMenu" role="menu" hidden={!open} ref={ref} aria-label={open ? who || "Menu" : undefined} onKeyDown={keyDown}>
+      {sheetHead}
       {open
-        ? items.map((it, n) => {
+        ? sheetItems.map((it, n) => {
             if (it.rule) return <hr key={`rule${n}`} className="menu-rule" role="separator" />;
             const key = `${it.indent ? "sub:" : ""}${it.label}`;
             const isArmed = !!it.confirm && armed === key;
@@ -331,7 +396,8 @@ export function BotMenu({
             );
           })
         : null}
-    </div>,
+    </div>
+    </>,
     document.body,
   );
 }

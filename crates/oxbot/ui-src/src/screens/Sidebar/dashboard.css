@@ -165,3 +165,46 @@
 /* The page runs to the screen's edges (the sidebar's own padding is for a
    wide screen); the tiles keep their margin. */
 .side:has(> .dash) { padding: 0; gap: 0; }
+
+/* Groups: Favourites (Calendar, Meal Plan, Groceries and Records, then the
+   pinned bots), the other bots by kind, then Explore, all the same number
+   across (Settings → Look, 3 by default). Only
+   the last grid keeps the room at the bottom. */
+.tiles { padding-bottom: 0; }
+.tiles.tiles-explore { padding-bottom: calc(var(--s-6) + env(safe-area-inset-bottom)); }
+.dash-group-title {
+  margin: 0; padding: var(--s-4) var(--s-4) 0;
+  font-size: var(--text-sm); font-weight: var(--weight-bold); color: var(--muted);
+  text-transform: none; letter-spacing: 0;
+}
+.dash-group .tiles { padding-top: var(--s-2); }
+.dash-favourites .dash-group-title { padding-top: var(--s-3); }
+
+/* The end of each kind: a quiet + to make another bot. */
+.tile.tile-add { justify-content: center; border-style: dashed; background: transparent; }
+/* The same + as the header's: a grey circle, a thin plus in the button ink. */
+.tile-add-plus { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--sunken); color: var(--btn-ink); }
+.tile-add-plus svg { width: 22px; height: 22px; stroke-width: 1.8; }
+.tile.tile-add:active .tile-add-plus { background: var(--pressed); }
+/* The last group keeps the room at the bottom. */
+.dash-scroll > .dash-group:last-child .tiles { padding-bottom: calc(var(--s-6) + env(safe-area-inset-bottom)); }
+/* + → Bot templates or Create your own, over a clear scrim that closes it. */
+.add-scrim { all: unset; position: fixed; inset: 0; z-index: 6; }
+.add-menu { min-width: 240px; }
+.add-menu .menu-item { padding-left: var(--s-3); min-height: 48px; }
+
+/* Get started (a family with few bots): templates in the templates' own
+   look, grey with a dashed edge, apart from the family's bots. */
+.dash-start-lead { margin: var(--s-1) var(--s-4) 0; color: var(--muted); font-size: var(--text-sm); }
+.tile.tile-template {
+  justify-content: flex-start; align-items: flex-start; text-align: left; gap: 2px;
+  background: var(--sunken); border: 1px dashed var(--line-strong);
+}
+.tile-template-name { font-size: var(--text-sm); line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tile-template-blurb { font-size: var(--text-xs); color: var(--muted); line-height: 1.35; max-height: calc(4 * 1.35em); display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.tile.tile-add-own { flex-direction: column; gap: var(--s-1); }
+.tile-add-label { font-size: var(--text-sm); color: var(--ink); font-weight: var(--weight-mid); }
+
+/* A glance's headline may take two lines ("Nothing planned today" at three
+   across) rather than being cut. */
+.tile-big { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2; }

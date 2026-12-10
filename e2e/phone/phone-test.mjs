@@ -206,7 +206,7 @@ async function testAndroid(phone) {
     const homes = await page.js(`document.querySelectorAll('.tiles .tile.home').length`);
     const tiles = await page.js(`document.querySelectorAll('.tiles .tile').length`);
     if (homes < 1) throw new Error("no Home tiles");
-    if (!(await page.js(`!!document.querySelector('#exploreTile')`))) throw new Error("no Explore bots tile");
+    if (!(await page.js(`!!document.querySelector('#newBot')`))) throw new Error("no + for a new bot");
     return `${homes} Home tiles, ${tiles} tiles in all (${kept.bots} bots kept)`;
   });
 
@@ -264,12 +264,14 @@ async function testAndroid(phone) {
     return `${n} shown`;
   });
 
-  await step("Explore bots opens from its tile, and closes back to the tiles", async () => {
-    await page.js(TAP("#exploreTile"));
-    const n = await page.waitFor(`document.querySelector('#exploreDlg')?.open && document.querySelectorAll('#exploreDlg li').length`, 30_000, "Explore's list");
+  await step("+ offers Bot templates or your own; the templates open, and close back to the tiles", async () => {
+    await page.js(TAP("#newBot"));
+    await page.waitFor(`!!document.querySelector('#addTemplates') && !!document.querySelector('#addOwn')`, 5_000, "the + menu");
+    await page.js(TAP("#addTemplates"));
+    const n = await page.waitFor(`document.querySelector('#exploreDlg')?.open && document.querySelectorAll('#exploreDlg li').length`, 30_000, "the templates");
     await page.js(`document.querySelector('#exploreDlg')?.dispatchEvent(new Event('cancel'))`);
-    await page.waitFor(`!document.querySelector('#exploreDlg')?.open && ${onTiles}`, 5_000, "Explore to close, on the tiles");
-    return `${n} bots`;
+    await page.waitFor(`!document.querySelector('#exploreDlg')?.open && ${onTiles}`, 5_000, "the templates to close, on the tiles");
+    return `${n} templates`;
   });
 
   let bot = "";

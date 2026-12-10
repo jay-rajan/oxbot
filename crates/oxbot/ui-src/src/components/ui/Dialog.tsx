@@ -6,7 +6,7 @@
 // Inside, a DialogForm (or DialogFrame) lays it out: a header with the
 // title and a close button, a body that scrolls, and a footer that stays
 // in view with the buttons.
-import { type FormEvent, forwardRef, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, forwardRef, type PointerEvent as RPointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { cx } from "./cx";
 import { IconButton } from "./Button";
 import { CloseIcon } from "./icons";
@@ -82,8 +82,46 @@ export function Dialog({
       d.removeEventListener("cancel", cancel);
     };
   }, [onClose]);
+  // On a phone it's a sheet: drag it down by its handle or header to close
+  // it, as phones' own sheets do; let go early and it settles back.
+  const drag = useRef<{ y: number; dy: number } | null>(null);
+  const down = (ev: RPointerEvent<HTMLDialogElement>) => {
+    const t = ev.target as HTMLElement;
+    if (!matchMedia("(max-width: 600px)").matches || !t.closest(".dlg-grab, .dlg-head") || t.closest("button, a, input, textarea, select")) return;
+    drag.current = { y: ev.clientY, dy: 0 };
+    ev.currentTarget.setPointerCapture(ev.pointerId);
+    ev.currentTarget.style.transition = "none";
+  };
+  const move = (ev: RPointerEvent<HTMLDialogElement>) => {
+    if (!drag.current) return;
+    drag.current.dy = Math.max(0, ev.clientY - drag.current.y);
+    ev.currentTarget.style.transform = `translateY(${drag.current.dy}px)`;
+  };
+  const up = (ev: RPointerEvent<HTMLDialogElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    const el = ev.currentTarget;
+    el.style.transition = "";
+    if (d.dy > Math.min(140, el.offsetHeight / 4)) {
+      el.style.transform = "";
+      onClose();
+    } else {
+      el.style.transform = "";
+    }
+  };
   return (
-    <dialog id={id} ref={ref} className={cx("dlg", `dlg-${size}`, closing && "closing", className)} aria-labelledby={labelledBy}>
+    <dialog
+      id={id}
+      ref={ref}
+      className={cx("dlg", `dlg-${size}`, closing && "closing", className)}
+      aria-labelledby={labelledBy}
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={up}
+    >
+      <div className="dlg-grab" aria-hidden="true" />
       {open || closing ? children : null}
     </dialog>
   );

@@ -44,8 +44,8 @@ export const STEPS: Step[] = [
     phone: { target: ".phone-tabs", side: false },
   },
   {
-    title: "Explore bots",
-    text: "Ready-made bots for trips, study plans, meals and more. Add one in a tap, then make it your family's own.",
+    title: "Explore",
+    text: "Templates for trips, study plans, meals and more. Pick one, make it your family's own, and add it in a tap.",
     target: "#exploreBtn",
     side: true,
   },
@@ -81,18 +81,12 @@ export const PHONE_STEPS: Step[] = [
   {
     title: "Your bots",
     text: "Each bot's tile shows what it keeps: a tracker's day, a plan's progress, its latest reply. Tap one to open its page; Chat is at the top, and ‹ brings you back here. Long-press to pin it to the top.",
-    target: ".tiles .tile:not(.home):not(.explore)",
+    target: ".tiles .tile:not(.home):not(.tile-add)",
     side: true,
   },
   {
-    title: "Explore bots",
-    text: "Ready-made bots for trips, study plans, meals and more. Add one in a tap, then make it your family's own.",
-    target: "#exploreTile",
-    side: true,
-  },
-  {
-    title: "Make your own",
-    text: "Say what a new bot should do, in your own words, and it's ready.",
+    title: "New bots",
+    text: "Tap + for a new bot: start from a template (trips, study plans, meals and more), or say what it should do in your own words. Each group of bots has a + at its end too.",
     target: "#newBot",
     side: true,
   },

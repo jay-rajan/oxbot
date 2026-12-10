@@ -13,9 +13,6 @@ export const CAPS: Record<string, { label: string; about: string }> = {
   records: { label: "Files in Records", about: "Files documents in the family's Records." },
 };
 
-/** The shelves, in order (the same as the home computer's). */
-export const KINDS = ["School", "Learning", "Home", "Health", "Fun", "Work"] as const;
-
 /** Whether a bot named `name` is already in `names` (any case). */
 /** "Added as Divit's Planner", "Added as A and B", "Added as A, B and 2 more"; "" if none. */
 export function addedText(names: readonly string[]): string {
