@@ -560,7 +560,7 @@ mod tests {
         // Its own instructions say what a robot check means now.
         let prompt = crate::prompt::system_prompt(
             &hub.bot("scout").unwrap(),
-            crate::prompt::Capabilities { browser: true },
+            crate::prompt::Capabilities { browser: true, tasks: false },
         );
         assert!(prompt.contains("Your browser runs hidden"), "{prompt}");
         let ann = hub.person_named("Ann").unwrap();

@@ -41,7 +41,7 @@ use crate::tools::{
 /// oxbot's own tools: their results never taint a session (the same list
 /// every engine uses, [`crate::engine::trust::TRUSTED_HOST_TOOLS`]).
 #[cfg(test)]
-const TRUSTED_TOOLS: [&str; 30] = [
+const TRUSTED_TOOLS: [&str; 36] = [
     LIST_BOTS_TOOL,
     CREATE_BOT_TOOL,
     GIVE_TASK_TOOL,
@@ -72,6 +72,12 @@ const TRUSTED_TOOLS: [&str; 30] = [
     ADD_GROCERIES_TOOL,
     TICK_GROCERIES_TOOL,
     REMOVE_GROCERIES_TOOL,
+    tools::START_TASK_TOOL,
+    tools::STEP_DONE_TOOL,
+    tools::STEP_FAILED_TOOL,
+    tools::STEP_CHECK_TOOL,
+    tools::REVISE_PLAN_TOOL,
+    tools::WAIT_UNTIL_TOOL,
 ];
 
 /// Why a call to tool `name` taints the session (`page`: the page the

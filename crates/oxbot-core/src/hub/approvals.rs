@@ -277,10 +277,16 @@ impl Hub {
                 Ok(Decision::Deny(message))
             }
             Verdict::Ask(ask) => {
+                // A task step whose action may have gone through before a
+                // restart is checked before it runs again (see `tasks`).
+                if let Some(no) = self.task_act_refusal(bot_id) {
+                    return Ok(Decision::Deny(no));
+                }
                 let decision = self
                     .ask_verdict(&bot, ask, request, tab.as_deref(), page.clone())
                     .await?;
                 if matches!(decision, Decision::Allow) {
+                    self.task_action_ran(bot_id);
                     self.pace_visit(&request.tool, &request.input, page_url)
                         .await;
                 }

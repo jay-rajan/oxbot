@@ -55,11 +55,17 @@ impl Hub {
     /// sleeps asks to be woken for it.
     #[must_use]
     pub fn next_scheduled_run(&self) -> Option<i64> {
-        self.store
+        let run = self
+            .store
             .next_active_run(self.schedule_now())
             .unwrap_or_else(|err| {
                 tracing::warn!(%err, "couldn't read the next scheduled run");
                 None
-            })
+            });
+        // A task plan waiting until a time wakes the home too.
+        match (run, self.next_task_wake()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 }

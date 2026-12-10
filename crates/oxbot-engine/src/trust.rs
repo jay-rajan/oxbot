@@ -9,7 +9,7 @@ pub const HOST_TOOL_PREFIX: &str = "mcp__oxbot__";
 /// oxbot's own tools whose text oxbot writes (statuses, refusals, sign-in
 /// results, whether a report was saved, schedules the person approved). The team tools mark the session
 /// themselves when they hand back someone else's text.
-pub const TRUSTED_HOST_TOOLS: [&str; 30] = [
+pub const TRUSTED_HOST_TOOLS: [&str; 36] = [
     "list_bots",
     "create_bot",
     "give_task",
@@ -40,6 +40,12 @@ pub const TRUSTED_HOST_TOOLS: [&str; 30] = [
     "add_groceries",
     "tick_groceries",
     "remove_groceries",
+    "start_task",
+    "step_done",
+    "step_failed",
+    "step_check",
+    "revise_plan",
+    "wait_until",
 ];
 
 /// The loop's own tools whose text oxbot writes or the model wrote

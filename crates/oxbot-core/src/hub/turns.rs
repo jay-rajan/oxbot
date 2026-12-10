@@ -455,7 +455,7 @@ impl Hub {
         bot: &BotId,
         origin: ChainOrigin,
         seq: u64,
-        text: &'static str,
+        text: &str,
     ) -> Result<u64, HubError> {
         let permit = Arc::clone(&self.turns)
             .acquire_owned()
@@ -566,6 +566,11 @@ impl Hub {
         // A bot with a page keeps it in step with the chat: said once in
         // its instructions isn't enough for every model.
         if let Some(line) = crate::prompt::page_reminder(bot, self.week_start()) {
+            notes.push_str("\n\n");
+            notes.push_str(&line);
+        }
+        // Its task plan, the step it's on marked (see `tasks`).
+        if let Some(line) = self.task_line(&bot.id) {
             notes.push_str("\n\n");
             notes.push_str(&line);
         }

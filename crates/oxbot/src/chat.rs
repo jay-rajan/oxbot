@@ -169,6 +169,7 @@ impl View {
                 println!("   · Ended on: {title} ({url}); see the picture in the oxbot app");
             }
             EventKind::Note { text } => println!("   · {text}"),
+            EventKind::Task { title, steps, .. } => println!("   · Plan: {title} ({steps} steps)"),
             EventKind::Error { message } => println!("   ! {message}"),
             // Only practice runs have these, never a chat.
             EventKind::DryRun {
@@ -306,6 +307,7 @@ impl View {
             | ServerMsg::HomeSaved { .. }
             | ServerMsg::HomeChanged
             | ServerMsg::BotViewChanged { .. }
+            | ServerMsg::TaskChanged { .. }
             | ServerMsg::Profile(_)
             | ServerMsg::Memory { .. }
             | ServerMsg::FamilyMemory { .. }

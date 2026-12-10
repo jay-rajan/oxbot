@@ -494,6 +494,13 @@ fn decide_oxbot_tool(tool: &str, input: &Value) -> Option<Verdict> {
         // These two ask on their own cards (see `Hub::plan_task`).
         PLAN_TASK_TOOL,
         SAVE_HOME_AREA_TOOL,
+        // Task plans: oxbot's own record of the bot's steps.
+        tools::START_TASK_TOOL,
+        tools::STEP_DONE_TOOL,
+        tools::STEP_FAILED_TOOL,
+        tools::STEP_CHECK_TOOL,
+        tools::REVISE_PLAN_TOOL,
+        tools::WAIT_UNTIL_TOOL,
     ];
     // The calendar tools: every change can be undone, and a deleted event
     // stays in Recently deleted (see `Hub::calendar_tool`). The notes

@@ -52,6 +52,7 @@ impl Hub {
             lists: matches!(self.page_kind(&bot).as_deref(), Some("list" | "plan")),
             logs: self.page_kind(&bot).as_deref() == Some("log"),
             plans: self.page_kind(&bot).as_deref() == Some("plan"),
+            tasks: self.config.task_plans,
         };
         let HostToolCall { name, args, reply } = call;
         let name = name
@@ -127,6 +128,7 @@ impl Hub {
                 self.request_sign_in(bot, &text("url"), &text("why"), for_them)
                     .await
             }
+            t if tools::TASK_TOOLS.contains(&t) => self.task_tool(bot, t, args).await,
             tools::PLAN_TASK_TOOL => {
                 self.plan_task(bot, &text("site"), &text("place"), &text("plan"))
                     .await

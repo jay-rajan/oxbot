@@ -531,6 +531,16 @@ fn local_date(utc_ms: i64, zone: &dyn Zone) -> NaiveDate {
     DateTime::from_timestamp_millis(local).map_or(NaiveDate::MIN, |t| t.naive_utc().date())
 }
 
+/// When `text` (`YYYY-MM-DDTHH:MM`, the home's time) is, in ms since the
+/// Unix epoch: for a task that waits until then (see `hub::tasks`).
+///
+/// # Errors
+/// Says what's wrong with the text.
+pub fn local_at_ms(text: &str, zone: &dyn Zone) -> Result<i64, String> {
+    let (date, time) = parse_at(text).map_err(|e| e.0)?;
+    Ok(instant(zone, date.and_time(time)))
+}
+
 /// When the wall in `zone` shows `local`: the first time if it shows it
 /// twice, and as late as the jump if the clocks skip it.
 fn instant(zone: &dyn Zone, local: NaiveDateTime) -> i64 {

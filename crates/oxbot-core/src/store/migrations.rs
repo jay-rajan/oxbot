@@ -711,6 +711,27 @@ pub(super) const MIGRATIONS: &[Step] = &[
            SET detail = json_remove(detail, '$.model', '$.tokens_in', '$.tokens_out'),
                label = CASE WHEN kind = 'ai' THEN 'asked the AI' ELSE label END;",
     ),
+    // 41: task plans: a bot's multi-step task and each step's state, so it
+    // goes on after a restart (see `hub::tasks`). Steps are JSON: a task has
+    // a handful, and they change together.
+    Step::Sql(
+        "CREATE TABLE IF NOT EXISTS tasks (
+            id           TEXT    PRIMARY KEY,
+            bot          TEXT    NOT NULL,
+            title        TEXT    NOT NULL,
+            status       TEXT    NOT NULL,          -- running | waiting_person | waiting_time | done | failed | stopped
+            origin       TEXT    NOT NULL DEFAULT '{}', -- who started it, as JSON (the turn's origin)
+            steps        TEXT    NOT NULL DEFAULT '[]', -- [TaskStep] as JSON
+            current      INTEGER,                   -- the step it's on (TaskStep.n)
+            revised      TEXT,                      -- why the plan last changed
+            revision     INTEGER NOT NULL DEFAULT 0,
+            resume_at_ms INTEGER,                   -- waiting_time: when it goes on
+            resumes      INTEGER NOT NULL DEFAULT 0, -- restarts it went on after, without progress
+            created_ms   INTEGER NOT NULL,
+            updated_ms   INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS tasks_bot ON tasks (bot, status);",
+    ),
 ];
 
 /// Migration 29. Skipped if the column is already there (a database

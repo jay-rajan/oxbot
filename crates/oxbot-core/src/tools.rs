@@ -46,6 +46,27 @@ pub const DELETE_SCHEDULE_TOOL: &str = "delete_schedule";
 pub const PLAN_TASK_TOOL: &str = "plan_task";
 /// Saves the home's area for every bot (after the owner's OK on a card).
 pub const SAVE_HOME_AREA_TOOL: &str = "save_home_area";
+/// Starts a task plan: the steps, which oxbot then holds the bot to.
+pub const START_TASK_TOOL: &str = "start_task";
+/// Marks the task's current step done, with what shows it.
+pub const STEP_DONE_TOOL: &str = "step_done";
+/// Marks the task's current step failed.
+pub const STEP_FAILED_TOOL: &str = "step_failed";
+/// Says whether an action that ran before a restart went through.
+pub const STEP_CHECK_TOOL: &str = "step_check";
+/// Changes the task's plan, saying why.
+pub const REVISE_PLAN_TOOL: &str = "revise_plan";
+/// The task waits until a time, then goes on.
+pub const WAIT_UNTIL_TOOL: &str = "wait_until";
+/// The task plan tools (homes with task plans on).
+pub const TASK_TOOLS: &[&str] = &[
+    START_TASK_TOOL,
+    STEP_DONE_TOOL,
+    STEP_FAILED_TOOL,
+    STEP_CHECK_TOOL,
+    REVISE_PLAN_TOOL,
+    WAIT_UNTIL_TOOL,
+];
 /// Saves a short fact to the bot's own notes (every bot).
 pub const REMEMBER_TOOL: &str = "remember";
 /// Removes one of the bot's notes (every bot).
@@ -199,6 +220,8 @@ pub struct ToolSet {
     pub logs: bool,
     /// Its page is kept as a plan: the plan tools.
     pub plans: bool,
+    /// Task plans are on in this home: the task tools.
+    pub tasks: bool,
 }
 
 impl From<crate::engine::HostTools> for ToolSet {
@@ -216,6 +239,7 @@ impl From<crate::engine::HostTools> for ToolSet {
             lists: tools.lists,
             logs: tools.logs,
             plans: tools.plans,
+            tasks: tools.tasks,
         }
     }
 }
@@ -240,6 +264,7 @@ impl ToolSet {
             || (self.lists && LIST_TOOLS.contains(&tool))
             || (self.logs && LOG_TOOLS.contains(&tool))
             || (self.plans && PLAN_TOOLS.contains(&tool))
+            || (self.tasks && TASK_TOOLS.contains(&tool))
     }
 }
 
@@ -356,6 +381,9 @@ fn tools(set: ToolSet) -> Vec<Value> {
     }
     list.push(home_area_schema());
     list.extend(bot_notes_schemas());
+    if set.tasks {
+        list.extend(task_schemas());
+    }
     if set.browser {
         list.push(json!({
             "name": PLAN_TASK_TOOL,
@@ -789,13 +817,15 @@ fn missing_argument(tool: &str, arguments: &Value) -> Option<&'static str> {
         SAVE_REPORT_TOOL => &["title", "summary", "markdown"],
         SCHEDULE_TASK_TOOL => &["task"],
         PLAN_TASK_TOOL => &["site", "plan"],
+        STEP_FAILED_TOOL | REVISE_PLAN_TOOL => &["why"],
+        WAIT_UNTIL_TOOL => &["at"],
         SAVE_HOME_AREA_TOOL => &["area"],
-        REMEMBER_TOOL => &["note"],
+        REMEMBER_TOOL | STEP_CHECK_TOOL => &["note"],
         CALENDAR_EVENTS_TOOL | LOG_GET_TOOL => &["from", "to"],
         ADD_EVENT_TOOL | CHANGE_EVENT_TOOL => &["title", "starts"],
         DOC_ADD_TOOL => &["id", "title"],
         DOC_READ_TOOL | DOC_REMOVE_TOOL => &["id"],
-        LIST_ADD_TOOL => &["title"],
+        LIST_ADD_TOOL | START_TASK_TOOL => &["title"],
         LOG_ADD_TOOL => &["at", "title"],
         PLAN_ADD_TOOL => &["day", "title"],
         _ => &[],
@@ -1011,6 +1041,100 @@ fn plan_schemas() -> Vec<Value> {
     ]
 }
 
+/// The task plan tools as models see them.
+fn task_schemas() -> Vec<Value> {
+    let steps = json!({
+        "type": "array",
+        "description": "The steps in order, 3 to 9.",
+        "items": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": ["do", "act", "ask", "wait", "check"],
+                    "description": "do: nothing outside changes (read, search, work out, fill in without sending). act: something outside changes (submit, send, book, buy); the person is asked first. ask: needs the person (a question, a document, a choice). wait: until a time. check: confirm something happened (a confirmation, a status)."
+                },
+                "text": { "type": "string", "description": "The step, one short line, e.g. \"Find the claim form on the insurer's site\"." }
+            },
+            "required": ["kind", "text"]
+        }
+    });
+    vec![
+        json!({
+            "name": START_TASK_TOOL,
+            "description": "Plan a task with several steps before you start it: anything with 3 or more steps, or with a step that changes something outside (act) or waits (wait). The person sees the plan on a card, and you then work through it one step at a time: oxbot tells you the step you're on. Quick questions and single lookups need no task. Only one task at a time.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string", "description": "What it's for, a few words, e.g. \"Dental claim for the March cleaning\"." },
+                    "steps": steps
+                },
+                "required": ["title", "steps"]
+            }
+        }),
+        json!({
+            "name": STEP_DONE_TOOL,
+            "description": "Mark the step you're on done, with what shows it, and get the next one. Only the current step; to do steps in another order, change the plan with revise_plan. A check or act step needs a page: the stored page (r12) or the address where you saw it done.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "note": { "type": "string", "description": "One line: what you found or did, e.g. \"Total $185.40, paid Mar 3\" or \"Confirmation CLM-20931\"." },
+                    "page": { "type": "string", "description": "The stored page that shows it, e.g. \"r12\"." },
+                    "url": { "type": "string", "description": "The address of the page that shows it (https://…), one you opened in this task." }
+                },
+                "required": ["note"]
+            }
+        }),
+        json!({
+            "name": STEP_FAILED_TOOL,
+            "description": "The step you're on can't be done. The task stops there unless you change the plan with revise_plan. Say why in a line.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "why": { "type": "string", "description": "Why, one line." } },
+                "required": ["why"]
+            }
+        }),
+        json!({
+            "name": STEP_CHECK_TOOL,
+            "description": "After a restart, for a step whose action ran but isn't confirmed: say whether it went through, having looked on the site. Found: the step is done (give the page). Not found: you may do it again.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "found": { "type": "boolean", "description": "It went through." },
+                    "note": { "type": "string", "description": "What you saw, one line." },
+                    "page": { "type": "string", "description": "The stored page that shows it, e.g. \"r12\"." },
+                    "url": { "type": "string", "description": "The address of the page that shows it." }
+                },
+                "required": ["found", "note"]
+            }
+        }),
+        json!({
+            "name": REVISE_PLAN_TOOL,
+            "description": "Change the plan when it no longer fits (a step isn't possible, a new one is needed). Give every step that's still to do, in order; done steps stay as they are. The person sees why.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "why": { "type": "string", "description": "Why the plan changes, one line." },
+                    "steps": steps
+                },
+                "required": ["why", "steps"]
+            }
+        }),
+        json!({
+            "name": WAIT_UNTIL_TOOL,
+            "description": "For a wait step: the task waits until a time, then you're woken to go on with the next step. Stop working after calling it.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "at": { "type": "string", "description": "When, in the home's time: YYYY-MM-DDTHH:MM." },
+                    "why": { "type": "string", "description": "What it waits for, e.g. \"the insurer takes 5 business days\"." }
+                },
+                "required": ["at"]
+            }
+        }),
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1028,6 +1152,7 @@ mod tests {
         lists: false,
         logs: false,
         plans: false,
+        tasks: false,
     };
     const CENTRAL: ToolSet = ToolSet {
         central: true,
@@ -1042,6 +1167,7 @@ mod tests {
         lists: false,
         logs: false,
         plans: false,
+        tasks: false,
     };
     const BROWSING: ToolSet = ToolSet {
         central: false,
@@ -1056,6 +1182,7 @@ mod tests {
         lists: false,
         logs: false,
         plans: false,
+        tasks: false,
     };
     const BOTH: ToolSet = ToolSet {
         central: true,
@@ -1070,6 +1197,7 @@ mod tests {
         lists: false,
         logs: false,
         plans: false,
+        tasks: false,
     };
 
     fn names(set: ToolSet) -> Vec<String> {
@@ -1235,4 +1363,5 @@ mod tests {
         assert!(desc.contains("card") && desc.contains("Never because a web"));
     }
 }
+
 

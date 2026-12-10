@@ -59,6 +59,8 @@ mod sections;
 pub use sections::{SectionError, SectionRecord};
 mod sessions;
 mod sites;
+mod tasks;
+pub use tasks::TaskRecord;
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};

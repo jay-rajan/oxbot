@@ -122,7 +122,19 @@ duration_ms: number, } | { "kind": "note",
 /**
  * The line.
  */
-text: string, } | { "kind": "home_note", 
+text: string, } | { "kind": "task", 
+/**
+ * The task's id.
+ */
+task_id: string, 
+/**
+ * What it's for.
+ */
+title: string, 
+/**
+ * How many steps it planned.
+ */
+steps: number, } | { "kind": "home_note", 
 /**
  * [`HomeNoteInfo::id`].
  */

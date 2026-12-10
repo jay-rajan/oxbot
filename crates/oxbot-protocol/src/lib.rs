@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 mod compare;
 mod net;
 mod schedule;
+mod task;
 pub use compare::{
     BatchEstimate, CaseDraft, CaseResult, ComparePrefs, IntentMatch, JudgeCheck, JudgeView,
     RunInfo, RunVerdict, ScoreRow, Target, TestCaseInfo, TrialIntent, TrialNetwork, TrialReport,
@@ -20,6 +21,7 @@ pub use net::{
     BOT_USAGE_DAYS, BotUsage, DEFAULT_NET_ROWS, MAX_NET_ROWS, NetKind, NetRow, NetTotals,
 };
 pub use schedule::{Day, ScheduleDraft, ScheduleEdit, ScheduleInfo, ScheduleRule};
+pub use task::{StepEvidence, StepKind, StepState, TaskStatus, TaskStep, TaskView};
 
 /// Version of the wire protocol. Bumped on any breaking change, so an old app
 /// can tell the user to update instead of failing in odd ways.
@@ -57,6 +59,10 @@ pub struct ServerHello {
 
 /// What [`ServerHello::features`] lists: `watch` ([`ClientMsg::Watch`]).
 pub const FEATURES: [&str; 1] = ["watch"];
+
+/// Listed in [`ServerHello::features`] by a home that keeps task plans
+/// ([`ServerMsg::TaskChanged`]): only where it's switched on.
+pub const TASK_PLANS_FEATURE: &str = "task_plans";
 
 impl ServerHello {
     /// Builds a hello for this build of oxbot, for a server that started at
@@ -1845,6 +1851,16 @@ pub enum ServerMsg {
         /// Bot id.
         bot: String,
     },
+    /// A bot's task plan changed: started, a step moved on, the plan
+    /// changed, it waits or it ended. Also sent for each bot's open task
+    /// when a client subscribes. Only from a home with
+    /// [`TASK_PLANS_FEATURE`].
+    TaskChanged {
+        /// Bot id.
+        bot: String,
+        /// The task as it is now.
+        task: TaskView,
+    },
     /// The Meal Plan's dishes: the answer to [`ClientMsg::HomeMeals`].
     HomeMeals {
         /// First day asked for.
@@ -3287,6 +3303,17 @@ pub enum EventKind {
     Note {
         /// The line.
         text: String,
+    },
+    /// The bot started a task plan here: the app shows the plan's card
+    /// ([`ServerMsg::TaskChanged`] keeps it up to date).
+    Task {
+        /// The task's id.
+        task_id: String,
+        /// What it's for.
+        title: String,
+        /// How many steps it planned.
+        #[serde(default)]
+        steps: u32,
     },
     /// A note in Records, as a card: one just filed, or one the
     /// bot found for someone. Opens it (the note may have changed since).

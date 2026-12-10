@@ -37,6 +37,7 @@ import type { SetupReport } from "./SetupReport";
 import type { SignInField } from "./SignInField";
 import type { SignInRequest } from "./SignInRequest";
 import type { SiteInfo } from "./SiteInfo";
+import type { TaskView } from "./TaskView";
 import type { TestCaseInfo } from "./TestCaseInfo";
 import type { UsageAlert } from "./UsageAlert";
 
@@ -395,7 +396,15 @@ bot: string | null, } | { "type": "home_changed" } | { "type": "bot_view_changed
 /**
  * Bot id.
  */
-bot: string, } | { "type": "home_meals", 
+bot: string, } | { "type": "task_changed", 
+/**
+ * Bot id.
+ */
+bot: string, 
+/**
+ * The task as it is now.
+ */
+task: TaskView, } | { "type": "home_meals", 
 /**
  * First day asked for.
  */

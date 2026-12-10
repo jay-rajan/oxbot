@@ -161,6 +161,7 @@ impl Store {
             "engine_upgrades",
             "bot_members",
             "bot_notes",
+            "tasks",
         ] {
             tx.execute(
                 &format!("DELETE FROM {table} WHERE bot = ?1"),

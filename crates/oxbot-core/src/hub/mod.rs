@@ -61,6 +61,7 @@ mod seqs;
 mod session;
 mod sign_ins;
 mod taint;
+mod tasks;
 mod team;
 mod trials;
 mod turns;
@@ -178,6 +179,10 @@ pub struct HubConfig {
     /// before its first web visit in a task (see [`plans`]). On in the
     /// app; off by default, for tests whose bots browse at once.
     pub plan_first: bool,
+    /// Task plans (see [`tasks`]): bots plan a multi-step task as steps,
+    /// carry it out one step at a time, and go on after a restart. Off
+    /// unless the home is set up for it (`OXBOT_TASK_PLANS=1`).
+    pub task_plans: bool,
     /// Model requests a task makes before it checks in (see
     /// [`checkpoints`]): the bot writes where it is, and carries on.
     pub max_steps: u32,
@@ -204,6 +209,7 @@ impl HubConfig {
             keep_unsent: crate::attach::KEEP_UNSENT,
             pace: Pace::POLITE,
             plan_first: false,
+            task_plans: false,
             max_steps: 50,
             e2e: false,
             ai_from_service: false,
@@ -547,6 +553,8 @@ impl Hub {
             Err(err) => tracing::warn!(%err, "couldn't end unfinished scheduled runs"),
         }
         tokio::spawn(schedules::run_scheduler(Arc::downgrade(&hub)));
+        // Task plans that were running when oxbot stopped go on.
+        hub.resume_tasks();
         hub
     }
 

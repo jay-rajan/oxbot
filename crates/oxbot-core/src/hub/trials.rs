@@ -411,6 +411,8 @@ impl Hub {
             lists: false,
             logs: false,
             plans: false,
+            // A practice run keeps no task plan.
+            tasks: false,
         };
         let (ok, text) = match tools::check_call(&name, &args, set) {
             Ok(()) => self.trial_tool(&key, &name, &args).await,

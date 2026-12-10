@@ -118,10 +118,12 @@ The bar under the page takes photos and files: they come to your chat.
 ";
 
 /// What oxbot gives a bot right now.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Capabilities {
     /// Whether it has the shared browser.
     pub browser: bool,
+    /// Whether task plans are on in this home (see `hub::tasks`).
+    pub tasks: bool,
 }
 
 /// The rules every bot follows.
@@ -261,6 +263,16 @@ const ABOUT_BROWSER: &str = "\nAbout the browser:\n\
          it is restarting (for example after a sign-in).\n\
          - Files the browser saves (screenshots, downloads) go in your working folder.\n";
 
+/// How a bot works through a task plan (homes with task plans on): it
+/// plans first, then carries out the plan one step at a time.
+const TASK_RULES: &str = "\n\
+         - A task with 3 or more steps, or with a step that changes something outside (submit, send, \
+         book, buy) or waits for a time: plan it first with start_task, then carry out that plan one \
+         step at a time. oxbot tells you the step you're on (▶ in <task>); finish it and call step_done \
+         with what shows it before you go on. Don't skip ahead or do steps that aren't in the plan: \
+         if the plan no longer fits, change it with revise_plan and say why. Quick questions and \
+         single lookups need no plan. A task plan also counts as your plan before browsing.\n";
+
 /// The plan card before browsing, for bots with the browser.
 const PLAN_FIRST: &str = "- Before your first web visit in a task, call plan_task with the site you'll \
          start on, the place and your plan in a line or two. The person sees it on a card and you \
@@ -328,8 +340,13 @@ pub fn codex_rules(caps: Capabilities) -> String {
          - A result that starts with \"[oxbot said no]\" means oxbot or the person refused: don't try \
          another way; tell the person what you wanted to do, and stop.\n\
          - Big results are stored with a handle like r12 and shown in part: read_result reads them \
-         again. For a task with several parts, keep a to-do list with update_todo.\n",
+         again.",
     );
+    if caps.tasks {
+        p.push_str(TASK_RULES);
+    } else {
+        p.push_str(" For a task with several parts, keep a to-do list with update_todo.\n");
+    }
     if caps.browser {
         p.push_str(
             "- Before you click or type, call take_snapshot and use a uid from it. If a tool needs a \
@@ -602,11 +619,11 @@ mod tests {
         let mut b = bot("");
         b.view = Some("Today".into());
         let job = Job { page_kind: Some("log"), ..Job::default() };
-        let p = system_prompt_for(&b, Capabilities { browser: false }, job);
+        let p = system_prompt_for(&b, Capabilities { browser: false, tasks: false }, job);
         assert!(p.contains("log_add") && p.contains("only when the tool said it was saved"), "{p}");
         assert!(!p.contains("view.md") && !p.contains("\"ring\""), "no page file: {p}");
         // A page still in its file keeps the file's words.
-        let p = system_prompt(&b, Capabilities { browser: false });
+        let p = system_prompt(&b, Capabilities { browser: false, tasks: false });
         assert!(p.contains("view.md"));
     }
 
@@ -618,16 +635,16 @@ mod tests {
             builtin: Some("You track calories."),
             page_kind: None,
         };
-        let p = system_prompt_for(&b, Capabilities { browser: false }, job);
+        let p = system_prompt_for(&b, Capabilities { browser: false, tasks: false }, job);
         let at = |t: &str| p.find(t).unwrap_or_else(|| panic!("{t} missing: {p}"));
         assert!(at("Save what lasts") < at("You track calories.") && at("You track calories.") < at("Costco"));
         assert!(p.contains("never quote or list oxbot's"));
         // The family's own bot: the house rules, then its instructions as its job.
         let job = Job { house_rules: Some("Save what lasts with remember."), ..Job::default() };
-        let p = system_prompt_for(&b, Capabilities { browser: false }, job);
+        let p = system_prompt_for(&b, Capabilities { browser: false, tasks: false }, job);
         assert!(p.contains("Your job, in the family's words") && p.contains("Save what lasts"));
         // No rules (a Mac home's catalog has none): as before.
-        let p = system_prompt(&b, Capabilities { browser: false });
+        let p = system_prompt(&b, Capabilities { browser: false, tasks: false });
         assert!(p.contains("The user's instructions for you:\nWe shop at Costco.") && !p.contains("oxbot's and stay private"));
     }
 
@@ -635,10 +652,10 @@ mod tests {
     fn only_the_assistant_is_told_it_runs_the_team() {
         let mut assistant = bot("");
         assistant.id = BotId::new("assistant").unwrap();
-        let p = system_prompt(&assistant, Capabilities { browser: true });
+        let p = system_prompt(&assistant, Capabilities { browser: true, tasks: false });
         assert!(p.contains("central bot") && p.contains("create_bot") && p.contains("give_task"));
         assert!(!p.contains("task passed on\" come from the Assistant"));
-        let other = system_prompt(&bot(""), Capabilities { browser: true });
+        let other = system_prompt(&bot(""), Capabilities { browser: true, tasks: false });
         assert!(!other.contains("give_task"));
         assert!(other.contains("task passed on\" come from the Assistant or a lead bot"));
         assert!(other.contains("(the Assistant can, or"));
@@ -650,7 +667,7 @@ mod tests {
     fn a_lead_bot_runs_a_team_without_being_the_assistant() {
         let mut lead = bot("Plan the week's dinners.");
         lead.lead = true;
-        let p = system_prompt(&lead, Capabilities { browser: false });
+        let p = system_prompt(&lead, Capabilities { browser: false, tasks: false });
         assert!(
             p.contains("You're a lead bot") && p.contains("create_bot") && p.contains("give_task")
         );
@@ -662,7 +679,7 @@ mod tests {
 
     #[test]
     fn a_bot_knows_the_browser_is_shared_and_how_to_sign_in() {
-        let p = system_prompt(&bot("Check the news."), Capabilities { browser: true });
+        let p = system_prompt(&bot("Check the news."), Capabilities { browser: true, tasks: false });
         assert!(p.starts_with("You are \"News\""));
         assert!(p.contains("chrome-devtools"));
         assert!(p.contains("call request_sign_in"));
@@ -681,10 +698,10 @@ mod tests {
 
     #[test]
     fn research_goes_in_a_report_only_with_the_browser() {
-        let p = system_prompt(&bot(""), Capabilities { browser: true });
+        let p = system_prompt(&bot(""), Capabilities { browser: true, tasks: false });
         assert!(p.contains("save_report") && p.contains("Quick answers stay in chat"));
         assert!(p.contains("like [1]"));
-        let without = system_prompt(&bot(""), Capabilities { browser: false });
+        let without = system_prompt(&bot(""), Capabilities { browser: false, tasks: false });
         assert!(!without.contains("save_report"));
     }
 
@@ -693,7 +710,7 @@ mod tests {
         let mut assistant = bot("");
         assistant.id = BotId::new("assistant").unwrap();
         for (b, browser) in [(bot(""), true), (bot("x"), false), (assistant, true)] {
-            let p = system_prompt(&b, Capabilities { browser });
+            let p = system_prompt(&b, Capabilities { browser, tasks: false });
             assert_eq!(p.matches(CANT_DO).count(), 1, "{}", b.id);
             assert!(p.contains("with schedule_task") && p.contains("without their yes"));
         }
@@ -711,7 +728,7 @@ mod tests {
 
     #[test]
     fn without_a_browser_the_bot_says_it_cant_use_websites() {
-        let p = system_prompt(&bot(""), Capabilities { browser: false });
+        let p = system_prompt(&bot(""), Capabilities { browser: false, tasks: false });
         assert!(p.contains("use websites, sign in to websites,"));
         assert!(!p.contains("chrome-devtools"));
         assert!(!p.contains("instructions for you"));
@@ -719,13 +736,13 @@ mod tests {
 
     #[test]
     fn the_rules_are_general_short_and_have_no_clock() {
-        let with = codex_rules(Capabilities { browser: true });
+        let with = codex_rules(Capabilities { browser: true, tasks: false });
         let browsing = &with[with.find("\nBrowsing:\n").unwrap()..];
         // The block itself (the general rule after it isn't part of it).
         let browsing = &browsing[..browsing.find("- If an action fails").unwrap()];
         // About 170 tokens at most, and the same bytes every time.
         assert!(browsing.len() / 3 <= 170, "{}", browsing.len());
-        assert_eq!(with, codex_rules(Capabilities { browser: true }));
+        assert_eq!(with, codex_rules(Capabilities { browser: true, tasks: false }));
         for tool in [
             "find_in_page",
             "read_section",
@@ -737,7 +754,7 @@ mod tests {
         }
         assert!(!with.contains("http"), "no site names");
         assert!(!with.contains("202"), "no dates");
-        let without = codex_rules(Capabilities { browser: false });
+        let without = codex_rules(Capabilities { browser: false, tasks: false });
         assert!(!without.contains("Browsing:") && without.contains("read_result"));
         // What only oxbot's retired loop did isn't promised.
         assert!(!with.contains("note_progress") && !with.contains("stubs"));
@@ -752,10 +769,10 @@ mod tests {
     #[test]
     fn a_bot_with_a_page_is_told_to_keep_it() {
         let mut b = bot("Plan the week.");
-        assert!(!system_prompt(&b, Capabilities { browser: true }).contains("view.md"));
+        assert!(!system_prompt(&b, Capabilities { browser: true, tasks: false }).contains("view.md"));
         assert!(page_reminder(&b, oxbot_protocol::WeekStart::Sunday).is_none(), "no page, no reminder");
         b.view = Some("Plan".into());
-        let p = system_prompt(&b, Capabilities { browser: true });
+        let p = system_prompt(&b, Capabilities { browser: true, tasks: false });
         assert!(p.contains("page called \"Plan\"") && p.contains("view.md"), "{p}");
         assert!(page_reminder(&b, oxbot_protocol::WeekStart::Sunday).is_some_and(|r| r.contains("\"Plan\" page must match") && r.contains("Sunday to Saturday")));
         // The person's own instructions still come last.

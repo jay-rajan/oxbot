@@ -16,6 +16,7 @@ import { type ActivityState, activityReducer, initialActivity } from "./activity
 import { type CalendarState, calendarReducer, initialCalendar } from "./calendar";
 import { type NotesState, initialNotes, notesReducer } from "./notes";
 import { type MealsState, initialMeals, mealsReducer } from "./meals";
+import { type TasksState, initialTasks, tasksReducer } from "./tasks";
 
 /** A page action: `type` is "<area>/<what>", e.g. "ui/select". */
 export interface LocalAction {
@@ -43,6 +44,7 @@ export interface State {
   calendar: CalendarState;
   notes: NotesState;
   meals: MealsState;
+  tasks: TasksState;
 }
 
 export const initialState: State = {
@@ -57,6 +59,7 @@ export const initialState: State = {
   calendar: initialCalendar,
   notes: initialNotes,
   meals: initialMeals,
+  tasks: initialTasks,
 };
 
 /** Runs every area's reducer; an area that didn't change keeps its object. */
@@ -73,6 +76,7 @@ export function reduce(state: State, action: Action): State {
     calendar: calendarReducer(state.calendar, action),
     notes: notesReducer(state.notes, action),
     meals: mealsReducer(state.meals, action),
+    tasks: tasksReducer(state.tasks, action),
   };
   const same = (Object.keys(next) as (keyof State)[]).every((k) => next[k] === state[k]);
   return same ? state : next;

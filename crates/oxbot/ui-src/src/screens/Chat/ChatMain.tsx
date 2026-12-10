@@ -14,6 +14,7 @@ import { Cards, Waiting } from "../Cards/Cards";
 import { addFiles, follow, isLocked, openEngines, openReport, stopDictation } from "./actions";
 import { Composer } from "./Composer";
 import { Log } from "./Log";
+import { TaskCard } from "./TaskCard";
 import { HomeMode, pageOf } from "../Calendar/HomeMode";
 import { HOME_ICONS, HomeIcon } from "../Sidebar/HomeIcon";
 import "./chat.css";
@@ -287,6 +288,7 @@ export function ChatMain() {
       </header>
       <SetupBox />
       <Offline />
+      <TaskCard />
       <Log />
       <EngineNote info={info} />
       <Waiting />

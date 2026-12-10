@@ -278,6 +278,9 @@ pub async fn start(options: ServerOptions) -> anyhow::Result<RunningServer> {
         // Bots show the person their plan before they browse. End-to-end
         // tests' scripted bots don't plan.
         plan_first: !e2e,
+        // Task plans: only where the home is set up for them (a family
+        // trying them; see `hub::tasks`).
+        task_plans: std::env::var("OXBOT_TASK_PLANS").is_ok_and(|v| v.trim() == "1"),
         // Codex bots' tools, routing and meter (oxbot-loop), with the
         // household's key.
         openrouter: Some({

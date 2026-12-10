@@ -294,6 +294,7 @@ const EventView = memo(function EventView({ e, ctx }: { e: BotEvent; ctx: Ctx })
     case "blocked": return <div className="redline" title={title}>{`⚠ ${e.message}`}</div>;
     case "allowed_by_rule": return <div className="tool" title={title}>{`always allowed: ${e.action} ${e.target} on ${e.site}`}</div>;
     case "note": return <div className="tool note-line" title={title}>{e.text}</div>;
+    case "task": return <div className="tool note-line task-line" title={title}>{`Planned: ${e.title} (${e.steps} ${e.steps === 1 ? "step" : "steps"})`}</div>;
     case "sign_in": {
       const t = { done: `Signed in to ${e.site}. Remembered until you sign out in Settings → Bots → Websites.`, cancelled: `Didn't sign in to ${e.site}`, timed_out: `No answer; didn't sign in to ${e.site}` }[e.outcome] || e.site;
       return <div className="signline" title={title}>{t}</div>;

@@ -330,10 +330,16 @@ impl AppState {
     /// names (`window.send`…) there and nowhere else.
     #[must_use]
     pub fn hello(&self) -> ServerHello {
-        ServerHello {
+        let mut hello = ServerHello {
             test: self.e2e && cfg!(debug_assertions),
             ..ServerHello::new(&self.server_name, self.started_ms)
+        };
+        if self.hub.task_plans_on() {
+            hello
+                .features
+                .push(oxbot_protocol::TASK_PLANS_FEATURE.to_owned());
         }
+        hello
     }
 }
 
@@ -1513,6 +1519,18 @@ async fn serve_client(
             .into_iter()
             .filter(|a| client.sees(&a.bot) && answers(a, &client.viewer))
             .map(ServerMsg::ApprovalNeeded),
+    );
+    // Open task plans of the bots it sees, for their planner cards.
+    first.extend(
+        state
+            .hub
+            .shown_tasks()
+            .into_iter()
+            .filter(|t| client.sees(&t.bot))
+            .map(|task| ServerMsg::TaskChanged {
+                bot: task.bot.clone(),
+                task,
+            }),
     );
     first.extend(
         state
@@ -2965,6 +2983,8 @@ fn forward(msg: ServerMsg, client: &mut Client) -> Option<ServerMsg> {
         | ServerMsg::NetLog { .. } => None,
         ServerMsg::Report(ref r) => client.sees(&r.bot).then_some(msg),
         ServerMsg::BotViewChanged { ref bot } => client.sees(bot).then_some(msg),
+        // A task plan goes to everyone who sees its bot.
+        ServerMsg::TaskChanged { ref bot, .. } => client.sees(bot).then_some(msg),
         ServerMsg::Bots { bots } => {
             client.see(&bots);
             Some(ServerMsg::Bots {

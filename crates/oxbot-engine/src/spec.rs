@@ -184,6 +184,8 @@ pub struct HostTools {
     pub logs: bool,
     /// Its page is kept as a plan: the plan tools.
     pub plans: bool,
+    /// Task plans are on in this home: the task tools (`start_task`…).
+    pub tasks: bool,
 }
 
 /// One tool as a model sees it.

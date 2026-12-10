@@ -110,6 +110,8 @@ pub(super) async fn run_scheduler(hub: Weak<Hub>) {
         tokio::time::sleep(Duration::from_millis(u64::try_from(wait).unwrap_or(60_000))).await;
         let Some(hub) = hub.upgrade() else { return };
         hub.check_schedules().await;
+        // Task plans waiting until now go on (see `tasks`).
+        hub.wake_tasks(hub.schedule_now());
     }
 }
 
