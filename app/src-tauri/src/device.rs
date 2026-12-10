@@ -1127,6 +1127,8 @@ pub fn run() -> anyhow::Result<()> {
             push::push_settings,
             push::push_watch,
             push::speech_state,
+            push::app_update_check,
+            push::app_update_start,
             push::speech_ask,
             push::speech_listen,
             push::speech_stop

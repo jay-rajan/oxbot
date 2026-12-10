@@ -35,6 +35,12 @@ export interface DeviceBridge {
   /** This phone app's own version (the store's, e.g. "1.0.2"). A phone app
    *  made before this has none. */
   appVersion?(): Promise<string>;
+  /** A newer version in the phone's store (Google Play, the App Store), and
+   *  updating to it. A phone app made before this has none. */
+  appUpdate?: {
+    check(): Promise<{ available: boolean; version?: string | null }>;
+    start(): Promise<void>;
+  };
   /** Deletes the family and everything it has in the cloud (its owner,
    *  having typed `confirm`), then goes back to the start screen. Refuses
    *  in plain words. A phone app made before this has none. */

@@ -238,6 +238,19 @@ pub(super) async fn clear(paired: &oxbot_device::Paired) {
     }
 }
 
+/// Whether the store (Google Play, the App Store) has a newer version of
+/// this app.
+#[tauri::command]
+pub(super) async fn app_update_check(app: AppHandle) -> Result<tauri_plugin_push::Update, String> {
+    tauri_plugin_push::update_check(&app).await
+}
+
+/// Starts updating: Google Play's own update screen, or the App Store page.
+#[tauri::command]
+pub(super) async fn app_update_start(app: AppHandle) -> Result<(), String> {
+    tauri_plugin_push::update_start(&app).await
+}
+
 /// Whether the phone lets the app use the microphone (only ever while the
 /// app is open and in front).
 #[tauri::command]

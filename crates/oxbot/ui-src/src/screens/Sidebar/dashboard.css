@@ -208,3 +208,16 @@
 /* A glance's headline may take two lines ("Nothing planned today" at three
    across) rather than being cut. */
 .tile-big { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2; }
+
+/* A newer version in the phone's store: one quiet line under the header,
+   Update in the oxbot red, Later beside it. */
+.dash-update {
+  display: flex; align-items: center; gap: var(--s-2);
+  margin: var(--s-3) var(--s-4) 0; padding: var(--s-2) var(--s-3);
+  border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line);
+  font-size: var(--text-sm);
+}
+.dash-update span { flex: 1; min-width: 0; }
+.dash-update button { all: unset; cursor: pointer; min-height: 36px; padding: 0 var(--s-2); font-weight: var(--weight-mid); }
+.dash-update-go { color: var(--accent); }
+.dash-update-later { color: var(--muted); }

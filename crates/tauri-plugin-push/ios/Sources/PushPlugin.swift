@@ -40,6 +40,8 @@ class PushPlugin: Plugin {
   private var pending: JsonObject?
   /// A sync push that came before anyone watched (the app was started for it).
   private var pendingSync = false
+  /// The App Store's page for this app, once an update check found it.
+  var storeURL: URL?
   /// The microphone while it listens (see "The microphone" below).
   var engine: AVAudioEngine?
   var request: SFSpeechAudioBufferRecognitionRequest?
@@ -238,6 +240,56 @@ extension PushPlugin {
       }
       UIApplication.shared.open(url) { ok in
         if ok { invoke.resolve() } else { invoke.reject("The phone's settings couldn't be opened.") }
+      }
+    }
+  }
+
+  // MARK: A newer version on the App Store
+
+  /// Whether the App Store has a newer version of this app than the one
+  /// running, and which (Apple's public lookup, by this app's bundle id, in
+  /// the phone's own store country). A build the App Store doesn't have
+  /// (a test app) hears "none".
+  @objc public func updateCheck(_ invoke: Invoke) {
+    let none: [String: Any] = ["available": false]
+    guard let bundle = Bundle.main.bundleIdentifier,
+      let have = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
+    else {
+      invoke.resolve(none)
+      return
+    }
+    let country = (Locale.current.region?.identifier ?? "us").lowercased()
+    guard let url = URL(string: "https://itunes.apple.com/lookup?bundleId=\(bundle)&country=\(country)") else {
+      invoke.resolve(none)
+      return
+    }
+    var request = URLRequest(url: url)
+    request.cachePolicy = .reloadIgnoringLocalCacheData
+    request.timeoutInterval = 15
+    URLSession.shared.dataTask(with: request) { data, _, _ in
+      guard let data,
+        let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        let first = (json["results"] as? [[String: Any]])?.first,
+        let latest = first["version"] as? String
+      else {
+        invoke.resolve(none)
+        return
+      }
+      let newer = latest.compare(have, options: .numeric) == .orderedDescending
+      if let page = first["trackViewUrl"] as? String { self.storeURL = URL(string: page) }
+      invoke.resolve(["available": newer, "version": latest])
+    }.resume()
+  }
+
+  /// Opens the App Store at this app's page, to update it.
+  @objc public func updateStart(_ invoke: Invoke) {
+    DispatchQueue.main.async {
+      guard let url = self.storeURL else {
+        invoke.reject("The App Store page isn't known yet.")
+        return
+      }
+      UIApplication.shared.open(url) { ok in
+        if ok { invoke.resolve() } else { invoke.reject("The App Store couldn't be opened.") }
       }
     }
   }

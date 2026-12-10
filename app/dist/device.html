@@ -254,6 +254,11 @@ function installDevice(homeComputer, person) {
     deleteFamily: async (confirm) => { await T.invoke("cloud_delete_family", { confirm }); location.reload(); },
     // This app's own version (the store's, e.g. 1.0.2), for Settings → About.
     appVersion: () => T.invoke("plugin:app|version"),
+    // A newer version in the phone's store, and updating to it.
+    appUpdate: {
+      check: () => T.invoke("app_update_check"),
+      start: () => T.invoke("app_update_start"),
+    },
     // Push notifications, for a family's cloud home: where the phone's
     // permission stands ({permission, cloud}), asking it, the phone's own
     // notification settings, this phone's switches (kept by accounts;

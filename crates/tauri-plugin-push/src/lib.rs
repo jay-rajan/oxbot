@@ -310,6 +310,58 @@ pub enum Heard {
     End,
 }
 
+/// A newer version of the app in its store.
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
+pub struct Update {
+    /// There is one, and it can be installed from the app.
+    pub available: bool,
+    /// Its version (an iPhone's) or version code (Android's), if known.
+    #[serde(default)]
+    pub version: Option<String>,
+}
+
+/// Whether the phone's store (Google Play, the App Store) has a newer
+/// version of this app.
+///
+/// # Errors
+/// The native part didn't answer.
+pub async fn update_check<R: Runtime>(app: &AppHandle<R>) -> Result<Update, String> {
+    #[cfg(mobile)]
+    {
+        native(app)?
+            .0
+            .run_mobile_plugin_async::<Update>("updateCheck", ())
+            .await
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(mobile))]
+    {
+        let _ = app;
+        Ok(Update::default())
+    }
+}
+
+/// Starts the update: Google Play's own update screen, or the App Store's
+/// page for the app.
+///
+/// # Errors
+/// There's no newer version, or the store didn't answer.
+pub async fn update_start<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    #[cfg(mobile)]
+    {
+        native(app)?
+            .0
+            .run_mobile_plugin_async::<()>("updateStart", ())
+            .await
+            .map_err(|e| e.to_string())
+    }
+    #[cfg(not(mobile))]
+    {
+        let _ = app;
+        Err("Updates come from the store on a phone.".to_owned())
+    }
+}
+
 /// Whether the phone lets the app use the microphone (and, on an iPhone,
 /// speech recognition): only ever while the app is open and in front.
 ///

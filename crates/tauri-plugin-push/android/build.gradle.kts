@@ -31,5 +31,8 @@ dependencies {
     // applies the google-services plugin, which gives Firebase its project
     // (gen/android/app/google-services.json, copied in by the build scripts).
     implementation("com.google.firebase:firebase-messaging:26.0.2")
+    // Play's in-app updates: "a new version is available" (2.1.0, the
+    // latest, checked 2026-12-10).
+    implementation("com.google.android.play:app-update:2.1.0")
     implementation(project(":tauri-android"))
 }

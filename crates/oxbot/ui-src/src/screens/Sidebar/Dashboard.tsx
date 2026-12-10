@@ -15,6 +15,7 @@ import { botList } from "../../state/bots";
 import { waitingBots } from "../../state/cards";
 import { HOME_LEADS, isUnread } from "../../state/sidebar";
 import { local } from "../../state/store";
+import { deviceBridge } from "../../web/address";
 import { useBackCloses } from "../../web/back";
 import { checkItems, type Page, readPage, ymd } from "../BotPage/page";
 import { PREMIUM_BOTS, premiumNote } from "../Chat/actions";
@@ -161,6 +162,24 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
   const now = new Date();
   const today = ymd(now);
   const [across, setAcross] = useState(getTilesAcross);
+  // A newer version in the phone's store: said once each time the app
+  // opens, until Later (for this opening) or Update.
+  const [update, setUpdate] = useState<string | null>(null);
+  useEffect(() => {
+    const store = deviceBridge(window)?.appUpdate;
+    if (!store) return;
+    store.check().then(
+      (u) => {
+        if (u.available && sessionStorage.getItem("oxbot.updateLater") !== (u.version ?? "")) setUpdate(u.version ?? "");
+      },
+      () => {},
+    );
+  }, []);
+  const later = () => {
+    sessionStorage.setItem("oxbot.updateLater", update ?? "");
+    setUpdate(null);
+  };
+  const updateNow = () => deviceBridge(window)?.appUpdate?.start().catch((e) => app.toast(String(e), true));
   useEffect(() => onTilesChange(() => setAcross(getTilesAcross())), []);
 
   // Fresh glances each time the screen shows: today's events and meals
@@ -301,6 +320,17 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
         {s.connection.updating ? (
           <div className="dash-updating" role="status" aria-live="polite">
             Updating…
+          </div>
+        ) : null}
+        {update !== null ? (
+          <div className="dash-update" role="status">
+            <span>A new version of Oxbot is ready.</span>
+            <button type="button" className="dash-update-go" id="appUpdate" onClick={updateNow}>
+              Update
+            </button>
+            <button type="button" className="dash-update-later" onClick={later}>
+              Later
+            </button>
           </div>
         ) : null}
       </div>

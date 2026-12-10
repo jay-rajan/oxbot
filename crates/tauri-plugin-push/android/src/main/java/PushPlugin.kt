@@ -27,6 +27,10 @@ import app.tauri.plugin.Channel
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.UpdateAvailability
 import com.google.firebase.FirebaseApp
 import com.google.firebase.messaging.FirebaseMessaging
 
@@ -142,6 +146,48 @@ class PushPlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun answer(invoke: Invoke) {
         invoke.resolve(JSObject().put("state", state()))
+    }
+
+    // A newer version on Google Play: whether there is one (and Play lets
+    // it be installed from the app), and its version code. Only for apps
+    // installed from Play; a sideloaded build hears "none".
+    @Command
+    fun updateCheck(invoke: Invoke) {
+        val manager = AppUpdateManagerFactory.create(activity)
+        manager.appUpdateInfo
+            .addOnSuccessListener { info ->
+                val waiting = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE ||
+                    info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
+                val ret = JSObject()
+                ret.put("available", waiting && info.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE))
+                ret.put("version", info.availableVersionCode().toString())
+                invoke.resolve(ret)
+            }
+            .addOnFailureListener { e ->
+                val ret = JSObject()
+                ret.put("available", false)
+                ret.put("error", e.message ?: "")
+                invoke.resolve(ret)
+            }
+    }
+
+    // Play's own update screen: it downloads the new version and restarts
+    // the app into it.
+    @Command
+    fun updateStart(invoke: Invoke) {
+        val manager = AppUpdateManagerFactory.create(activity)
+        manager.appUpdateInfo
+            .addOnSuccessListener { info ->
+                val waiting = info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE ||
+                    info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS
+                if (!waiting) {
+                    invoke.reject("This is the newest version.")
+                    return@addOnSuccessListener
+                }
+                manager.startUpdateFlow(info, activity, AppUpdateOptions.defaultOptions(AppUpdateType.IMMEDIATE))
+                invoke.resolve()
+            }
+            .addOnFailureListener { e -> invoke.reject(e.message ?: "Google Play didn't answer.") }
     }
 
     @Command
