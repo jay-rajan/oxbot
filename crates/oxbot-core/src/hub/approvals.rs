@@ -886,6 +886,34 @@ fn same_name(label: &str, name: &str) -> bool {
     label == name
         || (!label.is_empty() && bare(&label) == bare(&name))
         || (label.chars().count() >= MAX_NAME && name.starts_with(&label))
+        || words_in_order(&label, &name)
+}
+
+/// The page's name has every word of `label`, in order, with a little more
+/// text around or between them that the snapshot left out (a hidden
+/// "Discounted Price", cells run together): "RMT Swedish Massage inc. HST
+/// $128.00 60min" is "RMT Swedish Massageinc. HSTDiscounted Price$128.0060min".
+/// Only a name of three words or more, and not much more text, so "Delete"
+/// is never "Delete account".
+fn words_in_order(label: &str, name: &str) -> bool {
+    let words: Vec<String> = label
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let live: String = name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect();
+    let said: usize = words.iter().map(|w| w.chars().count()).sum();
+    if words.len() < 3 || live.chars().count() > said * 2 + 24 {
+        return false;
+    }
+    let mut rest = live.as_str();
+    for w in &words {
+        match rest.find(w.as_str()) {
+            Some(at) => rest = &rest[at + w.len()..],
+            None => return false,
+        }
+    }
+    true
 }
 
 /// Names longer than this may be cut in a label.
@@ -989,6 +1017,18 @@ mod checkbox_tests {
         assert!(same_name("Skills  practised", "Skills practised"));
         assert!(!same_name("Delete", "Download"));
         assert!(!same_name("", "Anything"), "no name isn't any name");
+        // A booking page's checkbox, with a hidden "Discounted Price" and
+        // its cells run together (massage.zenoti.com).
+        assert!(same_name(
+            "RMT Swedish Massage inc. HST $128.00 60min",
+            "RMT Swedish Massageinc. HSTDiscounted Price$128.0060min"
+        ));
+        assert!(!same_name("Delete", "Delete account"), "one word is never more");
+        assert!(!same_name("Book 60 min massage", "Cancel 60 min massage booking"), "words out of order aren't it");
+        assert!(
+            !same_name("Pay $128 now", "Pay $128 now and also sign up for the monthly membership with auto renewal every month"),
+            "much more text is another thing"
+        );
     }
 }
 
