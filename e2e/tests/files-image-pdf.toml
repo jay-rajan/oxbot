@@ -19,8 +19,8 @@ note = "The bot opened the picture"
 expect = "bill.pdf (PDF)"
 note = "…and the PDF"
 [[step]]
-expect_js = "document.querySelectorAll('.msg-files .chip').length === 2 && !document.querySelector('#chips .chip')"
-note = "The sent message shows its files; the box is empty again"
+expect_js = "document.querySelectorAll('.msg-files .msg-photo img[alt=\"photo.png\"]').length === 1 && document.querySelectorAll('.msg-files .chip').length === 1 && !document.querySelector('#chips .chip')"
+note = "The sent message shows its files (the picture as a small picture, the PDF as a chip); the box is empty again"
 shot = "sent"
 [[step]]
 click = "bill.pdf"

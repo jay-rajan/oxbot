@@ -424,13 +424,14 @@ async fn follow(driver: &mut Driver, text: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Chooses `files` (from the repo) in the composer's file picker.
+/// Chooses `files` (from the repo) in the composer's file picker: the
+/// first file input beside its + (Attach.tsx; Photos and Camera follow).
 async fn attach(driver: &mut Driver, server: &Server, files: &[String]) -> anyhow::Result<()> {
     let paths: Vec<String> = files
         .iter()
         .map(|f| server.repo.join(f).display().to_string())
         .collect();
-    driver.set_files("#fileInput", &paths).await?;
+    driver.set_files("#attach ~ input[type=file]", &paths).await?;
     tokio::time::sleep(Duration::from_millis(250)).await;
     Ok(())
 }

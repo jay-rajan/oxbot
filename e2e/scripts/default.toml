@@ -91,6 +91,16 @@ snapshot = "## Pages\n1: Jobs (https://jobs.example.com/?q=rust) [selected]\n## 
 after = "Filtered the results."
 denied = "Okay, I didn't filter."
 
+# An element missing from the snapshot, on the test site (signed in to
+# it first): oxbot can't tell what it does, so it asks.
+[[reply]]
+when = "click the unnamed rooms button"
+tool = "mcp__chrome-devtools__click"
+args = { uid = "12_999" }
+snapshot = "## Pages\n1: Rooms list (http://rooms.example.test/list) [selected]\n## Latest page snapshot\nuid=12_1 RootWebArea \"Rooms list\""
+after = "Clicked it."
+denied = "Okay, I didn't click it."
+
 [[reply]]
 when = "click unknown"
 tool = "mcp__chrome-devtools__click"

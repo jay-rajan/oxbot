@@ -18,10 +18,8 @@ send = "which is the tallest finished tower?"
 wait_for = "The tallest finished tower is First Place, 298.3 m (1975)."
 timeout_ms = 60000
 [[step]]
-expect = "page tables"
-note = "extract_rows and query_rows are lines in the chat"
-[[step]]
-expect = "table query"
+expect = "Browsed wiki.example.com"
+note = "The page, extract_rows and query_rows are one line in the chat (the chat folds a bot's browsing steps)"
 shot = "checked"
 [[step]]
 expect_not = "finished in 1976"

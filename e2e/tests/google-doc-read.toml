@@ -18,11 +18,10 @@ send = "read the Divit Learning deck"
 wait_for = "Read the whole deck."
 timeout_ms = 90000
 [[step]]
-expect = "browser navigate_page http://docs.example.test/presentation/d/e2e-deck-000001/edit"
-note = "The bot opened the deck's editor, a line in the chat"
+expect = "Browsed docs.example.test"
+note = "The bot opened the deck's editor: its browsing is one line in the chat (read_document's step is folded into it)"
 [[step]]
-expect = "whole Google file"
-note = "read_document is a line in the chat"
+expect_openrouter_body = '\"url\":\"http://docs.example.test/presentation/d/e2e-deck-000001/edit\"'
 [[step]]
 expect_openrouter_body = "This is a Google Slides editor: the page shows only part of it. Use read_document to read all of it."
 note = "Opening the editor told the model the page shows only part of the deck"

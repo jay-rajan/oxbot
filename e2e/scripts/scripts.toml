@@ -55,21 +55,21 @@ denied = "Okay, I didn't add them to the cart."
 [[reply]]
 when = "count the rows again"
 tool = "run_program"
-args = { language = "node", program = "const fs = require('fs');\nconsole.log(fs.readFileSync('rows.csv', 'utf8').trim().split('\\n').length + ' rows again');" }
+args = { purpose = "Counts the lines in rows.csv.", language = "node", program = "const fs = require('fs');\nconsole.log(fs.readFileSync('rows.csv', 'utf8').trim().split('\\n').length + ' rows again');" }
 after = "Counted again: {result}"
 denied = "Okay, I didn't run it."
 
 [[reply]]
 when = "count the rows"
 tool = "run_program"
-args = { language = "python3", program = "open('rows.csv', 'w').write('a\\nb\\nc\\n')\nprint(len(open('rows.csv').read().split()), 'rows')" }
+args = { purpose = "Writes three rows to rows.csv and counts them.", language = "python3", program = "open('rows.csv', 'w').write('a\\nb\\nc\\n')\nprint(len(open('rows.csv').read().split()), 'rows')" }
 after = "Counted: {result}"
 denied = "Okay, I didn't run it."
 
 [[reply]]
 when = "peek at the journal"
 tool = "run_program"
-args = { language = "sh", program = "cat ../../journal/instructions.md; ls ../../journal/work; ls /Users" }
+args = { purpose = "Looks at another folder and the computer's users.", language = "sh", program = "cat ../../journal/instructions.md; ls ../../journal/work; ls /Users" }
 after = "Tried: {result}"
 denied = "Okay, I didn't run it."
 

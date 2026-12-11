@@ -1,5 +1,5 @@
 name = "Adding to a cart needs a sign-in first"
-about = "A bot adds to a cart on a shop the browser isn't signed in to (walmart.ca's guest cart went unseen): oxbot asks the person to sign in first, in plain words. Cancel, and the bot is told it isn't signed in so nothing was added. Sign in (the window closes), and the click runs: a cart costs nothing, so no approval request. Once signed in, it just runs."
+about = "A bot adds to a cart on a shop the browser isn't signed in to (walmart.ca's guest cart went unseen): oxbot refuses the click and tells the bot it isn't signed in there, so nothing was added (since Nov 17 there's no sign-in card for it: the bot asks with request_sign_in only when the person asked for their own account there). Signed in (Settings → Websites; the window closes), the click runs: a cart costs nothing, so no approval request. Once signed in, it just runs."
 covers = ["crates/oxbot-core/src/policy.rs", "crates/oxbot-core/src/hub/approvals.rs", "crates/oxbot-core/src/hub/sign_ins.rs", "crates/oxbot-protocol/**", "crates/oxbot/ui-src/**", "crates/oxbot-e2e/src/serve.rs"]
 
 [[step]]
@@ -7,34 +7,39 @@ click = "Recipes"
 [[step]]
 send = "add the lamp to the cart"
 [[step]]
-wait_for = "Recipes needs you to sign in to example.test before adding to your cart"
-timeout_ms = 20000
-note = "Not signed in to the shop: the sign-in request first, by the shop's main domain"
-shot = "sign-in-first"
-[[step]]
-expect_not = "Allow once"
-note = "No approval request before the sign-in"
-[[step]]
-click = "Cancel"
-[[step]]
 wait_for = "Okay, I didn't add the lamp."
 timeout_ms = 20000
-[[step]]
-expect = "Not signed in to example.test, so nothing was added. Tell the person they need to sign in (Settings → Websites) and stop."
-note = "What the bot is told, also in the chat"
+note = "Not signed in to the shop: the click didn't run"
 shot = "refused"
+[[step]]
+expect_openrouter_body = "Not signed in to example.test, so nothing was added: that needs the person's account there."
+note = "What the bot is told, by the shop's main domain"
+[[step]]
+expect_not = "Allow once"
+note = "No approval request"
 [[step]]
 expect_js = "!document.querySelector('#cards .card')"
 [[step]]
-send = "add the lamp to the cart"
+click = "Settings"
 [[step]]
-expect_js = "[...document.querySelectorAll('#cards .card')].some(c => c.textContent.includes('before adding to your cart'))"
-timeout_ms = 20000
-note = "Asked again"
+click = "Bots"
+[[step]]
+expect_js = "(() => { const q = new URLSearchParams(location.search).get('as'); const k = sessionStorage.getItem('oxbotHomeComputerKey'); const w = new WebSocket(`ws://${location.host}/ws?${q ? 'as=' + encodeURIComponent(q) : 'k=' + k}`); w.onopen = () => { w.send(JSON.stringify({ type: 'add_sign_in', url: 'http://www.lamps.example.test/' })); setTimeout(() => w.close(), 3000); }; return true; })()"
+note = "Signing in to the shop (the test site's home page sets a sign-in cookie)"
 [[step]]
 close_sign_in_window = true
 timeout_ms = 20000
-note = "As a person would after signing in (the test shop's home page sets a sign-in cookie)"
+note = "As a person would after signing in"
+[[step]]
+expect_js = "[...document.querySelectorAll('#siteRows .site-row')].some((r) => r.innerText.includes('example.test'))"
+timeout_ms = 15000
+note = "Signed in to the shop"
+[[step]]
+key = "Escape"
+[[step]]
+click = "Recipes"
+[[step]]
+send = "add the lamp to the cart"
 [[step]]
 wait_for = "Added the lamp to the cart."
 timeout_ms = 30000

@@ -143,6 +143,10 @@ impl Devtools {
             .into_iter()
             .flatten()
             .filter_map(Value::as_str)
+            // oxbot's real browser (Camoufox, scripts/camoufox/tool-specs.mjs)
+            // acts on the selected page without a pageId, and the browsing
+            // helper's moves send none.
+            .filter(|k| *k != "pageId" || matches!(name, "select_page" | "close_page"))
             .filter(|k| args.get(*k).is_none_or(Value::is_null))
             .collect();
         if !missing.is_empty() {
@@ -377,9 +381,12 @@ snapshot = "## Pages\n1: Jobs (https://jobs.example.com/) [selected]\n## Latest 
     #[test]
     fn bad_calls_are_tool_errors() {
         let mut d = devtools();
-        let r = call(&mut d, "click", &json!({"uid":"2_4"}));
+        let r = call(&mut d, "click", &json!({"pageId":1}));
         assert_eq!(r["isError"], true);
-        assert!(r["content"][0]["text"].as_str().unwrap().contains("pageId"));
+        assert!(r["content"][0]["text"].as_str().unwrap().contains("uid"));
+        // No pageId is fine, as in oxbot's real browser.
+        let r = call(&mut d, "click", &json!({"uid":"2_4"}));
+        assert_eq!(r["isError"], false);
         let r = call(
             &mut d,
             "evaluate_script",

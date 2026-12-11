@@ -1,5 +1,5 @@
 name = "Searching and filtering need no OK"
-about = "A bot clicks search and filters without an approval request; an element oxbot can't name asks; a booking still stops, and on a site the browser isn't signed in to it asks for a sign-in first."
+about = "A bot clicks search and filters without an approval request; an element oxbot can't name runs on a site the browser isn't signed in to (nothing there is the person's) but asks on one it is; a booking still stops: on a site the browser isn't signed in to it's refused and the bot is told to sign in first (no sign-in card since Nov 17: the bot asks with request_sign_in when the person wants their own account used), and signed in it asks."
 covers = ["crates/oxbot-core/src/policy.rs", "crates/oxbot-core/src/hub/**", "crates/oxbot-browser/src/**"]
 
 [[step]]
@@ -21,25 +21,69 @@ expect_not = "Allow once"
 [[step]]
 send = "click unknown"
 [[step]]
-wait_for = "Allow once"
-note = "An element missing from the snapshot asks: oxbot can't tell what it does"
-shot = "unnamed-click-asks"
-[[step]]
-expect = "element 9_999"
-[[step]]
-click = "Allow once"
-[[step]]
 wait_for = "Opened the result."
+note = "An element missing from the snapshot, on a site the browser isn't signed in to: it runs (nothing there is the person's)"
+shot = "unnamed-click-runs"
+[[step]]
+expect_not = "Allow once"
 [[step]]
 send = "book it"
 [[step]]
-wait_for = "Recipes needs you to sign in to example.test before booking"
-timeout_ms = 20000
-note = "Book now still stops: not signed in to the site, it asks for a sign-in first"
+wait_for = "Okay, I didn't book it."
+timeout_ms = 90000
+note = "Book now still stops: not signed in to the site, nothing was booked (free models are paced: by this turn it waits for its turn)"
 shot = "booking-asks"
 [[step]]
-click = "Cancel"
+expect_openrouter_body = "Not signed in to example.test, so nothing was booked: that needs the person's account there."
+note = "The bot is told to sign in first"
 [[step]]
-wait_for = "didn't book it"
+expect_js = "!document.querySelector('#cards .card')"
 [[step]]
-expect = "Not signed in to example.test, so nothing was booked."
+click = "Settings"
+[[step]]
+click = "Bots"
+[[step]]
+expect_js = "(() => { const q = new URLSearchParams(location.search).get('as'); const k = sessionStorage.getItem('oxbotHomeComputerKey'); const w = new WebSocket(`ws://${location.host}/ws?${q ? 'as=' + encodeURIComponent(q) : 'k=' + k}`); w.onopen = () => { w.send(JSON.stringify({ type: 'add_sign_in', url: 'http://rooms.example.test/' })); setTimeout(() => w.close(), 3000); }; return true; })()"
+note = "Signing in to the site (the test site's home page sets a sign-in cookie)"
+[[step]]
+close_sign_in_window = true
+timeout_ms = 20000
+[[step]]
+expect_js = "[...document.querySelectorAll('#siteRows .site-row')].some((r) => r.innerText.includes('example.test'))"
+timeout_ms = 15000
+note = "Signed in to the site"
+[[step]]
+key = "Escape"
+[[step]]
+click = "Recipes"
+[[step]]
+send = "book it"
+[[step]]
+wait_for = "Allow once"
+timeout_ms = 90000
+note = "Signed in, Book now asks"
+[[step]]
+expect = "Book now"
+shot = "signed-in-booking-asks"
+[[step]]
+expect_js = "![...document.querySelectorAll('#cards button')].some(b => b.textContent === 'Always allow')"
+note = "…and never offers Always"
+[[step]]
+click = "Don't allow"
+[[step]]
+expect_js = "(document.getElementById('log').innerText.match(/Okay, I didn't book it\\./g) || []).length >= 2 && !document.querySelector('#cards .card')"
+timeout_ms = 30000
+note = "Not booked"
+[[step]]
+send = "click the unnamed rooms button"
+[[step]]
+wait_for = "Allow once"
+timeout_ms = 90000
+note = "Signed in to the site, an element missing from the snapshot asks: oxbot can't tell what it does"
+shot = "unnamed-click-asks"
+[[step]]
+expect = "an element oxbot couldn't name"
+[[step]]
+click = "Allow once"
+[[step]]
+wait_for = "Clicked it."

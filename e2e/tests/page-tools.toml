@@ -18,10 +18,8 @@ send = "find the brass lamp"
 wait_for = "Lamp 1000 is the cheapest, at $10.00."
 timeout_ms = 60000
 [[step]]
-expect = "page search"
-note = "Each page tool is a line in the chat"
-[[step]]
-expect = "page question"
+expect = "Browsed shop.example.com"
+note = "The page and the page tools are one line in the chat (the chat folds a bot's browsing steps)"
 shot = "answered"
 [[step]]
 expect_openrouter_body = "Page map of r1"

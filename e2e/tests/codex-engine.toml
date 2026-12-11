@@ -1,5 +1,5 @@
 name = "A bot on Codex browses through oxbot's gate"
-about = "A new bot (Codex, the default) runs Codex CLI's agent loop with oxbot's own tools: asked to search jobs, it opens the page, reads it and clicks Search through the browser tool, each step in the chat, and answers with the model and request count under it. A click that posts shows an approval request first, and Deny is respected. Codex is never offered page scripts, its requests reach the stand-in OpenRouter only through oxbot's relay with Codex's ids and headers stripped, and every request is metered and logged. Skipped on a Mac without Codex 0.148."
+about = "A new bot (Codex, the default) runs Codex CLI's agent loop with oxbot's own tools: asked to search jobs, it opens the page, reads it and clicks Search through the browser tool, a line in the chat, and answers with the model and request count under it. A click that posts shows an approval request first, and Deny is respected. Codex is never offered page scripts, its requests reach the stand-in OpenRouter only through oxbot's relay with Codex's ids and headers stripped, and every request is metered and logged. Skipped on a Mac without Codex 0.148."
 needs = ["codex"]
 covers = ["crates/oxbot-codex/**", "crates/oxbot-relay/**", "crates/oxbot-loop/src/service.rs", "crates/oxbot-loop/src/gateway.rs", "crates/oxbot-core/src/hub/codex.rs", "crates/oxbot-core/src/store/codex.rs", "crates/oxbot-llm/src/client.rs", "crates/oxbot/src/runtime.rs", "crates/oxbot/ui-src/**"]
 
@@ -21,12 +21,17 @@ send = "search jobs"
 wait_for = "Searched the jobs."
 timeout_ms = 60000
 [[step]]
-expect = "browser navigate_page https://jobs.example.com/"
-note = "Each of Codex's tool calls is a line in the chat, under oxbot's own tool names"
+expect = "Browsed jobs.example.com"
+note = "Codex's browsing is one line in the chat (each step is folded into it)"
 [[step]]
-expect = "browser take_snapshot"
+expect_openrouter_body = '\"url\":\"https://jobs.example.com/\"'
+note = "Codex called oxbot's own browser tools: it opened the page…"
 [[step]]
-expect = "browser click"
+expect_openrouter_body = 'uid=2_4 button \"Search\"'
+note = "…read it…"
+[[step]]
+expect_openrouter_body = '\"uid\":\"2_4\"'
+note = "…and clicked Search"
 [[step]]
 expect_not = "Allow once"
 note = "Search needs no OK, as on the other engines"

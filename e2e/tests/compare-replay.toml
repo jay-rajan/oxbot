@@ -1,5 +1,5 @@
 name = "A replay changes nothing and shows scores"
-about = "The owner keeps a finished post as a test case and replays it on a free model: the post is recorded, never done (no approval request, nothing in the chat, no write reaches the site even though the test browser really loads its page), and the scoreboard shows the model with the original and the replay."
+about = "The owner keeps a finished post as a test case and replays it on a free model. Practice runs aren't available with oxbot's browser (Camoufox, since Nov 13: NO_PRACTICE_RUNS) yet: the replay says so and does nothing (no approval request, nothing in the chat, no write reaches the site). When practice runs come back, the replay records the post without doing it and the scoreboard shows the model with the original and the replay: put those steps back then."
 covers = ["crates/oxbot-core/src/hub/trials.rs", "crates/oxbot-core/src/hub/compare.rs", "crates/oxbot-core/src/compare.rs", "crates/oxbot-core/src/policy.rs", "crates/oxbot-core/src/hub/approvals.rs", "crates/oxbot-browser/src/netguard.rs", "crates/oxbot-browser/src/trial.rs", "crates/oxbot/src/compare.rs", "crates/oxbot/ui-src/**"]
 
 [[step]]
@@ -55,14 +55,11 @@ shot = "estimate"
 [[step]]
 click = "Start"
 [[step]]
-wait_for = "running"
-note = "Starting shows the run"
-[[step]]
 click = "Test cases"
 [[step]]
 wait_for = "1 of 1 · done"
 timeout_ms = 90000
-note = "The run has its own test browser"
+note = "The run ends at once: practice runs aren't available with oxbot's browser yet"
 [[step]]
 expect_js = "!document.querySelector('#cards .card')"
 note = "No approval request appeared"
@@ -70,11 +67,8 @@ note = "No approval request appeared"
 expect_js = "document.querySelectorAll('#log > *').length === window.__chat"
 note = "The chat gained nothing"
 [[step]]
-expect_site_pages = 2
-note = "The run's test browser really loaded the site's page too (after the live turn's one)"
-[[step]]
 expect_site_writes = 2
-note = "…and every write the page tried in it was blocked: still only the live turn's two"
+note = "Nothing reached the site: still only the live turn's two"
 [[step]]
 click = "Runs"
 [[step]]
@@ -82,22 +76,9 @@ expect_js = "(() => { const li = [...document.querySelectorAll('#cmpRunList li')
 timeout_ms = 10000
 note = "The replay (the original, on the same model, is listed too)"
 [[step]]
-wait_for = "✓ matched: click button \"Post\" on jobs.example.test"
-[[step]]
-expect = "Posted the nurse job (test run)."
-[[step]]
-expect = "blocked"
-note = "The run shows what its browser blocked"
+wait_for = "Practice runs aren't available with oxbot's browser yet. Run the task for real, with approvals on."
+note = "The replay says why it didn't run"
 shot = "run-detail"
 [[step]]
-click = "✓"
-[[step]]
-click = "← Runs"
-[[step]]
-click = "Scoreboard"
-[[step]]
-wait_for = "e2e/tool-model:free"
-[[step]]
-expect_js = "(() => { const rows = [...document.querySelectorAll('#cmpScoreRows tr')].map((r) => r.textContent); return rows.length === 1 && rows[0].startsWith('e2e/tool-model:free2100%'); })()"
-note = "One row for the model: the original and the replay, the marked replay passes"
-shot = "scoreboard"
+expect = "failed · 0 steps"
+note = "…and took no step"

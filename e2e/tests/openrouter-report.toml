@@ -16,8 +16,14 @@ send = "research coffee near home"
 [[step]]
 wait_for = "Full comparison in the report."
 [[step]]
-expect = "browser navigate_page https://cafe-b.example.com/menu"
-note = "It opened both pages first"
+expect_openrouter_body = '\"url\":\"https://cafe-a.example.com/\"'
+note = "It opened both pages first: the first itself"
+[[step]]
+expect_openrouter_body = "ended on https://cafe-b.example.com/menu"
+note = "…the second through the browsing helper (a bot goes to other pages through it since Dec 4)"
+[[step]]
+expect = "Browsed cafe-b.example.com"
+note = "Its browsing is one line in the chat"
 [[step]]
 expect = "Coffee near home"
 [[step]]

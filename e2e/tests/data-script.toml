@@ -12,6 +12,9 @@ send = "count the rows"
 wait_for = "Run this program in Recipes' folder?"
 timeout_ms = 60000
 [[step]]
+expect = "Writes three rows to rows.csv and counts them."
+note = "What it does, in the bot's plain words (run_program needs a purpose)"
+[[step]]
 expect = "It can only see this bot's folder and can't use the internet."
 [[step]]
 expect = "print(len(open('rows.csv').read().split()), 'rows')"

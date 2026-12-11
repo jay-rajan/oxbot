@@ -19,7 +19,13 @@ note = "Drop a 26 MB file on the chat"
 wait_for = "scan.pdf is 26 MB; oxbot takes files up to 25 MB."
 shot = "too-big"
 [[step]]
-click = "Send"
+expect_js = "document.getElementById('send').hidden"
+note = "With only refused files, there's no Send button"
+[[step]]
+expect_js = "(document.getElementById('input').focus(), true)"
+[[step]]
+key = "Enter"
+note = "Enter in the empty box sends nothing either"
 [[step]]
 wait_ms = 500
 [[step]]
