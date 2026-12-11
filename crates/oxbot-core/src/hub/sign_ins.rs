@@ -48,6 +48,29 @@ pub(super) fn keep_signed_in_site(
     }
 }
 
+/// Whether the site at `url` still shows the browser signed in: opened
+/// out of the bot's sight, it lands off the login pages and asks for
+/// nothing (no email, password or code boxes, no sign-in choices).
+async fn still_signed_in(shared: &super::Shared, url: &str) -> bool {
+    if shared.browser.open_window(url).await.is_err() {
+        return false;
+    }
+    let step = shared.browser.sign_in_state(LOOK_SETTLE).await;
+    shared.browser.close_window().await;
+    match step {
+        Ok(step) => {
+            let signed_in = !step.asks_strongly() && !sign_in_address(&step.url);
+            tracing::info!(url = %step.url, signed_in, "looked at a saved sign-in");
+            signed_in
+        }
+        Err(_) => false,
+    }
+}
+
+/// How long the check above lets the site settle (its redirects to a login
+/// page, a form drawn by script).
+const LOOK_SETTLE: std::time::Duration = std::time::Duration::from_secs(4);
+
 /// When each bot last heard "already signed in" for a site: a second ask
 /// within [`ASKED_AGAIN`] shows the card.
 static ALREADY: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<(String, String), std::time::Instant>>> =
@@ -648,18 +671,21 @@ impl Hub {
         // The list and the cookies go by the main site (www.walmart.ca is
         // walmart.ca): asked by a page's host, it was never found.
         let site = site_of(&host);
-        // Already signed in (on the list, its cookies in the browser): no
-        // card the first time, the bot goes on. Asked again soon after, the
-        // site really did sign it out: the card then.
-        if self.signed_in_to(&shared, &site).await && !asked_again(bot, &site) {
-            tracing::info!(%bot, %site, "already signed in; no sign-in card");
+        // Signed in before (on the list, its cookies in the browser): never
+        // trusted as is, as "remember me" often isn't kept. oxbot looks at
+        // the site first; only a page with no sign-in form, off the login
+        // pages, skips the card. Asked again soon after, the card anyway.
+        if self.signed_in_to(&shared, &site).await
+            && !asked_again(bot, &site)
+            && still_signed_in(&shared, url).await
+        {
+            tracing::info!(%bot, %site, "checked the site: still signed in; no sign-in card");
             return (
                 true,
                 format!(
-                    "The browser is already signed in to {site}: no need to sign in. Carry on \
-                     with what you were doing. Only if the site's own page still says you're \
-                     signed out (its Sign in button where your account should be), call \
-                     request_sign_in again for it."
+                    "oxbot just checked {site}: it's still signed in (no sign-in form). Carry on \
+                     with what you were doing. If a page still says you're signed out (its Sign \
+                     in button where the account should be), call request_sign_in again for it."
                 ),
             );
         }
@@ -1428,23 +1454,24 @@ mod tests {
             .await
             .unwrap();
         let groceries = BotId::new(&groceries.id).unwrap();
-        // Signed in at walmart.ca (the list keeps the main site); the bot
-        // asks from www.walmart.ca. No browser here: the list decides.
+        // Signed in at walmart.ca before (the list keeps the main site);
+        // the bot asks from www.walmart.ca. The list alone isn't trusted:
+        // oxbot can't look at the site here (no browser), so the card
+        // shows and waits for the person.
         hub.store
             .add_site(&BrowserOwner::Home, "walmart.ca")
             .unwrap();
-        let (ok, said) = hub
-            .request_sign_in(
+        let waited = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            hub.request_sign_in(
                 &groceries,
                 "https://www.walmart.ca/en/cart",
                 "to fill your cart",
                 Some(true),
-            )
-            .await;
-        assert!(
-            ok && said.contains("already signed in to walmart.ca"),
-            "{said}"
-        );
+            ),
+        )
+        .await;
+        assert!(waited.is_err(), "a saved sign-in was trusted unchecked: {waited:?}");
         // Only looking around somewhere else: no card, carry on signed out.
         let (ok, said) = hub
             .request_sign_in(

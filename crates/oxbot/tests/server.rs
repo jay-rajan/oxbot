@@ -332,11 +332,12 @@ async fn bad_requests_get_errors_not_disconnects() {
     let url = start(tmp.path()).await;
     let (mut ws, _, _) = connect(&url).await;
 
-    ws.send(Message::Text("{\"type\":\"nope\"}".into()))
-        .await
-        .unwrap();
+    // A message too broken to read is an error (one from a newer app that
+    // this server doesn't know passes quietly).
+    ws.send(Message::Text("{\"type\":".into())).await.unwrap();
     assert!(matches!(next(&mut ws).await, ServerMsg::Error { .. }));
 
+    // A bot that's gone: a plain note the app shows as a banner, never red.
     send(
         &mut ws,
         &ClientMsg::Subscribe {
@@ -345,10 +346,10 @@ async fn bad_requests_get_errors_not_disconnects() {
         },
     )
     .await;
-    let ServerMsg::Error { message } = next(&mut ws).await else {
-        panic!("expected an error")
+    let ServerMsg::Notice { message, .. } = next(&mut ws).await else {
+        panic!("expected a note")
     };
-    assert!(message.contains("ghost"));
+    assert!(message.contains("deleted"), "{message}");
 
     send(&mut ws, &ClientMsg::SetLaunchAtLogin { on: true }).await;
     let ServerMsg::Error { message } = next(&mut ws).await else {

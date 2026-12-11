@@ -1375,7 +1375,18 @@ async function pressField(page, field) {
     }
     return;
   }
-  await el.click({ timeout: 5000 });
+  await clickThrough(el);
+}
+
+// Clicks as a person would; when something covers it (a cookie pop-up, a
+// sticky bar), the element's own click, which nothing covers.
+async function clickThrough(el) {
+  try {
+    await el.click({ timeout: 4000 });
+  } catch {
+    await el.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
+    await el.evaluate((x) => x.click(), undefined, { timeout: 3000 });
+  }
 }
 
 function fieldLocator(page, field) {

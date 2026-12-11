@@ -440,7 +440,7 @@ impl Hub {
             if let Err(err) = result {
                 tracing::warn!(%bot, %err, "a waiting message couldn't start");
                 if !matches!(err, HubError::UnknownBot(_)) {
-                    let _ = hub.turn_failed(&bot, &err.to_string());
+                    let _ = hub.turn_failed(&bot, &err.shown());
                 }
                 hub.run_queued(&bot);
             }
@@ -660,7 +660,7 @@ impl Hub {
             {
                 Ok(r) => r,
                 Err(err) => {
-                    self.turn_failed(&bot.id, &err.to_string())?;
+                    self.turn_failed(&bot.id, &err.shown())?;
                     return Err(err);
                 }
             };
@@ -742,7 +742,9 @@ impl Hub {
         if let Err(err) = runtime.session.send(turn).await {
             runtimes.remove(&bot.id);
             drop(runtimes);
-            self.turn_failed(&bot.id, &err.to_string())?;
+            // The engine failed: its own words go to the log only.
+            tracing::warn!(bot = %bot.id, %err, "oxbot failed");
+            self.turn_failed(&bot.id, super::FAULT_SHOWN)?;
             return Err(err.into());
         }
         // The plan holds for the same person's follow-up, close behind.

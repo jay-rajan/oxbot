@@ -9,6 +9,7 @@ import { avatarSvg } from "../../components/brand";
 import { Banner, Button } from "../../components/ui";
 import type { BotInfo } from "../../net/protocol";
 import { local } from "../../state/store";
+import { BOT_GONE } from "../../state/ui";
 import { expose, exposeFn } from "../../web/testBridge";
 import { Cards, Waiting } from "../Cards/Cards";
 import { addFiles, follow, isLocked, openEngines, openReport, stopDictation } from "./actions";
@@ -157,6 +158,23 @@ function EngineNote({ info }: { info: BotInfo | undefined }) {
   );
 }
 
+/** The bot this chat was on is gone: said once, in place of a red pop-up. */
+function Gone() {
+  const app = useApp();
+  const gone = useSel((s) => s.ui.gone);
+  return (
+    <Banner
+      className="chat-banner gone"
+      id="botGone"
+      role="status"
+      hidden={!gone}
+      actions={<Button kind="secondary" size="sm" onClick={() => app.dispatch(local("ui/goneSeen"))}>OK</Button>}
+    >
+      <span>{BOT_GONE} Pick another bot from the list.</span>
+    </Banner>
+  );
+}
+
 /** The status line under the bot's name. */
 function statusText(info: BotInfo, busy: boolean, activity: string | null, dictating: boolean): string {
   if (isLocked(info)) return `private to ${info.created_by || "someone"}`;
@@ -288,6 +306,7 @@ export function ChatMain() {
       </header>
       <SetupBox />
       <Offline />
+      <Gone />
       <TaskCard />
       <Log />
       <EngineNote info={info} />

@@ -1759,6 +1759,27 @@ async fn handle(
     client: &mut Client,
     out: &mpsc::Sender<ServerMsg>,
 ) -> Vec<ServerMsg> {
+    // Whatever path said a bot isn't there, the app hears it the one way.
+    handle_inner(msg, state, client, out)
+        .await
+        .into_iter()
+        .map(|m| match m {
+            ServerMsg::Error { message } if message.starts_with("no bot called ") => ServerMsg::Notice {
+                message: BOT_GONE.to_owned(),
+                owner: None,
+                owner_id: None,
+            },
+            m => m,
+        })
+        .collect()
+}
+
+async fn handle_inner(
+    msg: ClientMsg,
+    state: &AppState,
+    client: &mut Client,
+    out: &mpsc::Sender<ServerMsg>,
+) -> Vec<ServerMsg> {
     // Who they are now: someone may have been made (or stopped being) an
     // administrator since they connected.
     client.viewer = state.hub.resolve(&client.viewer).into_owned();
@@ -1800,7 +1821,7 @@ async fn handle(
                     .into_iter()
                     .collect()
             }
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         ClientMsg::Subscribe { .. } | ClientMsg::OpenBot { .. } | ClientMsg::Older { .. } => {
             handle_history(msg, state, client)
@@ -1817,7 +1838,7 @@ async fn handle(
         }
         ClientMsg::Cancel { bot } => match state.hub.bot_for(&bot, &viewer) {
             Ok(_) => reply(state.hub.cancel(&bot).await),
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         msg @ ClientMsg::CreateBot { .. } => create_bot(state, client, out, msg).await,
         ClientMsg::SetPrivate { .. }
@@ -1834,11 +1855,11 @@ async fn handle(
             schedule,
         } => match state.hub.answer_with(id, answer, schedule, &viewer) {
             Ok(_) => Vec::new(),
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         ClientMsg::ListAllowRules { bot } => match state.hub.allow_rules_for(&bot, &viewer) {
             Ok(rules) => vec![ServerMsg::AllowRules { bot, rules }],
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         ClientMsg::RemoveAllowRule { bot, id } => {
             reply(state.hub.remove_allow_rule(&bot, id, &viewer))
@@ -1947,9 +1968,7 @@ fn handle_home(msg: ClientMsg, state: &AppState, viewer: &Viewer) -> Vec<ServerM
     };
     match answer {
         Ok(msg) => vec![msg],
-        Err(e) => vec![ServerMsg::Error {
-            message: e.to_string(),
-        }],
+        Err(e) => vec![shown(e)],
     }
 }
 
@@ -2203,11 +2222,7 @@ fn handle_reports(msg: ClientMsg, state: &AppState, client: &Client) -> Vec<Serv
             .map(|reports| vec![ServerMsg::Reports { bot, reports }]),
         _ => Ok(Vec::new()),
     };
-    result.unwrap_or_else(|e| {
-        vec![ServerMsg::Error {
-            message: e.to_string(),
-        }]
-    })
+    result.unwrap_or_else(|e| vec![shown(e)])
 }
 
 /// A bot's notes: listed for anyone who sees the bot; added, edited and
@@ -2243,11 +2258,7 @@ fn handle_bot_notes(msg: ClientMsg, state: &AppState, client: &Client) -> Vec<Se
         }
         _ => Ok(Vec::new()),
     };
-    result.unwrap_or_else(|e| {
-        vec![ServerMsg::Error {
-            message: e.to_string(),
-        }]
-    })
+    result.unwrap_or_else(|e| vec![shown(e)])
 }
 
 /// Sends a bot's history: replayed events ([`ClientMsg::Subscribe`]) or a
@@ -2292,11 +2303,7 @@ fn handle_history(msg: ClientMsg, state: &AppState, client: &mut Client) -> Vec<
             .map(|page| vec![history(bot, page)]),
         _ => Ok(Vec::new()),
     };
-    result.unwrap_or_else(|e| {
-        vec![ServerMsg::Error {
-            message: e.to_string(),
-        }]
-    })
+    result.unwrap_or_else(|e| vec![shown(e)])
 }
 
 /// How many events a page holds: what the client asked, within reason.
@@ -2343,20 +2350,20 @@ async fn handle_home_computer(
         }
         ClientMsg::SetAdmin { name, on } => match state.hub.set_household_admin(&name, on) {
             Ok(()) => Vec::new(),
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         ClientMsg::SetKid { name, on } => match state.hub.set_household_kid(&name, on) {
             Ok(()) => Vec::new(),
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         ClientMsg::AddPerson { name } => match state.hub.add_household_person(&name) {
             Ok(()) => Vec::new(),
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         ClientMsg::RenamePerson { name, to } => {
             match state.hub.rename_household_person(&name, &to) {
                 Ok(()) => Vec::new(),
-                Err(e) => error(&e),
+                Err(e) => vec![shown(e)],
             }
         }
         ClientMsg::RemovePerson { name } => {
@@ -2371,7 +2378,7 @@ async fn handle_home_computer(
             }
             match state.hub.remove_household_person(&name) {
                 Ok(_) => Vec::new(),
-                Err(e) => error(&e),
+                Err(e) => vec![shown(e)],
             }
         }
         ClientMsg::SetLaunchAtLogin { on } => {
@@ -2391,30 +2398,30 @@ async fn handle_home_computer(
                 state.hub.announce(ServerMsg::Settings(state.settings()));
                 Vec::new()
             }
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         ClientMsg::SetHomeCountry { country } => match state.hub.set_home_country(&country) {
             Ok(()) => {
                 state.hub.announce(ServerMsg::Settings(state.settings()));
                 Vec::new()
             }
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         ClientMsg::SetHomeArea { area } => match state.hub.set_home_area(&area) {
             Ok(()) => vec![ServerMsg::Settings(state.settings_for(viewer))],
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         ClientMsg::SetUsageAlerts { on } => match state.hub.set_usage_alerts(on) {
             Ok(()) => vec![ServerMsg::Settings(state.settings_for(viewer))],
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         ClientMsg::SetFreshAfter { hours } => match state.hub.set_fresh_after_hours(hours) {
             Ok(()) => vec![ServerMsg::Settings(state.settings_for(viewer))],
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         ClientMsg::SetTaskPlans { on } => match state.hub.set_task_plans(on) {
             Ok(()) => vec![ServerMsg::Settings(state.settings_for(viewer))],
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         ClientMsg::SetKeepAwake { on } => {
             let Some(awake) = &state.awake else {
@@ -2427,7 +2434,7 @@ async fn handle_home_computer(
                     awake.set(on);
                     vec![ServerMsg::Settings(state.settings_for(viewer))]
                 }
-                Err(e) => error(&e),
+                Err(e) => vec![shown(e)],
             }
         }
         ClientMsg::OpenRouterSignIn
@@ -2440,7 +2447,7 @@ async fn handle_home_computer(
                 state.openrouter_changed();
                 Vec::new()
             }
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         other => return Err(other),
     })
@@ -2508,7 +2515,7 @@ async fn handle_openrouter(msg: ClientMsg, state: &AppState) -> Vec<ServerMsg> {
                 state.openrouter_changed();
                 Vec::new()
             }
-            Err(e) => error(&e),
+            Err(e) => vec![shown(e)],
         },
         _ => Vec::new(),
     }
@@ -2662,9 +2669,7 @@ fn open_file(state: &AppState, bot: &str, seq: u64, id: &str, viewer: &Viewer) -
                 owner_id: None,
             }]
         }
-        Err(e) => vec![ServerMsg::Error {
-            message: e.to_string(),
-        }],
+        Err(e) => vec![shown(e)],
     }
 }
 
@@ -2704,9 +2709,7 @@ fn open_note(state: &AppState, id: i64, reveal: bool, viewer: &Viewer) -> Vec<Se
                 owner_id: None,
             }]
         }
-        Err(e) => vec![ServerMsg::Error {
-            message: e.to_string(),
-        }],
+        Err(e) => vec![shown(e)],
     }
 }
 
@@ -2752,7 +2755,7 @@ async fn create_bot(
     // A list that can't be kept stops it before anything is made.
     let mut models = match oxbot_core::hub::checked_models(models) {
         Ok(models) => models,
-        Err(e) => return error(&e),
+        Err(e) => return vec![shown(e)],
     };
     // No list given: one picked from what the bot is for (Auto if nothing
     // fits).
@@ -2774,7 +2777,7 @@ async fn create_bot(
         .await
     {
         Ok(info) => info,
-        Err(e) => return error(&e),
+        Err(e) => return vec![shown(e)],
     };
     client.visible.insert(info.id.clone());
     let mut out = Vec::new();
@@ -2922,8 +2925,22 @@ async fn handle_sign_ins(msg: ClientMsg, state: &AppState, viewer: &Viewer) -> V
                 Err(e) => reply(Err(e)),
             }
         }
+        // The page didn't take it (a pop-up over the button, the box gone):
+        // a plain note, never the browser's own words in red. The card's
+        // next picture shows where the page is.
         ClientMsg::SignInInput { id, input } if state.hub.sign_in_visible(id, viewer) => {
-            reply(state.hub.sign_in_input(id, input).await)
+            match state.hub.sign_in_input(id, input).await {
+                Err(oxbot_core::HubError::Browser(e)) => {
+                    tracing::warn!(%e, "the app showed an error (a sign-in step didn't work on the page)");
+                    vec![ServerMsg::Notice {
+                        message: "The page didn't take that; the oxbot team has been alerted. Check the picture: if something covers it, tap it there."
+                            .to_owned(),
+                        owner: None,
+                        owner_id: None,
+                    }]
+                }
+                other => reply(other),
+            }
         }
         ClientMsg::SignInDone { id } if state.hub.sign_in_visible(id, viewer) => {
             state.hub.resolve_sign_in(id, true);
@@ -2960,10 +2977,32 @@ async fn handle_sign_ins(msg: ClientMsg, state: &AppState, viewer: &Viewer) -> V
 fn reply(result: Result<(), oxbot_core::HubError>) -> Vec<ServerMsg> {
     match result {
         Ok(()) => Vec::new(),
-        Err(e) => vec![ServerMsg::Error {
-            message: e.to_string(),
-        }],
+        Err(e) => vec![shown(e)],
     }
+}
+
+/// What the app's banner knows a gone bot by (ui-src `state/ui.ts`).
+const BOT_GONE: &str = "That bot was deleted, or isn't shared with you any more.";
+
+/// What the app shows for a hub error. One the person can act on ("Only an
+/// administrator can do that") says so; a fault (the browser, the database,
+/// a bot's engine) shows only that something went wrong and the team knows:
+/// its own words go to the log, which the cloud alerts on.
+fn shown(e: oxbot_core::HubError) -> ServerMsg {
+    // A bot that's gone (deleted, or no longer shared): the app's banner
+    // says so (it knows these words), never a red pop-up.
+    if matches!(e, oxbot_core::HubError::UnknownBot(_)) {
+        return ServerMsg::Notice {
+            message: BOT_GONE.to_owned(),
+            owner: None,
+            owner_id: None,
+        };
+    }
+    let message = e.shown();
+    if e.is_fault() {
+        tracing::warn!(%message, "the app showed an error");
+    }
+    ServerMsg::Error { message }
 }
 
 /// What only the hub can decide for one viewer, just before sending: on a
@@ -4593,7 +4632,8 @@ mod tests {
             },
         ] {
             let got = handle(msg, &state, &mut ann, &out).await;
-            assert!(matches!(&got[..], [ServerMsg::Error { .. }]), "{got:?}");
+            // A bot hidden from Ann reads as gone, the same as a deleted one.
+            assert!(matches!(&got[..], [ServerMsg::Notice { message, .. }] if message == BOT_GONE), "{got:?}");
             assert!(!format!("{got:?}").contains("SECRET"), "{got:?}");
         }
         // An id from another bot finds nothing.

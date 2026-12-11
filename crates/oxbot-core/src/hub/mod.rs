@@ -223,6 +223,33 @@ impl HubConfig {
     }
 }
 
+/// What the person reads when oxbot itself failed: never the failure's own
+/// words (those go to the log, which the cloud alerts the team on).
+pub const FAULT_SHOWN: &str = "Something went wrong. The oxbot team has been alerted.";
+/// Added to an error the person reads, so they know someone will look.
+const ALERTED: &str = "The oxbot team has been alerted.";
+
+impl HubError {
+    /// Whether oxbot failed (the browser, the database, a bot's engine or
+    /// files), not a refusal or something the person can fix.
+    #[must_use]
+    pub const fn is_fault(&self) -> bool {
+        matches!(self, Self::Browser(_) | Self::Store(_) | Self::Engine(_) | Self::Bot(_))
+    }
+
+    /// What the person reads for it: a fault only as [`FAULT_SHOWN`], its
+    /// own words logged.
+    #[must_use]
+    pub fn shown(&self) -> String {
+        if self.is_fault() {
+            tracing::warn!(error = %self, "oxbot failed");
+            FAULT_SHOWN.to_owned()
+        } else {
+            self.to_string()
+        }
+    }
+}
+
 /// Errors from the [`Hub`].
 #[derive(Debug, thiserror::Error)]
 pub enum HubError {
@@ -599,6 +626,20 @@ impl Hub {
         if trials::is_trial(bot) {
             return self.record_trial(bot, kind);
         }
+        // A red line in the chat: logged, so the cloud alerts the team, and
+        // the person told they know. Stopping a reply isn't one.
+        let kind = match kind {
+            EventKind::Error { message } if message != "Stopped." => {
+                tracing::warn!(%bot, %message, "the app showed an error");
+                let message = if message.contains(ALERTED) {
+                    message
+                } else {
+                    format!("{} {ALERTED}", message.trim_end())
+                };
+                EventKind::Error { message }
+            }
+            kind => kind,
+        };
         let event = self.store.append(bot, kind)?;
         self.note_seq(&event);
         // No listeners is fine: nobody's connected right now.

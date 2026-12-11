@@ -200,7 +200,8 @@ where
     S: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
 {
     wait_for(ws, |m| match m {
-        ServerMsg::Error { message } => Some(message.clone()),
+        // A hidden or deleted bot is said as a note, not an error.
+        ServerMsg::Error { message } | ServerMsg::Notice { message, .. } => Some(message.clone()),
         _ => None,
     })
     .await
@@ -619,7 +620,7 @@ async fn opening_a_bot_is_checked_like_subscribing() {
         },
     )
     .await;
-    assert!(error(&mut phone).await.contains("bank"));
+    assert!(error(&mut phone).await.contains("deleted"));
     send(
         &mut phone,
         &ClientMsg::Older {
@@ -629,7 +630,7 @@ async fn opening_a_bot_is_checked_like_subscribing() {
         },
     )
     .await;
-    assert!(error(&mut phone).await.contains("bank"));
+    assert!(error(&mut phone).await.contains("deleted"));
 
     // `assistant` opens Ann's own Assistant, and its events say `assistant`.
     send(

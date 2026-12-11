@@ -43,7 +43,13 @@ export interface UiState {
   /** A message to show in a bot's chat (a Meal Plan recipe from the
    *  chat): scrolled to and marked once it's loaded. */
   jump: { bot: string; seq: number } | null;
+  /** The bot this chat was on was deleted (or stopped being shared): a
+   *  banner says so, until another bot opens or it's dismissed. */
+  gone: boolean;
 }
+
+/** What the home says when a bot it was asked about isn't there any more. */
+export const BOT_GONE = "That bot was deleted, or isn't shared with you any more.";
 
 /** Split: the view and the chat side by side (stacked on a phone); full:
  *  the view alone; chat: the chat alone. */
@@ -57,6 +63,7 @@ export const initialUi: UiState = {
   dialog: null,
   dialogArg: null,
   toast: null,
+  gone: false,
   sideOpen: false,
   page: "chat",
   homeMode: {},
@@ -67,7 +74,10 @@ export function uiReducer(state: UiState, action: Action): UiState {
   if (action.kind === "server") {
     const msg = action.msg;
     if (msg.type === "bots" && state.current && !msg.bots.some((b) => b.id === state.current))
-      return { ...state, current: null };
+      return { ...state, current: null, gone: true };
+    // A bot that's gone: the banner, never a pop-up (an older home's words too).
+    if ((msg.type === "notice" && msg.message === BOT_GONE) || (msg.type === "error" && msg.message.startsWith("no bot called ")))
+      return { ...state, gone: true };
     if (msg.type === "notice") return toast(state, msg.message, false);
     if (msg.type === "notify") return toast(state, msg.text, false);
     if (msg.type === "error") return toast(state, msg.message, true);
@@ -84,7 +94,7 @@ export function uiReducer(state: UiState, action: Action): UiState {
       // `quiet`: picked by the app (the list came, or the open bot was
       // deleted), not by a tap: a phone stays where it is (its tiles).
       const sideOpen = action.quiet ? state.sideOpen : false;
-      return { ...state, current: bot, pendingSelect: null, sideOpen, homeMode, page: action.keepPage ? state.page : pageFor(bot) };
+      return { ...state, current: bot, pendingSelect: null, sideOpen, homeMode, gone: bot ? false : state.gone, page: action.keepPage ? state.page : pageFor(bot) };
     }
     case "ui/page":
       return { ...state, page: action.page as UiState["page"], sideOpen: action.quiet ? state.sideOpen : false };
@@ -96,6 +106,8 @@ export function uiReducer(state: UiState, action: Action): UiState {
       return action.dialog && action.dialog !== state.dialog ? state : { ...state, dialog: null, dialogArg: null };
     case "ui/toast":
       return toast(state, action.text as string, Boolean(action.error), Boolean(action.wide));
+    case "ui/goneSeen":
+      return { ...state, gone: false };
     case "ui/hideToast":
       return state.toast && state.toast.n === action.n ? { ...state, toast: null } : state;
     case "ui/side":

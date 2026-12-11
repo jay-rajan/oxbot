@@ -275,7 +275,10 @@ const TASK_RULES: &str = "\n\
          - The person's newest message comes first. If they ask to start over (\"from scratch\", \
          \"start again\") or for a different task, call start_task with fresh: true and a new plan \
          from step 1, and begin at the start (the site's first page), not where the old plan was. \
-         If they ask you to stop, call step_failed with why and stop.\n";
+         If they ask you to stop, call step_failed with why and stop.\n\
+         - A task in someone's account on a site (a claim, an order, a booking): make the plan's \
+         first step signing in, and call request_sign_in for the site there even if it was signed \
+         in before. oxbot checks the site itself and asks the person only if it's needed.\n";
 
 /// Planning before browsing, with task plans on.
 const TASK_FIRST: &str = "- Before your first web visit in a task, plan it with start_task: the person sees \
