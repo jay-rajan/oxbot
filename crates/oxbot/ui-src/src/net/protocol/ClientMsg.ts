@@ -271,7 +271,15 @@ bot: string,
 /**
  * The new instructions.
  */
-instructions: string, } | { "type": "delete_bot", 
+instructions: string, } | { "type": "set_page_style", 
+/**
+ * Bot id.
+ */
+bot: string, 
+/**
+ * The layout.
+ */
+layout: string, } | { "type": "delete_bot", 
 /**
  * Bot id.
  */

@@ -173,7 +173,11 @@ reads the same rows. A type that doesn't fit becomes a new table beside
 these; `extra` (JSON) holds a field until it earns a column. Bots change
 rows through tools (`doc_add`, `list_add`, `page_set`, …), one item at a
 time, each checked as it's kept, so a page can't break. A bot may keep more than
-one type (a trip's plan, with stays to compare on a list beside it). A log's
+one type (a trip's plan, with stays to compare on a list beside it). A
+page's style can change (Bot settings → Page style, or the bot's
+`page_style` tool when the person asks): its rows move to the new layout's
+type in one transaction, through list items (`store/bot_data/page_style.rs`),
+and the bot's next message starts its session with the new tools. A log's
 totals, ring and bars are added up by the home, never the bot. An old
 `view.json` moves into rows by itself the first time it's read (mended if a
 model wrote bad JSON); the file stays, unread. A page still in a file (a

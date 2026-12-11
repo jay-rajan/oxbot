@@ -18,7 +18,7 @@ pub use bot_notes::BotNote;
 mod family_facts;
 pub use family_facts::FamilyFact;
 mod bot_data;
-pub use bot_data::{BotPage, Document, KINDS as DATA_KINDS, ListItem, LogEntry, PlanStep};
+pub use bot_data::{BotPage, Document, KINDS as DATA_KINDS, LAYOUTS as PAGE_LAYOUTS, ListItem, LogEntry, PlanStep, Restyled, kind_of_layout};
 mod codex;
 pub use alerts::{AlertChange, LimitAlert};
 mod compare;

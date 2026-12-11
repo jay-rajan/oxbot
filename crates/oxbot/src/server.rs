@@ -1233,6 +1233,10 @@ impl Client {
                 bot: self.inner(bot),
                 instructions,
             },
+            ClientMsg::SetPageStyle { bot, layout } => ClientMsg::SetPageStyle {
+                bot: self.inner(bot),
+                layout,
+            },
             ClientMsg::DeleteBot { bot } => ClientMsg::DeleteBot {
                 bot: self.inner(bot),
             },
@@ -1729,6 +1733,7 @@ async fn handle_bot_settings(msg: ClientMsg, state: &AppState, viewer: &Viewer) 
         ClientMsg::SetBotInstructions { bot, instructions } => {
             hub.set_instructions(&bot, &instructions, viewer).await
         }
+        ClientMsg::SetPageStyle { bot, layout } => hub.set_page_style(&bot, &layout, viewer).await,
         ClientMsg::DeleteBot { bot } => hub.delete_bot(&bot, viewer).await,
         _ => Ok(()),
     })
@@ -1848,6 +1853,7 @@ async fn handle_inner(
         | ClientMsg::SetSharing { .. }
         | ClientMsg::RenameBot { .. }
         | ClientMsg::SetBotInstructions { .. }
+        | ClientMsg::SetPageStyle { .. }
         | ClientMsg::DeleteBot { .. } => handle_bot_settings(msg, state, &viewer).await,
         ClientMsg::Answer {
             id,

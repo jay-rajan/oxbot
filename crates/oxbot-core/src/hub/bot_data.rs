@@ -127,7 +127,7 @@ impl Hub {
     }
 
     /// The page changed: every device showing it, and the turn's check.
-    fn page_rows_changed(&self, bot: &BotId) {
+    pub(super) fn page_rows_changed(&self, bot: &BotId) {
         if let Ok(b) = self.bot(bot.as_str()) {
             let _ = std::fs::create_dir_all(b.work_dir());
             let _ = std::fs::write(b.work_dir().join(TOUCHED), b"");

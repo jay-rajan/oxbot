@@ -17,6 +17,9 @@ use serde_json::Value;
 
 use super::{Store, StoreError, now_ms};
 
+mod page_style;
+pub use page_style::{LAYOUTS, Restyled, kind_of_layout};
+
 /// The data types a page can hold.
 pub const KINDS: &[&str] = &["documents", "list", "log", "plan"];
 

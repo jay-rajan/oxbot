@@ -555,6 +555,11 @@ impl Hub {
         // anything else that touches it.
         let kind = self.page_kind(&bot.id);
         let rows = kind.is_some();
+        // Its page changed type since its last message (see `page_style`).
+        if let Some(note) = Self::take_page_style_note(&bot.id) {
+            notes.push_str("\n\n");
+            notes.push_str(&note);
+        }
         if let Some(note) = Self::take_page_note(&bot.id).or_else(|| {
             (!rows)
                 .then(|| crate::prompt::page_broken_line(bot))
@@ -646,11 +651,20 @@ impl Hub {
                 .await
                 .get(&bot.id)
                 .is_some_and(|r| r.busy);
-        if condense && running {
+        // Its page changed type (see `page_style`): the session starts
+        // again with that type's tools, going on with what it knows.
+        let restyled = Self::page_style_pending(&bot.id)
+            && !self
+                .runtimes
+                .lock()
+                .await
+                .get(&bot.id)
+                .is_some_and(|r| r.busy);
+        if (condense || restyled) && running {
             self.stop_session(&bot.id).await;
         }
-        // A fresh start or condensing closed the old conversation, if one
-        // was open.
+        // A fresh start, condensing or a new page type closed the old
+        // conversation, if one was open.
         let running = running && self.runtimes.lock().await.contains_key(&bot.id);
         if !running {
             // Started outside the lock: the first start can take a while.

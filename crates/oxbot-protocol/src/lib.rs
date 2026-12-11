@@ -58,7 +58,11 @@ pub struct ServerHello {
 }
 
 /// What [`ServerHello::features`] lists: `watch` ([`ClientMsg::Watch`]).
-pub const FEATURES: [&str; 3] = ["watch", SIGN_IN_STEPS_FEATURE, SIGN_IN_PAGE_TAPS_FEATURE];
+pub const FEATURES: [&str; 4] = ["watch", SIGN_IN_STEPS_FEATURE, SIGN_IN_PAGE_TAPS_FEATURE, PAGE_STYLE_FEATURE];
+
+/// A home that changes a bot's page style ([`ClientMsg::SetPageStyle`]):
+/// Bot settings shows the choice.
+pub const PAGE_STYLE_FEATURE: &str = "page_style";
 
 /// Listed in [`ServerHello::features`] by a home that keeps task plans
 /// ([`ServerMsg::TaskChanged`]): only where it's switched on.
@@ -389,6 +393,18 @@ pub enum ClientMsg {
         bot: String,
         /// The new instructions.
         instructions: String,
+    },
+    /// Show a bot's page another way: `checklist` or `cards` (a list),
+    /// `plan` or `trail` (steps), `reader` (documents), `calendar` (a log
+    /// by day). Its rows move when the new layout shows another type; a
+    /// refusal (a list without dates can't be a calendar) comes back as
+    /// [`ServerMsg::Error`], said plainly. Whoever may manage it. The bots come back
+    /// with the new [`BotInfo::page_kind`].
+    SetPageStyle {
+        /// Bot id.
+        bot: String,
+        /// The layout.
+        layout: String,
     },
     /// Delete a bot and its history (its folder goes to oxbot's trash).
     /// Its creator or the home computer only; the Assistant can't be deleted.

@@ -226,6 +226,7 @@ impl Hub {
                 (ok, said + &self.ask_held_people(bot).await)
             }
             tools::PAGE_SET_TOOL => self.documents_tool(bot, tools::PAGE_SET_TOOL, args),
+            tools::PAGE_STYLE_TOOL => self.page_style_tool(bot, origin.asker(), args).await,
             t if tools::DOC_TOOLS.contains(&t) => self.documents_tool(bot, t, args),
             t if tools::LIST_TOOLS.contains(&t) => self.lists_tool(bot, t, args),
             t if tools::LOG_TOOLS.contains(&t) => self.logs_tool(bot, t, args),

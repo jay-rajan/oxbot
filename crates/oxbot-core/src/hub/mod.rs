@@ -48,6 +48,7 @@ mod meals;
 mod net_log;
 mod notes;
 mod pace;
+mod page_style;
 mod people;
 mod peek;
 mod plans;

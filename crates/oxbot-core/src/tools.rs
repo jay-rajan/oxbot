@@ -143,8 +143,11 @@ pub const DOC_READ_TOOL: &str = "doc_read";
 pub const DOC_REMOVE_TOOL: &str = "doc_remove";
 /// Sets the page's heading, the line under it and its badge.
 pub const PAGE_SET_TOOL: &str = "page_set";
+/// Switches how the page shows (its layout), moving its rows when the
+/// new layout shows another type.
+pub const PAGE_STYLE_TOOL: &str = "page_style";
 /// The tools of a bot whose page is kept as documents.
-pub const DOC_TOOLS: &[&str] = &[DOC_ADD_TOOL, DOC_LIST_TOOL, DOC_READ_TOOL, DOC_REMOVE_TOOL, PAGE_SET_TOOL];
+pub const DOC_TOOLS: &[&str] = &[DOC_ADD_TOOL, DOC_LIST_TOOL, DOC_READ_TOOL, DOC_REMOVE_TOOL, PAGE_SET_TOOL, PAGE_STYLE_TOOL];
 /// Adds an item to one of the bot's lists, or changes one (by its id).
 pub const LIST_ADD_TOOL: &str = "list_add";
 /// The bot's lists: items with their ids and status.
@@ -152,7 +155,7 @@ pub const LIST_GET_TOOL: &str = "list_get";
 /// Takes items off the bot's lists.
 pub const LIST_REMOVE_TOOL: &str = "list_remove";
 /// The tools of a bot whose page is kept as lists (`page_set` too).
-pub const LIST_TOOLS: &[&str] = &[LIST_ADD_TOOL, LIST_GET_TOOL, LIST_REMOVE_TOOL, PAGE_SET_TOOL];
+pub const LIST_TOOLS: &[&str] = &[LIST_ADD_TOOL, LIST_GET_TOOL, LIST_REMOVE_TOOL, PAGE_SET_TOOL, PAGE_STYLE_TOOL];
 /// Adds a dated entry to the bot's log, or changes one (by its id).
 pub const LOG_ADD_TOOL: &str = "log_add";
 /// The bot's log entries between two days.
@@ -160,7 +163,7 @@ pub const LOG_GET_TOOL: &str = "log_get";
 /// Takes entries off the bot's log.
 pub const LOG_REMOVE_TOOL: &str = "log_remove";
 /// The tools of a bot whose page is kept as a log (`page_set` too).
-pub const LOG_TOOLS: &[&str] = &[LOG_ADD_TOOL, LOG_GET_TOOL, LOG_REMOVE_TOOL, PAGE_SET_TOOL];
+pub const LOG_TOOLS: &[&str] = &[LOG_ADD_TOOL, LOG_GET_TOOL, LOG_REMOVE_TOOL, PAGE_SET_TOOL, PAGE_STYLE_TOOL];
 /// Adds a step to the bot's plan (a stop, a task), or changes one (by its id).
 pub const PLAN_ADD_TOOL: &str = "plan_add";
 /// The bot's plan, day by day.
@@ -169,7 +172,7 @@ pub const PLAN_GET_TOOL: &str = "plan_get";
 pub const PLAN_REMOVE_TOOL: &str = "plan_remove";
 /// The tools of a bot whose page is kept as a plan (its lists' and
 /// `page_set` too).
-pub const PLAN_TOOLS: &[&str] = &[PLAN_ADD_TOOL, PLAN_GET_TOOL, PLAN_REMOVE_TOOL, PAGE_SET_TOOL];
+pub const PLAN_TOOLS: &[&str] = &[PLAN_ADD_TOOL, PLAN_GET_TOOL, PLAN_REMOVE_TOOL, PAGE_SET_TOOL, PAGE_STYLE_TOOL];
 /// Every bot's schedule tools.
 pub const SCHEDULE_TOOLS: &[&str] = &[
     SCHEDULE_TASK_TOOL,
@@ -366,7 +369,7 @@ fn tools(set: ToolSet) -> Vec<Value> {
         list.extend(plan_schemas());
     }
     if !set.documents && (set.lists || set.logs || set.plans) {
-        list.extend(document_schemas().into_iter().filter(|s| s["name"] == PAGE_SET_TOOL));
+        list.extend(document_schemas().into_iter().filter(|s| s["name"] == PAGE_SET_TOOL || s["name"] == PAGE_STYLE_TOOL));
     }
     if set.meals {
         list.extend(meals_schemas());
@@ -908,6 +911,18 @@ fn document_schemas() -> Vec<Value> {
                     "unit": { "type": "string", "description": "What a log's numbers count (kcal)." },
                     "bars": { "type": "array", "description": "A log's named numbers to show for today, e.g. [{\"label\": \"Protein\", \"key\": \"protein\", \"max\": 151, \"unit\": \"g\"}]: each sums that key of today's entries' values.", "items": { "type": "object" } }
                 }
+            }
+        }),
+        json!({
+            "name": PAGE_STYLE_TOOL,
+            "description": "Change how your page shows: checklist or cards (a list of items), plan or trail (steps \
+                toward a goal), reader (documents), calendar (a log by day). Only when the person asks.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "layout": { "type": "string", "enum": crate::store::PAGE_LAYOUTS }
+                },
+                "required": ["layout"]
             }
         }),
     ]
