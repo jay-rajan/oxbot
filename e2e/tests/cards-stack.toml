@@ -9,11 +9,14 @@ send = "post it"
 [[step]]
 wait_for = "Allow once"
 [[step]]
-click = "Assistant"
+expect_js = "(send({ type: 'send', bot: 'assistant', text: 'make a bot for the weather', files: [], ai_files: [], notes: [], thumbs: [] }), true)"
+note = "The Assistant asks too (the app has no place to start a chat with it since Nov 17; apps already in families' hands send this)"
 [[step]]
-send = "make a bot for the weather"
+wait_for = "Assistant needs your OK"
+note = "Recipes' chat stays open: the Assistant's request is a line above the box, not a card here"
 [[step]]
-wait_for = "Don't create"
+expect_js = "(() => { const c = document.querySelectorAll('#cards .card'); return c.length === 1 && c[0].querySelector('h3').innerText.includes('Recipes'); })()"
+note = "Only Recipes' own approval request shows in Recipes"
 [[step]]
 click = "Journal"
 [[step]]
@@ -27,8 +30,8 @@ note = "Only the open bot's (Journal's) approval request shows above the box"
 expect_js = "(() => { const w = [...document.querySelectorAll('#waiting .waiting-bot')]; return w.length === 2 && w[0].dataset.bot === 'recipes' && w[0].innerText.includes('Recipes needs your OK') && w[1].dataset.bot === 'assistant' && w[1].innerText.includes('Assistant needs your OK'); })()"
 note = "One line names the other bots waiting, oldest first, each with Open"
 [[step]]
-expect_js = "['recipes', 'assistant', 'journal'].every((b) => document.querySelector(`.bot-item[data-bot=${b}] .needs-you`)) && !document.querySelector('.bot-item[data-bot=bank] .needs-you')"
-note = "The sidebar marks each bot that needs you"
+expect_js = "['recipes', 'journal'].every((b) => document.querySelector(`.bot-item[data-bot=${b}] .needs-you`)) && !document.querySelector('.bot-item[data-bot=bank] .needs-you')"
+note = "The sidebar marks each listed bot that needs you (the Assistant isn't listed; its line above says it does)"
 [[step]]
 expect_js = "(() => { const c = document.getElementById('cards'), f = document.getElementById('composer').getBoundingClientRect(), w = document.getElementById('waiting').getBoundingClientRect(); return c.clientHeight <= 0.45 * innerHeight + 1 && c.nextElementSibling.id === 'composer' && w.bottom <= c.getBoundingClientRect().top + 1 && f.top >= 0 && f.bottom <= innerHeight; })()"
 note = "The line sits above the approval request, which sits right above the box; the area has a max height and the box is fully on screen"

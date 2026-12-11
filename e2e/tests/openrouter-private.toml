@@ -27,7 +27,7 @@ click = "Private: only you"
 [[step]]
 click = "Create"
 [[step]]
-expect_js = "document.getElementById('botStatus').dataset.bot === 'diary' && document.getElementById('botStatus').textContent.startsWith('private')"
+expect_js = "document.getElementById('botStatus').dataset.bot === 'diary' && bots.get('diary').info.private && bots.get('diary').info.sharing === 'me' && !bots.get('diary').info.locked"
 timeout_ms = 10000
 [[step]]
 send = "hello"

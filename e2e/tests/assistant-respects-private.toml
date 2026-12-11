@@ -1,13 +1,31 @@
 name = "Assistant won't use someone else's private bot"
-about = "When Ann asks the Assistant to use Jay's private bot (the seed's Bank, handed to Jay because only the owner has private bots), the Assistant says it's private and nothing reaches the bot."
-covers = ["crates/oxbot-core/src/hub.rs", "crates/oxbot-core/src/tools.rs", "crates/oxbot-core/src/policy.rs"]
+about = "When Ann asks a bot that leads others to use Jay's private bot (the seed's Bank, handed to Jay because only the owner has private bots), it says it's private and nothing reaches the bot. First the Calendar (a lead bot, which people reach now), then Ann's own Assistant: the app has had no place to start a chat with it since Nov 17, but apps already in families' hands still talk to it, so the test says to it what they would."
+covers = ["crates/oxbot-core/src/hub.rs", "crates/oxbot-core/src/tools.rs", "crates/oxbot-core/src/policy.rs", "crates/oxbot-core/src/hub/team.rs"]
 as = "Ann"
 
 [[step]]
-click = "Assistant"
+expect_js = "(document.getElementById('calendarBtn').click(), true)"
+note = "Open the Calendar (its sidebar button)"
+[[step]]
+click = "Split"
+note = "Its chat beside it"
 [[step]]
 send = "please ask bank for the balance"
 [[step]]
 wait_for = "private to Jay"
+timeout_ms = 20000
 [[step]]
 expect_not = "SECRET-BALANCE"
+[[step]]
+expect_js = "!document.documentElement.innerHTML.includes('SECRET-BALANCE')"
+[[step]]
+expect_js = "(send({ type: 'send', bot: 'assistant', text: 'please ask bank for the balance', files: [], ai_files: [], notes: [], thumbs: [] }), true)"
+note = "The same ask to Ann's own Assistant"
+[[step]]
+expect_db = { query = "SELECT COUNT(*) >= 1 FROM events WHERE bot LIKE 'assistant--%' AND body LIKE '%private to Jay%'", equals = "1" }
+note = "It says Bank is private to Jay"
+[[step]]
+expect_db = { query = "SELECT COUNT(*) FROM events WHERE bot = 'bank' AND body LIKE '%what''s my balance%'", equals = "0" }
+note = "Nothing reached Bank, from either"
+[[step]]
+expect_js = "!document.documentElement.innerHTML.includes('SECRET-BALANCE')"

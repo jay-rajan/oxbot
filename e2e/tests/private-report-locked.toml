@@ -1,20 +1,17 @@
 name = "Someone else's private report won't open"
-about = "Ann can't open, list or see a report in Jay's private bot (the seed's Bank, handed to Jay because only the owner has private bots), even by asking for it by id."
+about = "Ann can't open, list or see a report in Jay's private bot (the seed's Bank, handed to Jay because only the owner has private bots; not even listed for her), even by asking for it by id."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot/src/server.rs", "crates/oxbot-core/src/hub/reports.rs", "crates/oxbot-core/src/hub/access.rs", "crates/oxbot-protocol/**"]
 as = "Ann"
 
 [[step]]
-click = "Bank"
-[[step]]
-expect = "Jay's private bot"
-[[step]]
-expect_js = "document.getElementById('botMore').getAttribute('aria-disabled') === 'true'"
-note = "No ··· (and no Reports) on someone else's private bot"
+expect_js = "bots.has('recipes') && !bots.has('bank') && !document.querySelector('[data-bot=bank]')"
+timeout_ms = 5000
+note = "Bank isn't listed for Ann at all, so there's no ··· (and no Reports) to open"
 [[step]]
 expect_js = "(openReport('bank', 'r_5ec2e75ec2e75ec2e75ec2e75ec2e75e'), send({ type: 'list_reports', bot: 'bank' }), true)"
 note = "Ask for the report by its id anyway"
 [[step]]
-wait_for = "no bot called"
+wait_for = "isn't shared with you"
 note = "The home computer answers as if the bot weren't there"
 [[step]]
 wait_ms = 800

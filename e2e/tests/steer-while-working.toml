@@ -8,12 +8,17 @@ click = "Recipes"
 send = "take your time"
 note = "The stand-in takes 3 seconds to answer this one"
 [[step]]
-expect_js = "!document.getElementById('stop').hidden && !document.getElementById('send').disabled && !document.getElementById('input').disabled"
+expect_js = "!document.getElementById('stop').hidden && !document.getElementById('input').disabled"
 timeout_ms = 3000
-note = "Working: Stop shows, and the box and Send stay usable"
+note = "Working: Stop shows, and the box stays usable"
 shot = "working"
 [[step]]
-send = "add a salad too"
+type = { into = "Message Recipes", text = "add a salad too" }
+[[step]]
+expect_js = "!document.getElementById('stop').hidden && !document.getElementById('send').hidden && !document.getElementById('send').disabled"
+note = "With words in the box, Send shows and works while it's still working (an empty box shows no Send)"
+[[step]]
+key = "Enter"
 note = "Sent while it works"
 [[step]]
 expect_not = "still working on the last message"

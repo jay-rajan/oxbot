@@ -1,15 +1,15 @@
 name = "Someone else's private bot is handed to the owner"
-about = "Only the owner of the home computer can have private bots. The seed's Bank is Sam's private bot from before that rule, shared with Jay as a picked person; when oxbot starts it becomes Jay's own private bot (Just me): listed by Jay with a lock, its chat kept, nobody picked any more. A restart changes nothing. Sam, who made it, can no longer open it."
+about = "Only the owner of the home computer can have private bots. The seed's Bank is Sam's private bot from before that rule, shared with Jay as a picked person; when oxbot starts it becomes Jay's own private bot (Just me): listed by Jay with a lock, its chat kept, nobody picked any more. A restart changes nothing. Sam, who made it, can no longer see or open it."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot-core/src/hub/people.rs", "crates/oxbot-core/src/hub/mod.rs", "crates/oxbot-core/src/bot.rs", "crates/oxbot-core/src/store/members.rs"]
 
 [[step]]
-expect_js = "[...document.querySelectorAll('.bot-item')].some((b) => b.innerText.includes('Bank') && b.innerText.includes('by Jay') && b.querySelector('.lock'))"
+expect_js = "(() => { const b = document.querySelector('.bot-item[data-bot=bank]'); return !!b && b.innerText.includes('Bank') && !!b.querySelector('.lock') && bots.get('bank').info.created_by === 'Jay'; })()"
 timeout_ms = 5000
 note = "Listed as Jay's, with a lock"
 [[step]]
 click = "Bank"
 [[step]]
-expect_js = "document.getElementById('botStatus').dataset.bot === 'bank' && document.getElementById('botStatus').textContent.startsWith('private')"
+expect_js = "document.getElementById('botStatus').dataset.bot === 'bank' && bots.get('bank').info.private && bots.get('bank').info.sharing === 'me' && !bots.get('bank').info.locked"
 timeout_ms = 10000
 note = "Just Jay's: private, not shared with picked people"
 [[step]]
@@ -30,7 +30,7 @@ note = "The people Sam picked are cleared"
 restart = true
 note = "Once only: the next start finds it the owner's already"
 [[step]]
-expect_js = "document.getElementById('botStatus').dataset.bot === 'bank' && document.getElementById('botStatus').textContent.startsWith('private')"
+expect_js = "document.getElementById('botStatus').dataset.bot === 'bank' && bots.get('bank').info.private && !bots.get('bank').info.locked"
 timeout_ms = 20000
 [[step]]
 expect_js = "bots.get('bank').info.created_by === 'Jay' && bots.get('bank').info.sharing === 'me'"
@@ -38,10 +38,17 @@ timeout_ms = 5000
 [[step]]
 open = "/?as=Sam"
 [[step]]
-click = "Bank"
+expect_js = "bots.has('recipes') && !!document.querySelector('.bot-item[data-bot=recipes]') && !document.querySelector('.bot-item[data-bot=bank]') && !bots.has('bank')"
+timeout_ms = 5000
+note = "Sam made it, but it's the owner's now: not even listed for Sam (someone else's private bot isn't sent at all)"
 [[step]]
-expect = "Jay's private bot"
-note = "Sam made it, but it's the owner's now"
+expect_not = "Bank"
+[[step]]
+expect_js = "(send({ type: 'open_bot', bot: 'bank', limit: 50 }), true)"
+note = "Ask for its chat anyway"
+[[step]]
+wait_for = "isn't shared with you"
+note = "The home computer answers as if it weren't there"
 [[step]]
 expect_js = "!document.documentElement.innerHTML.includes('SECRET-BALANCE')"
 note = "Nothing of its chat reaches Sam"

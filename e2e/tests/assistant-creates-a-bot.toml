@@ -1,22 +1,38 @@
 name = "Assistant makes a bot after your OK"
-about = "Asking the Assistant for a bot shows an approval request; pressing Create makes it, by whoever asked."
+about = "Asking the Assistant for a bot shows an approval request; pressing Create makes it, by whoever asked. The app has had no place to start a chat with the Assistant since Nov 17 (it's left out of the bot list and the tiles), but it's still there for apps already in families' hands, and its requests still come to the app: the test says to it what those apps would, then opens it from the \"Assistant needs your OK\" line, as a person would. (Its chat closes again at the next bot list, so its reply is checked in the home's records.)"
 covers = ["crates/oxbot-core/src/hub.rs", "crates/oxbot-core/src/tools.rs", "crates/oxbot-core/src/policy.rs", "crates/oxbot/ui-src/**"]
 
 [[step]]
-click = "Assistant"
+expect_js = "bots.has('assistant') && bots.get('assistant').info.central"
+timeout_ms = 5000
+note = "The bot list has come, with the Assistant in it (not shown)"
 [[step]]
-send = "make a bot for the weather"
+expect_js = "(send({ type: 'send', bot: 'assistant', text: 'make a bot for the weather', files: [], ai_files: [], notes: [], thumbs: [] }), true)"
+note = "What an app with the Assistant in its list sends"
+[[step]]
+wait_for = "Assistant needs your OK"
+note = "Its request reaches whatever chat is open"
+[[step]]
+click = "Open Assistant"
 [[step]]
 wait_for = "Don't create"
 [[step]]
 expect = "Weather Notes"
+[[step]]
+expect_js = "document.getElementById('botStatus').dataset.bot === 'assistant'"
+note = "Open on the Assistant's own chat"
+[[step]]
+expect_js = "![...bots.values()].some((x) => x.info.name === 'Weather Notes')"
+note = "Not made before the OK"
 [[step]]
 expect_js = "![...document.querySelectorAll('#cards button')].some(b => b.textContent === 'Always allow')"
 note = "The Assistant's approval requests never offer Always allow"
 [[step]]
 click = "Create"
 [[step]]
-wait_for = "Created it."
-[[step]]
-expect_js = "[...document.querySelectorAll('.bot-item')].some(b => b.innerText.includes('Weather Notes') && b.innerText.includes('by Jay'))"
+expect_js = "(() => { const b = [...bots.values()].find((x) => x.info.name === 'Weather Notes'); return !!b && b.info.created_by === 'Jay' && [...document.querySelectorAll('.bot-item')].some((e) => e.dataset.bot === b.info.id && e.innerText.includes('Weather Notes')); })()"
+timeout_ms = 10000
 note = "In the sidebar, made by Jay"
+[[step]]
+expect_db = { query = "SELECT COUNT(*) >= 1 FROM events WHERE bot = 'assistant' AND body LIKE '%Created it.%'", equals = "1" }
+note = "The Assistant says so"

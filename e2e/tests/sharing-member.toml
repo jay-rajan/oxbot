@@ -7,7 +7,7 @@ as = "Sam"
 [[step]]
 click = "Journal"
 [[step]]
-expect_js = "document.getElementById('botStatus').dataset.bot === 'journal' && document.getElementById('botStatus').textContent.startsWith('shared with Sam')"
+expect_js = "document.getElementById('botStatus').dataset.bot === 'journal' && !bots.get('journal').info.locked && bots.get('journal').info.sharing === 'people' && !bots.get('journal').info.can_manage"
 timeout_ms = 10000
 note = "Not locked for Sam"
 [[step]]

@@ -1,5 +1,5 @@
 name = "Only the owner can have private bots"
-about = "Sam isn't the owner of the home computer: New bot has no Private option, his bot is shared with everyone, and its settings say so in one line instead of the Shared with choices. The home computer enforces it too: asking it for a private bot, or to share his bot with just him or picked people, gets a shared bot or a plain refusal."
+about = "Sam isn't the owner of the home computer (nor an administrator, who may have them too since Nov 19): New bot has no Private option, his bot is shared with everyone, and its settings say so in one line instead of the Shared with choices. The home computer enforces it too: asking it for a private bot, or to share his bot with just him or picked people, gets a shared bot or a plain refusal."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot-core/src/hub/access.rs", "crates/oxbot-core/src/bot.rs", "crates/oxbot/src/server.rs", "crates/oxbot-protocol/**"]
 as = "Sam"
 
@@ -17,7 +17,7 @@ click = "Create"
 expect_js = "document.getElementById('botStatus').dataset.bot === 'garden'"
 timeout_ms = 5000
 [[step]]
-expect_js = "!document.getElementById('botStatus').textContent.startsWith('private') && !bots.get('garden').info.private && bots.get('garden').info.sharing === 'everyone'"
+expect_js = "!document.querySelector('.bot-item[data-bot=garden] .lock') && !bots.get('garden').info.private && bots.get('garden').info.sharing === 'everyone'"
 note = "Shared with everyone, no lock"
 [[step]]
 click = "Bot settings"
@@ -31,7 +31,7 @@ click = "Cancel"
 expect_js = "(send({ type: 'set_sharing', bot: 'garden', sharing: 'me', people: [] }), true)"
 note = "Ask the home computer to make it just his anyway"
 [[step]]
-expect_js = "(() => { const t = document.getElementById('toast'); return !t.hidden && t.textContent.startsWith('Only the owner of the home computer can have private bots.'); })()"
+expect_js = "(() => { const t = document.getElementById('toast'); return !t.hidden && t.textContent.startsWith(\"Only the home's administrators can have private bots.\"); })()"
 timeout_ms = 10000
 note = "A plain refusal"
 shot = "refused"
@@ -39,7 +39,7 @@ shot = "refused"
 expect_js = "(send({ type: 'set_sharing', bot: 'garden', sharing: 'people', people: ['Jay'] }), true)"
 note = "…or shared with picked people"
 [[step]]
-expect_js = "(() => { const t = document.getElementById('toast'); return !t.hidden && t.textContent.startsWith('Only the owner of the home computer can have private bots.'); })()"
+expect_js = "(() => { const t = document.getElementById('toast'); return !t.hidden && t.textContent.startsWith(\"Only the home's administrators can have private bots.\"); })()"
 timeout_ms = 10000
 [[step]]
 expect_db = { query = "SELECT COUNT(*) FROM bot_members WHERE bot = 'garden'", equals = "0" }

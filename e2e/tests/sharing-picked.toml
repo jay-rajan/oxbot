@@ -1,5 +1,5 @@
 name = "Shared with…: picked people, then everyone again"
-about = "A bot's settings choose who it's shared with: everyone in the home, just its maker, or picked people. Picking Sam says the bot acts with its maker's sign-ins, and the chat's header says who it's shared with."
+about = "A bot's settings choose who it's shared with: everyone in the home, just its maker, or picked people. Picking Sam is saved and its settings show who it's shared with (the chat's header is just the bot's name now)."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot-core/src/hub/access.rs", "crates/oxbot-core/src/bot.rs", "crates/oxbot-core/src/store/members.rs", "crates/oxbot/src/server.rs", "crates/oxbot-protocol/**"]
 
 [[step]]
@@ -20,7 +20,8 @@ shot = "shared-with"
 [[step]]
 click = "Save"
 [[step]]
-expect_js = "document.getElementById('botStatus').dataset.bot === 'recipes' && document.getElementById('botStatus').textContent.startsWith('shared with Sam')"
+expect_js = "document.getElementById('botStatus').dataset.bot === 'recipes' && bots.get('recipes').info.sharing === 'people' && bots.get('recipes').info.members.join() === 'Sam'"
+note = "Shared with Sam (the header is just the name now; the settings say who, below)"
 timeout_ms = 10000
 [[step]]
 expect_db = { query = "SELECT p.name FROM bot_members m JOIN people p ON p.id = m.person WHERE m.bot = 'recipes'", equals = "Sam" }
@@ -33,8 +34,9 @@ click = "Everyone"
 [[step]]
 click = "Save"
 [[step]]
-expect_js = "document.getElementById('botStatus').dataset.bot === 'recipes'"
+expect_js = "document.getElementById('botStatus').dataset.bot === 'recipes' && bots.get('recipes').info.sharing === 'everyone'"
 timeout_ms = 5000
+note = "Everyone's again, nobody picked"
 [[step]]
 expect_not = "shared with Sam"
 [[step]]

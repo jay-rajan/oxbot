@@ -1,32 +1,36 @@
 name = "Someone else's private bot is locked"
-about = "Ann sees Jay's private bot by name with a lock (the seed's Bank: Sam made it before only the owner could have private bots, so oxbot handed it to Jay), but opening it shows only blurred placeholders: none of its chat, and no way to message it."
+about = "Ann can't see or open Jay's private bot (the seed's Bank: Sam made it before only the owner could have private bots, so oxbot handed it to Jay). It isn't listed for her at all (not even its name, since Nov 29), nothing of its chat reaches her page, and asking the home computer for its chat or sending it a message anyway gets the answer a missing bot gets."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot/src/server.rs", "crates/oxbot-core/src/hub.rs", "crates/oxbot-core/src/bot.rs", "crates/oxbot-protocol/**"]
 as = "Ann"
 
 [[step]]
-expect = "Bank"
-note = "Listed by name"
+expect_js = "bots.has('recipes') && !!document.querySelector('.bot-item[data-bot=recipes]')"
+timeout_ms = 5000
+note = "Ann's bot list has come (Recipes is everyone's)"
 [[step]]
-expect = "by Jay"
-note = "Handed to the owner: only the owner has private bots"
+expect_js = "!bots.has('bank') && !document.querySelector('[data-bot=bank]')"
+note = "Bank isn't sent to Ann, nor listed or tiled"
 [[step]]
-click = "Bank"
-[[step]]
-expect = "Jay's private bot"
-[[step]]
-expect = "Only Jay can open it."
-[[step]]
-expect_not = "SECRET-BALANCE"
-note = "The seeded chat must not be on screen"
+expect_not = "Bank"
+note = "Not even its name"
 [[step]]
 expect_js = "!document.documentElement.innerHTML.includes('SECRET-BALANCE')"
-note = "…nor anywhere in the page"
+note = "The seeded chat is nowhere in the page"
 [[step]]
-expect_disabled = "Private"
-note = "The message box is off"
+expect_js = "(send({ type: 'open_bot', bot: 'bank', limit: 50 }), true)"
+note = "Ask for its chat anyway"
 [[step]]
-expect_js = "document.getElementById('botMore').getAttribute('aria-disabled') === 'true'"
-note = "No bot settings for Ann"
+wait_for = "isn't shared with you"
+note = "The home computer answers as if the bot weren't there"
 [[step]]
-expect_disabled = "Send"
-note = "…and Send is off too"
+expect_js = "(send({ type: 'send', bot: 'bank', text: 'what is the balance?', files: [], ai_files: [], notes: [], thumbs: [] }), true)"
+note = "…and send it a message anyway"
+[[step]]
+wait_ms = 1500
+[[step]]
+expect_db = { query = "SELECT COUNT(*) FROM events WHERE bot = 'bank' AND body LIKE '%what is the balance?%'", equals = "0" }
+note = "The message never reached Bank"
+[[step]]
+expect_js = "!document.documentElement.innerHTML.includes('SECRET-BALANCE') && !bots.has('bank')"
+note = "Still nothing of it in the page"
+shot = "nothing-of-bank"

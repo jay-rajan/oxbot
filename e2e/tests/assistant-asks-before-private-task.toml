@@ -1,11 +1,19 @@
 name = "Assistant asks before tasking your private bot after reading the web"
-about = "After the Assistant reads a web page, passing a task to your own private bot shows an approval request with the whole task; no stops it, yes sends it."
+about = "After the Assistant reads a web page, passing a task to your own private bot shows an approval request with the whole task; no stops it, yes sends it. The app has had no place to start a chat with the Assistant since Nov 17, but it's still there for apps already in families' hands: the test says to it what those apps would, then opens it from the \"Assistant needs your OK\" line. (Its chat closes again at the next bot list, so what it says after is checked in the home's records.) A lead bot people do reach (Calendar) never passes a task to a private bot at all."
 covers = ["crates/oxbot-core/src/hub/team.rs", "crates/oxbot-core/src/hub/approvals.rs", "crates/oxbot-core/src/hub/session.rs", "crates/oxbot/ui-src/**", "crates/oxbot-protocol/**"]
 
 [[step]]
-click = "Assistant"
+expect_js = "bots.has('assistant') && bots.get('journal').info.private"
+timeout_ms = 5000
+note = "The bot list has come: Journal is Jay's private bot"
 [[step]]
-send = "read the page, then ask journal to note it"
+expect_js = "(send({ type: 'send', bot: 'assistant', text: 'read the page, then ask journal to note it', files: [], ai_files: [], notes: [], thumbs: [] }), true)"
+note = "What an app with the Assistant in its list sends"
+[[step]]
+wait_for = "Assistant needs your OK"
+timeout_ms = 20000
+[[step]]
+click = "Open Assistant"
 [[step]]
 wait_for = "Give the task"
 [[step]]
@@ -20,13 +28,41 @@ note = "The Assistant's approval requests never offer Always allow"
 [[step]]
 click = "Don't give it"
 [[step]]
-wait_for = "The user said no to giving Journal this task"
+expect_db = { query = "SELECT COUNT(*) >= 1 FROM events WHERE bot = 'assistant' AND body LIKE '%The user said no to giving Journal this task%'", equals = "1" }
+note = "The Assistant hears no"
 [[step]]
-send = "read the page, then ask journal to note it"
+expect_db = { query = "SELECT COUNT(*) FROM events WHERE bot = 'journal' AND body LIKE '%call the plumber%'", equals = "0" }
+note = "Nothing reached Journal after the no"
+[[step]]
+expect_js = "(send({ type: 'send', bot: 'assistant', text: 'read the page, then ask journal to note it', files: [], ai_files: [], notes: [], thumbs: [] }), true)"
+note = "Ask again"
+[[step]]
+wait_for = "Assistant needs your OK"
+timeout_ms = 20000
+[[step]]
+click = "Open Assistant"
 [[step]]
 wait_for = "Give the task"
 [[step]]
 click = "Give the task"
 [[step]]
-wait_for = "Journal says:"
-note = "Sent after the yes"
+expect_db = { query = "SELECT COUNT(*) >= 1 FROM events WHERE bot = 'assistant' AND body LIKE '%Journal says:%'", equals = "1" }
+note = "Sent after the yes, and Journal answered"
+[[step]]
+expect_db = { query = "SELECT COUNT(*) FROM events WHERE bot = 'journal' AND body LIKE '%user_message%Write down: call the plumber%'", equals = "1" }
+note = "Journal got the task once"
+[[step]]
+expect_js = "(document.getElementById('calendarBtn').click(), true)"
+note = "Open the Calendar (its sidebar button)"
+[[step]]
+click = "Split"
+[[step]]
+send = "read the page, then ask journal to note it"
+note = "The same ask, to a lead bot the app shows"
+[[step]]
+wait_for = "Journal is private"
+timeout_ms = 20000
+note = "Refused: only your own Assistant passes tasks to a private bot"
+[[step]]
+expect_db = { query = "SELECT COUNT(*) FROM events WHERE bot = 'journal' AND body LIKE '%user_message%Write down: call the plumber%'", equals = "1" }
+note = "Journal still got the task only once: the approved one"

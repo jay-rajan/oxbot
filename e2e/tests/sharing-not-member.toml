@@ -1,14 +1,28 @@
 name = "A bot shared with others is locked to you"
-about = "Ann isn't one of the people Jay shared Journal with: she sees it by name with a lock, and nothing of its chat or who it's shared with."
+about = "Ann isn't one of the people Jay shared Journal with: it isn't listed for her at all (since Nov 29 a bot you can't open isn't sent, not even its name), nothing of its chat or who it's shared with reaches her, and asking for its chat anyway gets the answer a missing bot gets."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot-core/src/bot.rs", "crates/oxbot-core/src/hub/access.rs", "crates/oxbot/src/server.rs"]
 as = "Ann"
 
 [[step]]
-click = "Journal"
+expect_js = "bots.has('recipes') && !!document.querySelector('.bot-item[data-bot=recipes]')"
+timeout_ms = 5000
+note = "Ann's bot list has come (Recipes is everyone's)"
 [[step]]
-expect = "Only Jay and the people they shared it with can open it."
+expect_js = "!bots.has('journal') && !document.querySelector('[data-bot=journal]')"
+note = "Journal isn't sent to Ann, nor listed"
+[[step]]
+expect_not = "Journal"
 [[step]]
 expect_not = "shared with Sam"
 [[step]]
-expect_js = "!JSON.stringify(bots.get('journal').info).includes('Sam')"
+expect_js = "![...bots.values()].some((b) => JSON.stringify(b.info).includes('Sam') && b.info.sharing === 'people')"
 note = "Who it's shared with isn't sent to her"
+[[step]]
+expect_js = "(send({ type: 'open_bot', bot: 'journal', limit: 50 }), true)"
+note = "Ask for its chat anyway"
+[[step]]
+wait_for = "isn't shared with you"
+note = "The home computer answers as if the bot weren't there"
+[[step]]
+expect_js = "!bots.has('journal')"
+shot = "journal-not-listed"
