@@ -143,7 +143,7 @@ pub fn lists(page: &BotPage, items: &[ListItem], today: &str) -> Value {
     if cards && lists.len() > 1 {
         out["tabs"] = json!(lists
             .iter()
-            .map(|(name, items)| json!({ "label": if name.is_empty() { "List" } else { name }, "sections": sections(items, today) }))
+            .map(|(name, items)| json!({ "label": if name.is_empty() { "To-do" } else { name }, "sections": sections(items, today) }))
             .collect::<Vec<_>>());
     } else if cards {
         out["sections"] = json!(lists.first().map(|(_, items)| sections(items, today)).unwrap_or_default());

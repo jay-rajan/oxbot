@@ -62,7 +62,7 @@ fn tab_name(layout: &str) -> &'static str {
         "trail" => "Trip",
         "reader" => "Reader",
         "calendar" => "Tracker",
-        _ => "List",
+        _ => "To-do",
     }
 }
 
@@ -70,7 +70,7 @@ fn tab_name(layout: &str) -> &'static str {
 /// (a name the person chose, like "Itinerary", is kept).
 fn generic_name(view: Option<&str>) -> bool {
     view.is_none_or(|v| {
-        ["plan", "list", "checklist", "cards", "trail", "trip", "reader", "calendar", "tracker", "log", "page", "documents"]
+        ["plan", "list", "to-do", "todo", "checklist", "cards", "trail", "trip", "reader", "calendar", "tracker", "log", "page", "documents"]
             .contains(&v.trim().to_lowercase().as_str())
     })
 }
@@ -394,7 +394,7 @@ mod tests {
         assert_eq!(notes(&hub, &id).len(), 1);
         hub.set_page_style(id.as_str(), "cards", &jay).await.unwrap();
         assert_eq!((hub.page_kind(&id).as_deref(), layout(&hub, &id).as_str()), (Some("list"), "checklist"));
-        assert_eq!(hub.bot(id.as_str()).unwrap().view.as_deref(), Some("List"));
+        assert_eq!(hub.bot(id.as_str()).unwrap().view.as_deref(), Some("To-do"));
         assert!(notes(&hub, &id).last().is_some_and(|n| n.starts_with("Page is now a list: ")), "{:?}", notes(&hub, &id));
         let _ = Hub::take_page_style_note(&id);
         let err = hub.set_page_style(id.as_str(), "poster", &jay).await.unwrap_err();

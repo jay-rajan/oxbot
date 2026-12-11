@@ -34,7 +34,7 @@ describe("the List page", () => {
 
   it("files claims as to-dos in date order, undated last", () => {
     const m = listModel(claims, TODAY);
-    expect(m.tabs.map((t) => t.label)).toEqual(["List"]);
+    expect(m.tabs.map((t) => t.label)).toEqual(["To-do"]);
     expect(titles(m)).toEqual([undefined]);
     expect(ids(m)).toEqual([["c1", "c2", "c3", "c5"]]);
     expect(m.tabs[0]?.groups[0]?.buckets[0]?.rows[2]?.clock).toBe("9:00 AM");
