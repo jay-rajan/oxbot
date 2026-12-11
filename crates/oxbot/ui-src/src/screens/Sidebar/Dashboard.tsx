@@ -239,11 +239,14 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
   const endPress = () => { if (press.current) clearTimeout(press.current.t); };
   const tapped = () => { const fired = press.current?.fired; press.current = null; return !fired; };
 
-  // A tile always opens the bot on its own page (the plan, the tracker's
-  // day), with its message bar, never on the chat it was last left on.
+  // A tile opens the bot on its own page (the plan, the tracker's day),
+  // with its message bar; but on its chat when there's something there to
+  // read (a new reply after it worked) or a card waiting for you. Opened
+  // again after that, it's the page again.
   const onPage = (page: string) => dispatch(local("ui/homeMode", { page, mode: "split" }));
   const openBot = (id: string) => {
-    onPage("view");
+    const look = isUnread(s.sidebar, id) || waiting.has(id);
+    dispatch(local("ui/homeMode", { page: "view", mode: look ? "chat" : "split" }));
     dispatch(local("ui/select", { bot: id }));
   };
 

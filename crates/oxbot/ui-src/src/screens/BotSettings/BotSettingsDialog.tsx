@@ -76,9 +76,6 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
   const [longMemory, setLongMemory] = useState(!!b.long_context);
   // How its page shows: only for a page kept as rows, on a home that
   // changes it (an older one doesn't know the message).
-  const styles = useSel((s) => s.connection.features.includes("page_style"));
-  const shownAs = layoutOf(b.page_kind);
-  const [style, setStyle] = useState(shownAs);
   // The kinds of job came (or changed): pick the bot's again.
   const firstLists = useRef(lists);
   useEffect(() => {
@@ -128,7 +125,6 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
     if (!central && lead !== !!b.lead) send({ type: "set_lead", bot: id, lead });
     if (!central && longMemory !== !!b.long_context) send({ type: "set_long_context", bot: id, on: longMemory });
     // The home moves the page's things, or says why it can't (a toast).
-    if (!central && styles && style && style !== shownAs) send({ type: "set_page_style", bot: id, layout: style });
     if (!central && !busy) {
       const p = purpose.trim();
       if (p !== (b.instructions || "").trim()) send({ type: "set_bot_instructions", bot: id, instructions: p });
@@ -219,18 +215,6 @@ function BotForm({ info: live, onClose }: { info: BotInfo; onClose: () => void }
           <span className="field-name">Its page</span>
           <p className="bd-page-kind">{pageKindText(live.view, live.page_kind)}</p>
         </div>
-      ) : null}
-      {/* How its page shows: its things move to the style picked. */}
-      {manage && styles && shownAs && !central ? (
-        <Field label="Page style" hint={PAGE_STYLE_HINTS[style] ?? ""}>
-          <Select id="bdPageStyle" disabled={busy} value={style} onChange={(e) => setStyle(e.target.value)}>
-            {PAGE_STYLES.map(([v, text]) => (
-              <option key={v} value={v}>
-                {text}
-              </option>
-            ))}
-          </Select>
-        </Field>
       ) : null}
       <div className="bd-stack" id="bdManage2" hidden={!manage}>
         <div className="bd-group" id="bdShareBox" hidden={central || !picks}>
@@ -414,14 +398,6 @@ export const PAGE_STYLES = [
   ["reader", "Reader"],
   ["calendar", "Calendar"],
 ] as const;
-const PAGE_STYLE_HINTS: Record<string, string> = {
-  checklist: "Everything on one page with tick boxes: best for to-dos. The bot redoes its page to fit.",
-  cards: "Each list on its own tab, pictures shown big: best for things to choose from. The bot redoes its page to fit.",
-  plan: "Steps toward a goal, with progress and dates. The bot redoes its page to fit.",
-  trail: "Day by day, stops in order: best for trips. The bot redoes its page to fit.",
-  reader: "Pages to read, like stories or notes. The bot redoes its page to fit.",
-  calendar: "A log by day with each day's totals. The bot redoes its page to fit.",
-};
 
 /** How a bot's page shows (`plan` from `plan · plan`); "" when it isn't
  *  kept as rows, or is one the app doesn't offer. */

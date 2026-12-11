@@ -338,22 +338,37 @@ impl Hub {
         let Some(event) = self.store.event(&bot.id, seq)? else {
             return Err(missing());
         };
-        // A file sent in the chat, or one the bot handed over.
-        let (EventKind::UserMessage { files, .. } | EventKind::BotFiles { files }) = event.kind else {
-            return Err(missing());
+        // A file sent in the chat (in its inbox), or one the bot handed
+        // over (anywhere in its own folder: downloads/a.pdf).
+        let (files, handed) = match event.kind {
+            EventKind::UserMessage { files, .. } => (files, false),
+            EventKind::BotFiles { files } => (files, true),
+            _ => return Err(missing()),
         };
         let file = files.into_iter().find(|f| f.id == id).ok_or_else(missing)?;
-        let root = if file.private {
-            private_root(&bot)
+        let path = if handed {
+            in_work(&bot.work_dir(), &file.path)
         } else {
-            bot.work_dir()
+            let root = if file.private { private_root(&bot) } else { bot.work_dir() };
+            Inbox::new(root).resolve(&file.path)
         };
-        let path = Inbox::new(root)
-            .resolve(&file.path)
-            .filter(|p| p.is_file())
-            .ok_or_else(missing)?;
+        let path = path.filter(|p| p.is_file()).ok_or_else(missing)?;
         Ok((file, path))
     }
+}
+
+/// A file a bot handed over, `relative` to its folder `work`: a real file
+/// inside it (no link on the way, nothing outside), else `None`.
+fn in_work(work: &std::path::Path, relative: &str) -> Option<PathBuf> {
+    let path = work.join(relative);
+    let regular = std::fs::symlink_metadata(&path).is_ok_and(|m| m.file_type().is_file());
+    let root = std::fs::canonicalize(work).ok()?;
+    let real = std::fs::canonicalize(&path).ok()?;
+    (std::path::Path::new(relative).is_relative()
+        && regular
+        && !crate::policy::has_link_below(&path, work)
+        && real.starts_with(&root))
+    .then_some(real)
 }
 
 /// Where a claimed upload for `bot` is saved now (in its private or work
@@ -401,6 +416,24 @@ fn good_thumb(data: &str) -> bool {
 
 #[cfg(test)]
 mod thumb_tests {
+    #[test]
+    fn a_handed_over_file_is_found_anywhere_in_the_bots_folder_and_nowhere_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let work = dir.path().join("work");
+        std::fs::create_dir_all(work.join("downloads")).unwrap();
+        std::fs::write(work.join("downloads/amc8.pdf"), b"%PDF").unwrap();
+        std::fs::write(dir.path().join("secret.txt"), b"no").unwrap();
+        assert!(super::in_work(&work, "downloads/amc8.pdf").is_some(), "its downloads folder");
+        assert!(super::in_work(&work, "../secret.txt").is_none(), "outside its folder");
+        assert!(super::in_work(&work, "downloads/gone.pdf").is_none(), "missing");
+        assert!(super::in_work(&work, dir.path().join("secret.txt").to_str().unwrap()).is_none(), "an absolute path");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.path().join("secret.txt"), work.join("downloads/link.pdf")).unwrap();
+            assert!(super::in_work(&work, "downloads/link.pdf").is_none(), "a link out");
+        }
+    }
+
     use super::good_thumb;
 
     #[test]

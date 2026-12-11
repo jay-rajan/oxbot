@@ -917,10 +917,8 @@ fn document_schemas() -> Vec<Value> {
             "name": PAGE_STYLE_TOOL,
             "description": "Change how your page shows, and everything on it moves over: checklist (to-dos to \
                 tick off), cards (things to choose from, each list a tab), plan (steps toward a goal), trail (a trip \
-                day by day), reader (documents), calendar (a log by day). Use it when the person asks, or when what \
-                they ask of you fits another style better than your page's (they give you tasks to tick off and your \
-                page is a plan: a checklist), then reshape the items to fit and tell them in one line what changed. \
-                Not for a one-off request, and at most once a turn.",
+                day by day), reader (documents), calendar (a log by day). Only when the person asks you to in so many \
+                words; then tell them in one line what changed.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
