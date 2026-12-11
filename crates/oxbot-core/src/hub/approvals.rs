@@ -891,8 +891,8 @@ fn same_name(label: &str, name: &str) -> bool {
 
 /// The page's name has every word of `label`, in order, with a little more
 /// text around or between them that the snapshot left out (a hidden
-/// "Discounted Price", cells run together): "RMT Swedish Massage inc. HST
-/// $128.00 60min" is "RMT Swedish Massageinc. HSTDiscounted Price$128.0060min".
+/// "Discounted Price", cells run together): `RMT Swedish Massage inc. HST
+/// $128.00 60min` is `RMT Swedish Massageinc. HSTDiscounted Price$128.0060min`.
 /// Only a name of three words or more, and not much more text, so "Delete"
 /// is never "Delete account".
 fn words_in_order(label: &str, name: &str) -> bool {
