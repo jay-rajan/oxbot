@@ -742,7 +742,11 @@ impl Camoufox {
                 | "upload_file"
                 | "handle_dialog"
         );
-        let load = matches!(name, "navigate_page" | "new_page" | "save_file" | "click")
+        // A page load waits 8 s after the site's last action began; any
+        // other action (a click on the page, typing) 3 s, like a person
+        // reading then clicking. Clicks were loads until Dec 11: a 25-move
+        // run spent over 3 minutes only waiting.
+        let load = matches!(name, "navigate_page" | "new_page" | "save_file")
             || name == "press_key" && body["args"]["key"].as_str() == Some("Enter");
         let url = if matches!(name, "navigate_page" | "new_page" | "save_file") {
             body["args"]["url"].as_str().map(str::to_owned)
@@ -792,13 +796,16 @@ impl Camoufox {
         if self.paused.load(Ordering::SeqCst) {
             return Err("You are using the browser; automation is paused".into());
         }
+        // The gap counts from when this action began, so the time the page
+        // takes to settle, and the model's thinking after, count toward it.
+        let began = Instant::now();
         let result = self
             .current()
             .ok_or("The browser stopped")?
             .call("tool", body, Some(&cancel))
             .await;
         for guard in guards.iter_mut().chain(guard.as_mut()) {
-            **guard = Some(Instant::now());
+            **guard = Some(began);
         }
         result
     }
