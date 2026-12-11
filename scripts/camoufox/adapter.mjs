@@ -1121,6 +1121,12 @@ export class Adapter {
 // Never a box's value: only whether it has something in it. Each one is
 // marked (data-oxbot-field) so the device's answer finds it; ids are
 // frame:mark.
+// Never a sign-in choice, whatever it's near: page furniture, help, and
+// ways around signing in.
+const JUNK = /\bpromo|\bslide\b|carousel|^skip to|\bhelp\b|\bfaq\b|contact us|download|app store|google play|get the app|mobile app|\breset\b|forgot|trouble|unlock|expired|\?$|^menu$|\bsearch\b|cookie|privacy|\bterms\b|^(info|visibility|show|hide)$/i;
+const SIGNUP_WORDS = /\b(sign[\s-]?up|register|create (an |your )?account|get started|subscribe|newsletter|join (now|free|us))\b/i;
+const SIGNIN_WORDS = /\b(sign[\s-]?(in|on)|log[\s-]?(in|on)|login)\b/i;
+
 export async function signInStep(page) {
   const fields = [];
   const choices = [];
@@ -1174,6 +1180,7 @@ export async function signInStep(page) {
           if (type === "checkbox") return /remember|keep me|stay signed|signed in|trust this|don.t ask again/.test(w + " " + (el.closest("label")?.innerText || "").toLowerCase()) ? "remember" : null;
           if (!TEXT.includes(type)) return null;
           if (/postal|zip|promo|coupon|discount|gift|voucher|referral|donat|amount|area code|country code|flight|booking|tracking/.test(w)) return null;
+          if (/\buser ?name\b|\be-?mail\b/.test(w) && !/one.time|otp|verif|passcode|security code/.test(w)) return "username";
           if (/one-time-code|one time|otp|verification|verify|captcha|security code|\bpin\b|passcode|\bcode\b|\btoken\b|\bmfa\b|2fa|authenticat/.test(w)) return "code";
           if (el.getAttribute("autocomplete") === "one-time-code") return "code";
           if (type === "email" || /user|email|e-mail|login|phone|mobile|account|identifier/.test(w)) return "username";
@@ -1239,7 +1246,7 @@ export async function signInStep(page) {
           const page = tidy(document.body?.innerText, 3000).toLowerCase();
           const asCode = /\bcode\b|verif|one.?time|passcode|\bpin\b|security number/.test(page);
           const loose = others();
-          if (asCode && loose.length === 1) {
+          if (asCode && loose.length === 1 && !/postal|zip|promo|coupon|discount|gift|voucher|referral|donat|amount|search|flight|booking|tracking/.test(words(loose[0]) + " " + label(loose[0]).toLowerCase())) {
             const el = loose[0];
             fields.push({ el, mark: mark(el), kind: "code", label: label(el) || "Code", filled: valueOf(el).length > 0, checked: false, loose: false });
             forms.add(el.form || el.closest("form") || null);
@@ -1349,15 +1356,27 @@ export async function signInStep(page) {
     asked = asked.filter((x) => x.kind === "code");
     button = null;
   }
+  // A box with no button to send it and no password or code (a promo's
+  // email box) isn't a sign-in form.
+  if (!password && !button && !asked.some((x) => x.kind === "code")) asked = [];
   const boxes = asked.some((x) => x.kind !== "remember");
+  const seen = new Set();
   const kept = choices.filter((x) => {
-    if (x.loose || (SIGNUP.test(x.label) && !SIGNIN.test(x.label))) return false;
+    if (x.loose || JUNK.test(x.label) || seen.has(x.label) || (SIGNUP.test(x.label) && !SIGNIN.test(x.label))) return false;
+    seen.add(x.label);
     if (x.kind === "radio") return boxes || DELIVERY.test(x.label) || DELIVERY.test(x.group);
     return boxes ? WAY.test(x.label) && !/^(info|visibility|show|hide|help|get the app)$/i.test(x.label) : SENDS.test(x.label);
   });
   if (!boxes && !kept.length) {
     const way = await signInWay(page);
+    if (way?.many) return { fields: [], choices: way.many, button: null, heading };
     return { fields: [], choices: way ? [way] : [], button: null, heading, notYet: true };
+  }
+  // Choices with no box yet (which kind of account): the page's way in, if
+  // it shows one ("Log in" under the chosen kind), goes with them.
+  if (!boxes) {
+    const way = await signInWay(page);
+    for (const w of way?.many ?? (way ? [way] : [])) if (!kept.some((x) => x.label === w.label)) kept.push(w);
   }
   return { fields: asked.slice(0, 8), choices: kept.slice(0, 8), button, heading };
 }
@@ -1367,7 +1386,8 @@ export async function signInStep(page) {
 // Account", "Login My TELUS"), never signing up or out, as a choice.
 async function signInWay(page) {
   const found = await page
-    .evaluate(() => {
+    .evaluate((junk) => {
+      const JUNK_RE = new RegExp(junk, "i");
       const SIGN = /\b(sign[\s-]?(in|on)|log[\s-]?(in|on)|login|logon)\b/i;
       const NOT = /\b(sign[\s-]?out|log[\s-]?out|forgot|trouble|reset|with (google|apple|facebook|microsoft)|signed)\b/i;
       const HREF = /sign-?in|log-?in|signon|logon|\/auth|my-?account|youraccount|\/account\b/i;
@@ -1378,11 +1398,19 @@ async function signInWay(page) {
       };
       const tidy = (t) => (t || "").replace(/\s+/g, " ").trim();
       let best = null;
-      for (const el of document.querySelectorAll('a, button, [role="button"], [role="link"], input[type="button"], input[type="submit"]')) {
+      const all = [];
+      // Inside web components too (a header built as one).
+      const SEL = 'a, button, [role="button"], [role="link"], input[type="button"], input[type="submit"]';
+      const deep = (root, out = []) => {
+        out.push(...root.querySelectorAll(SEL));
+        for (const el of root.querySelectorAll("*")) if (el.shadowRoot) deep(el.shadowRoot, out);
+        return out;
+      };
+      for (const el of deep(document)) {
         if (!shown(el)) continue;
         const text = tidy(el.innerText || el.value);
         const names = [text, tidy(el.getAttribute("aria-label")), tidy(el.getAttribute("title"))].filter(Boolean);
-        if (!names.length || names.some((n) => NOT.test(n))) continue;
+        if (!names.length || names.some((n) => NOT.test(n) || JUNK_RE.test(n))) continue;
         const href = el.getAttribute("href") || "";
         let score = 0;
         if (names.some((n) => SIGN.test(n))) score = 10;
@@ -1393,14 +1421,33 @@ async function signInWay(page) {
         if (HREF.test(href)) score += 1;
         if (el.getBoundingClientRect().top < 220) score += 2;
         if (names.some((n) => /^(register|sign[\s-]?up)/i.test(n))) score -= 6;
-        if (!best || score > best.score) best = { el, score, label: text && text.length <= 40 ? text : names.find((n) => n.length <= 60) || text.slice(0, 40) };
+        const label = (text && text.length <= 40 ? text : names.find((n) => n.length <= 60) || text.slice(0, 40)).replace(/^(Go )+(?=Go )/, "");
+        const exactName = names.some((n) => /^(sign[\s-]?in|log[\s-]?in|login|sign on)$/i.test(n));
+        all.push({ el, score, label, exact: exactName });
+        if (!best || score > best.score) best = all.at(-1);
       }
       if (!best) return null;
-      best.el.dataset.oxbotField = "9001";
-      return best.label;
-    })
+      // Several sign-ins and none plainly "Sign in" (GCKey, a bank, a
+      // province): the person picks, up to four. Else the best one.
+      const top = all.filter((x) => x.score >= 10).sort((a, b) => b.score - a.score);
+      const exact = top.some((x) => x.exact);
+      const labels = new Set();
+      const to = (x) => x.el.getAttribute("href") || x.label;
+      let picks = (exact ? [best] : top).filter((x) => !labels.has(to(x)) && labels.add(to(x))).slice(0, 4);
+      // All just "sign in" in other words (Sign In / Register, Hej! Log in
+      // or join): one way in, the best.
+      const plain = (l) => !l.replace(/\b(sign[\s-]?(in|on)|log[\s-]?(in|on)|login|register|join|now|or|and|for|details|to|your|my|account|hej)\b|[!/&,.|-]/gi, "").trim();
+      if (picks.every((x) => plain(x.label))) picks = [best];
+      return picks.map((x, i) => {
+        x.el.dataset.oxbotField = String(9001 + i);
+        return x.label;
+      });
+    }, JUNK.source)
     .catch(() => null);
-  return found ? { id: "0:9001", kind: "button", label: found, group: "", checked: false, loose: false } : null;
+  if (!found?.length) return null;
+  const ways = found.map((label, i) => ({ id: `0:${9001 + i}`, kind: "button", label, group: "", checked: false, loose: false }));
+  // One way in: pressed for the person. Several: theirs to pick.
+  return ways.length === 1 ? ways[0] : { many: ways };
 }
 
 // A page that isn't the sign-in form yet: its Sign in link pressed once (a
@@ -1425,6 +1472,7 @@ async function toSignInForm(adapter, page, step) {
   adapter.signInWaysTried.add(page.url());
   const pages = page.context().pages().length;
   const before = await shownLinks(page);
+  const wasUrl = page.url();
   await pressField(page, way.id).catch(() => {});
   await page.waitForLoadState("domcontentloaded", { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(1200);
@@ -1443,8 +1491,13 @@ async function toSignInForm(adapter, page, step) {
   }
   // Its Sign in opened a menu (which account: "Online services", "Group
   // benefits"), not a page: what appeared are the choices.
-  if (next === page && after.notYet) {
-    const appeared = await shownLinks(page, before);
+  if (next === page && after.notYet && next.url() === wasUrl) {
+    const seen = new Set();
+    const appeared = (await shownLinks(page, before)).filter((x) => {
+      const keep = !JUNK.test(x.label) && !seen.has(x.label) && (!SIGNUP_WORDS.test(x.label) || SIGNIN_WORDS.test(x.label));
+      seen.add(x.label);
+      return keep;
+    });
     if (appeared.length) {
       adapter.signInMenu = { url: page.url(), choices: appeared };
       return { ...after, choices: appeared };
