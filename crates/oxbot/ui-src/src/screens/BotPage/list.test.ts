@@ -13,18 +13,18 @@ describe("the List page", () => {
     expect(readPage('{"layout":"list","sections":[]}')?.layout).toBe("list");
   });
 
-  it("makes a study plan one chronological to-do list, each row with its date, done ones apart", () => {
+  it("makes a study plan one chronological to-do list, each row with its date, done ones ticked in place", () => {
     const m = listModel(mathStudy, TODAY);
     expect(m.tabs.map((t) => t.label)).toEqual(["Plan", "Resources"]);
     expect(m.tabs[0]?.groups).toHaveLength(1);
     // No date headings: one list, soonest first.
     expect(titles(m)).toEqual([undefined]);
-    expect(ids(m)).toEqual([["s2", "s3", "s4", "s5", "s6", "s7"]]);
+    expect(ids(m)).toEqual([["s1", "s2", "s3", "s4", "s5", "s6", "s7"]]);
     const bucket = m.tabs[0]?.groups[0]?.buckets[0];
     expect(bucket?.dated).toBe(true);
     expect(bucket?.late).toBe(true);
-    expect(bucket?.rows[1]?.clock).toBe("4:00 PM");
-    expect(m.tabs[0]?.groups[0]?.done.map((r) => r.item.id)).toEqual(["s1"]);
+    expect(bucket?.rows[2]?.clock).toBe("4:00 PM");
+    expect(m.tabs[0]?.groups[0]?.done).toEqual([]);
     expect(m.progress).toEqual({ done: 1, total: 7 });
     // Added by hand on the plan: today; on its list: that list.
     expect(m.tabs[0]?.where).toEqual({ day: TODAY, label: "today" });
@@ -36,9 +36,9 @@ describe("the List page", () => {
     const m = listModel(claims, TODAY);
     expect(m.tabs.map((t) => t.label)).toEqual(["To-do"]);
     expect(titles(m)).toEqual([undefined]);
-    expect(ids(m)).toEqual([["c1", "c2", "c3", "c5"]]);
-    expect(m.tabs[0]?.groups[0]?.buckets[0]?.rows[2]?.clock).toBe("9:00 AM");
-    expect(m.tabs[0]?.groups[0]?.done.map((r) => r.item.id)).toEqual(["c4"]);
+    expect(ids(m)).toEqual([["c4", "c1", "c2", "c3", "c5"]]);
+    expect(m.tabs[0]?.groups[0]?.buckets[0]?.rows[3]?.clock).toBe("9:00 AM");
+    expect(m.tabs[0]?.groups[0]?.done).toEqual([]);
     expect(m.tabs[0]?.where).toEqual({});
   });
 
@@ -52,8 +52,9 @@ describe("the List page", () => {
     ]);
     // No dates: one list, in the bot's order; what's watched folded away.
     expect(groups[0]?.buckets.map((b) => [b.title, b.rows.length])).toEqual([[undefined, 3]]);
-    expect(groups[1]?.buckets).toEqual([]);
-    expect(groups[1]?.done).toHaveLength(1);
+    // What's watched stays in its list, ticked.
+    expect(groups[1]?.buckets[0]?.rows).toHaveLength(1);
+    expect(groups[1]?.done).toEqual([]);
     expect(m.tickable).toBe(true);
   });
 
@@ -61,7 +62,7 @@ describe("the List page", () => {
     const m = listModel(todo, TODAY);
     expect(m.tabs).toHaveLength(1);
     expect(titles(m)).toEqual([undefined]);
-    expect(ids(m)).toEqual([["t1", "t3"]]);
+    expect(ids(m)).toEqual([["t1", "t2", "t3"]]);
     expect(m.progress).toEqual({ done: 1, total: 3 });
     // An older page with no progress of its own: counted from its tick boxes.
     const { progress: _, ...bare } = todo;

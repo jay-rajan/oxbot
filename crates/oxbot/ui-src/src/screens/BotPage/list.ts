@@ -2,7 +2,7 @@
 // home names it (checklist, cards or plan, from a home old or new). It
 // adapts to what's on it, so nobody picks a style: a progress line when
 // things can be ticked, to-dos in date order (each row with its date,
-// undated last) with what's done folded away at the foot, big cards when
+// undated last), done ones ticked in their place, big cards when
 // items have pictures, and tabs only
 // when the home gives several lists. A trip (trail), a tracker
 // (calendar) and a reader keep their own pages.
@@ -105,16 +105,16 @@ function rowOf(item: Item, day?: string): Row {
 
 const byDate = (a: Row, b: Row) => (a.day ?? "").localeCompare(b.day ?? "") || (a.clock ?? "").localeCompare(b.clock ?? "");
 
-/** Rows as a group: one chronological list of what's open (soonest first,
- *  each row with its date; undated last, in the order given), ticked ones
- *  apart. No date headings (Dec 11: the owner wants a plain list). */
+/** Rows as a group: one chronological list (soonest first, each row with
+ *  its date; undated last, in the order given), done ones ticked in their
+ *  place, not set apart. No date headings (Dec 11: the owner wants one
+ *  plain list). */
 export function groupOf(rows: Row[], today: string, head: Omit<Group, "buckets" | "done" | "cards"> = {}): Group {
-  const done = rows.filter((r) => r.item.check && r.item.done);
-  const open = rows.filter((r) => !(r.item.check && r.item.done));
-  const dated = open.filter((r) => r.day).sort(byDate);
-  const undated = open.filter((r) => !r.day);
-  const late = dated.some((r) => !!r.item.check && daysBetween(today, r.day as string) < 0);
-  const buckets: (Bucket & { key: string })[] = open.length
+  const done: Row[] = [];
+  const dated = rows.filter((r) => r.day).sort(byDate);
+  const undated = rows.filter((r) => !r.day);
+  const late = dated.some((r) => !!r.item.check && !r.item.done && daysBetween(today, r.day as string) < 0);
+  const buckets: (Bucket & { key: string })[] = rows.length
     ? [{ key: "all", dated: true, ...(late ? { late: true } : {}), rows: [...dated, ...undated] }]
     : [];
   return {
@@ -170,7 +170,7 @@ export function listModel(page: Page, today: string): ListModel {
 
 /** Every open row, soonest dated first (late ones first of all), then undated in order. */
 export function openRows(model: ListModel): Row[] {
-  const rows = model.tabs.flatMap((t) => t.groups.flatMap((g) => g.buckets.flatMap((b) => b.rows)));
+  const rows = model.tabs.flatMap((t) => t.groups.flatMap((g) => g.buckets.flatMap((b) => b.rows))).filter((r) => !(r.item.check && r.item.done));
   return [...rows.filter((r) => r.day).sort(byDate), ...rows.filter((r) => !r.day)];
 }
 
