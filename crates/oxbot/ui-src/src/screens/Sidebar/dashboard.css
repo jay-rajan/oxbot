@@ -221,3 +221,16 @@
 .dash-update button { all: unset; cursor: pointer; min-height: 36px; padding: 0 var(--s-2); font-weight: var(--weight-mid); }
 .dash-update-go { color: var(--accent); }
 .dash-update-later { color: var(--muted); }
+
+/* Section headings a little bigger; each kind's section on a faint grey
+   panel, just enough to tell them apart (Favourites stays plain). The
+   tiles keep their own white and their bot's edge. */
+.dash-group-title { font-size: var(--text-md); }
+.dash-group.dash-kind {
+  margin: var(--s-3) var(--s-2) 0; padding-bottom: var(--s-2);
+  border-radius: var(--r-lg); background: color-mix(in srgb, var(--ink) 4%, var(--bg));
+}
+.dash-group.dash-kind .dash-group-title { padding: var(--s-3) var(--s-3) 0; color: var(--ink); }
+.dash-group.dash-kind .tiles { padding: var(--s-2) var(--s-2) 0; }
+.dash-scroll > .dash-group.dash-kind:last-child { margin-bottom: calc(var(--s-6) + env(safe-area-inset-bottom)); }
+.dash-scroll > .dash-group.dash-kind:last-child .tiles { padding-bottom: 0; }

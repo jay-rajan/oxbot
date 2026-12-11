@@ -112,3 +112,9 @@ export function startTemplates<T extends { key: string; manual: boolean; added?:
   };
   return [...left].sort((a, b) => rank(a) - rank(b)).slice(0, most);
 }
+
+/** The class giving a section its kind's colour ("kind-school"…); none for
+ *  a section of the person's own. */
+export function kindClass(title: string): string {
+  return (KINDS as readonly string[]).includes(title) ? `kind-${title.toLowerCase()}` : "";
+}

@@ -11,7 +11,7 @@ import { BackIcon, Button, Dialog, DialogForm, DialogFrame, Field, IconButton, I
 import type { ReadyBot } from "../../net/protocol";
 import { local } from "../../state/store";
 import { PREMIUM_BOTS, premiumNote } from "../Chat/actions";
-import { KINDS, kindOfReady } from "../../state/groups";
+import { KINDS, kindClass, kindOfReady } from "../../state/groups";
 import { addedText, CAPS } from "./catalog";
 import "./explore.css";
 
@@ -107,7 +107,7 @@ function Explore({ close }: { close: () => void }) {
         <p className="explore-lead">{slow ? "The home computer needs oxbot's latest update to show ready-made bots." : "Getting the bots…"}</p>
       ) : null}
       {sections.map(([kind, bots]) => (
-      <section key={kind} className="explore-section" aria-label={kind}>
+      <section key={kind} className={`explore-section ${kindClass(kind)}`} aria-label={kind}>
       <h3 className="explore-section-title">{kind}</h3>
       <ul className="explore-grid">
         {bots.map((b) => {

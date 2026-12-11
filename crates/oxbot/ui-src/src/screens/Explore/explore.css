@@ -84,3 +84,12 @@
 .explore-card.explore-own { align-items: center; justify-content: center; text-align: center; }
 .explore-card.explore-own .explore-blurb { flex: none; }
 @media (max-width: 600px) { .explore-grid { grid-auto-rows: 168px; } .explore-blurb { -webkit-line-clamp: 3; max-height: calc(3 * 1.4em); } }
+
+/* Each kind's section on a faint grey panel, as on the home screen; the
+   heading a little bigger. */
+.explore-section[class*="kind-"] {
+  padding: var(--s-2) var(--s-2) var(--s-3); border-radius: var(--r-lg);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.explore-section-title { font-size: var(--text-md); }
+.explore-section[class*="kind-"] .explore-section-title { margin: 0 var(--s-1); color: var(--ink); }

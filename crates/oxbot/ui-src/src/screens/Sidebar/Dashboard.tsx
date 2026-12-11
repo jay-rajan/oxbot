@@ -23,7 +23,7 @@ import { BrandMark } from "./BrandMark";
 import type { MenuFor } from "./BotMenu";
 import { HomeIcon } from "./HomeIcon";
 import { GearIcon, initial } from "./SideButton";
-import { chosenGroups, groupBots, startTemplates, templateKinds } from "../../state/groups";
+import { chosenGroups, groupBots, kindClass, startTemplates, templateKinds } from "../../state/groups";
 import { getTilesAcross, onTilesChange } from "../../theme/theme";
 import "./dashboard.css";
 
@@ -376,7 +376,7 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
         </section>
       ) : null}
       {groups.map((g) => (
-        <section key={g.title} className="dash-group" aria-label={g.title}>
+        <section key={g.title} className={`dash-group dash-kind ${kindClass(g.title)}`} aria-label={g.title}>
           <h2 className="dash-group-title">{g.title}</h2>
           <div className={`tiles across-${across}`}>
             {g.ids.map((id) => botTile(id, false))}
