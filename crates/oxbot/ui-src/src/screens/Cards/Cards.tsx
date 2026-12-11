@@ -419,7 +419,20 @@ function stepKey(f: SignInFrame | undefined): string {
  *  its main button). Sent, the home types it into the page and presses on;
  *  the next step follows, until the home sees the person signed in (the
  *  card goes by itself). Tapping on the page itself is the fallback. */
-function SignInSteps({ s, step, live, send }: { s: CardSignIn; step: SignInFrame | undefined; live: SignInFrame | undefined; send: (m: ClientMsg) => void }) {
+function SignInSteps({
+  s,
+  step,
+  live,
+  taps,
+  send,
+}: {
+  s: CardSignIn;
+  step: SignInFrame | undefined;
+  live: SignInFrame | undefined;
+  /** The home takes taps on the picture (`sign_in_page_taps`). */
+  taps: boolean;
+  send: (m: ClientMsg) => void;
+}) {
   const id = s.id;
   const [big, setBig] = useState(false);
   const [onPage, setOnPage] = useState(false);
@@ -447,6 +460,21 @@ function SignInSteps({ s, step, live, send }: { s: CardSignIn; step: SignInFrame
     for (const input of inputs) send({ type: "sign_in_input", id, input });
     setTimeout(() => send({ type: "sign_in_frame", id, full: true }), STEP_AFTER_MS);
   };
+  // A tap on the picture: the home taps the same spot on the page (a box
+  // tapped there joins the form); then a fresh look. Keyboard presses
+  // (no pointer position) enlarge it instead.
+  const tapPicture = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const img = e.currentTarget.querySelector("img");
+    if (!taps || !img || e.detail === 0 || !img.naturalWidth) {
+      setBig((b) => !b);
+      return;
+    }
+    const r = img.getBoundingClientRect();
+    const x = Math.round(((e.clientX - r.left) / r.width) * img.naturalWidth);
+    const y = Math.round(((e.clientY - r.top) / r.height) * img.naturalHeight);
+    send({ type: "sign_in_input", id, input: { kind: "tap_page", x, y } });
+    setTimeout(() => send({ type: "sign_in_frame", id, full: true }), STEP_AFTER_MS);
+  };
   const site = step ? siteOf(step.url) : s.site;
   const asks = !!step && ((step.fields ?? []).some((f) => f.kind !== "remember") || (step.choices ?? []).length > 0 || !!step.button);
   return (
@@ -459,13 +487,21 @@ function SignInSteps({ s, step, live, send }: { s: CardSignIn; step: SignInFrame
           </div>
           <button
             type="button"
-            className={cx("signin-snap", big && "big")}
-            aria-label={big ? "Show the page smaller" : "Show the whole page larger"}
-            aria-expanded={big}
-            onClick={() => setBig((b) => !b)}
+            className={cx("signin-snap", big && "big", taps && "taps")}
+            aria-label={taps ? `The page on ${site}: tap a box or button in it to use it` : big ? "Show the page smaller" : "Show the whole page larger"}
+            aria-expanded={taps ? undefined : big}
+            onClick={tapPicture}
           >
             <img src={`data:image/jpeg;base64,${step.image}`} alt={`The page on ${site} as it looks now`} draggable={false} />
           </button>
+          {taps ? (
+            <div className="signin-snap-bar">
+              <span>Tap a box or button in the picture to use it.</span>
+              <button type="button" className="linkish" onClick={() => setBig((b) => !b)} aria-expanded={big}>
+                {big ? "Smaller" : "Larger"}
+              </button>
+            </div>
+          ) : null}
           {sent !== null ? (
             <div className="signin-opening" role="status">
               <span className="signin-spin" aria-hidden="true" />
@@ -622,6 +658,7 @@ export function Cards() {
   const current = useSel((s) => s.ui.current);
   // The home answers sign-ins in steps (the whole page, a form per step).
   const steps = useSel((s) => s.connection.features.includes("sign_in_steps"));
+  const taps = useSel((s) => s.connection.features.includes("sign_in_page_taps"));
   const all = cardList(cards);
   const list = splitCards(all, current, (id) => id in byId).here;
   const botName = (id: string) => byId[id]?.name || id;
@@ -671,7 +708,7 @@ export function Cards() {
     if (steps && s.window_open)
       return (
         <Card className="signin" key={`s:${s.id}`} title={`${botName(s.bot)} needs you to sign in to ${s.site}${s.before ? ` before ${s.before}` : ""}`}>
-          <SignInSteps s={s} step={cards.signInSteps[s.id]} live={cards.signInFrames[s.id]} send={send} />
+          <SignInSteps s={s} step={cards.signInSteps[s.id]} live={cards.signInFrames[s.id]} taps={taps} send={send} />
           <div className="btn-row btns">
             <Btn label="Cancel" kind="secondary" onClick={() => send({ type: "cancel_sign_in", id: s.id })} />
           </div>

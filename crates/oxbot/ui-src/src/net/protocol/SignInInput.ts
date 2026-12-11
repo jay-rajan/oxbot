@@ -52,4 +52,12 @@ field: string, } | { "kind": "press",
 /**
  * The choice's or button's id.
  */
-field: string, };
+field: string, } | { "kind": "tap_page", 
+/**
+ * From the left.
+ */
+x: number, 
+/**
+ * From the page's top.
+ */
+y: number, };

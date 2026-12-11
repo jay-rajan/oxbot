@@ -856,6 +856,19 @@ export class Adapter {
         case "tap":
           await page.mouse.click(Number(input.x), Number(input.y));
           break;
+        // A tap on the whole-page picture (signin_frame with full), in the
+        // page's own pixels from its top: scrolled there, then tapped. A
+        // box tapped this way has focus, so the next step's form has it.
+        case "tap_page": {
+          const x = Number(input.x) || 0;
+          const y = Number(input.y) || 0;
+          const top = await page.evaluate((y) => {
+            scrollTo(0, Math.max(0, y - innerHeight / 2));
+            return scrollY;
+          }, y);
+          await page.mouse.click(x, y - top);
+          break;
+        }
         case "text":
           await page.keyboard.type(String(input.text ?? "").slice(0, 500));
           break;
@@ -1140,7 +1153,16 @@ export async function signInStep(page) {
             .filter(Boolean)
             .join(" ")
             .toLowerCase();
-        const label = (el) => tidy(el.labels?.[0]?.innerText || labelledBy(el) || el.getAttribute("aria-label") || el.placeholder || el.title);
+        // The text just before a box with no label of its own.
+        const near = (el) => {
+          for (let p = el, i = 0; p && i < 3; p = p.parentElement, i++) {
+            const prev = p.previousElementSibling;
+            if (prev && tidy(prev.innerText)) return tidy(prev.innerText);
+          }
+          return "";
+        };
+        const label = (el) => tidy(el.labels?.[0]?.innerText || labelledBy(el) || el.getAttribute("aria-label") || el.placeholder || el.title) || near(el);
+        const valueOf = (el) => String(el.value ?? el.innerText ?? "");
         const chrome = (el) => !!el.closest('header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"], [aria-hidden="true"]');
         const TEXT = ["text", "email", "tel", "number", ""];
         const kindOf = (el) => {
@@ -1162,9 +1184,16 @@ export async function signInStep(page) {
         };
         const fields = [];
         const forms = new Set();
-        const inputs = deepAll("input");
-        const typeOf = (el) => (el.getAttribute("type") || "text").toLowerCase();
-        const textBox = (el) => TEXT.includes(typeOf(el)) && shown(el) && !el.readOnly;
+        // Boxes by what they are, not only <input>: text areas and the
+        // boxes sites build themselves (role="textbox", contenteditable).
+        const inputs = deepAll('input, textarea, [role="textbox"], [contenteditable="true"], [contenteditable=""]');
+        const typeOf = (el) => (el.tagName === "INPUT" ? el.getAttribute("type") || "text" : "text").toLowerCase();
+        const textBox = (el) => TEXT.includes(typeOf(el)) && shown(el) && !el.readOnly && el.getAttribute("aria-readonly") !== "true";
+        const SEARCH = /search|find|query|filter|message|chat|comment|feedback|subscribe|newsletter/;
+        const notSearch = (el) => typeOf(el) !== "search" && !["searchbox", "combobox"].includes(el.getAttribute("role")) && !SEARCH.test(words(el));
+        // The box the person tapped in the picture, if one has focus.
+        let focused = document.activeElement;
+        while (focused?.shadowRoot?.activeElement) focused = focused.shadowRoot.activeElement;
         // A code split into one box per digit: one field, the first box,
         // its boxes marked in order (fillField types a digit into each).
         const parts = new Set();
@@ -1179,7 +1208,7 @@ export async function signInStep(page) {
             el.dataset.oxbotPart = `${id}-${i}`;
           });
           first.dataset.oxbotSplit = String(group.length);
-          fields.push({ el: first, mark: id, kind: "code", label: label(first) || `Code (${group.length} digits)`, filled: false, checked: false });
+          fields.push({ el: first, mark: id, kind: "code", label: label(first) || `Code (${group.length} digits)`, filled: false, checked: false, loose: false });
           forms.add(first.form || first.closest("form") || null);
         }
         for (const el of inputs) {
@@ -1188,7 +1217,7 @@ export async function signInStep(page) {
           const kind = kindOf(el);
           if (!kind) continue;
           const checkLabel = kind === "remember" ? tidy(el.closest("label")?.innerText) : "";
-          fields.push({ el, mark: mark(el), kind, label: label(el) || checkLabel, filled: kind === "remember" ? false : el.value.length > 0, checked: kind === "remember" ? el.checked : false });
+          fields.push({ el, mark: mark(el), kind, label: label(el) || checkLabel, filled: kind === "remember" ? false : valueOf(el).length > 0, checked: kind === "remember" ? el.checked : false, loose: false });
           if (kind !== "remember") forms.add(el.form || el.closest("form") || null);
         }
         // The other boxes of a sign-in form (a client card number, a date
@@ -1196,26 +1225,34 @@ export async function signInStep(page) {
         const signInForm = (el) => forms.has(el.form || el.closest("form") || null);
         if (fields.some((x) => x.kind !== "remember"))
           for (const el of inputs) {
-            const type = (el.getAttribute("type") || "text").toLowerCase();
-            if (!TEXT.includes(type) || !shown(el) || chrome(el)) continue;
+            if (!textBox(el) || chrome(el) || parts.has(el)) continue;
             if (fields.some((x) => x.el === el) || !signInForm(el)) continue;
-            fields.push({ el, mark: mark(el), kind: "text", label: label(el), filled: el.value.length > 0, checked: false });
+            fields.push({ el, mark: mark(el), kind: "text", label: label(el), filled: valueOf(el).length > 0, checked: false, loose: false });
           }
         // No box oxbot knows, but the page talks of a code and has one box
         // to type in (a code box named some other way, after "Send code"):
         // that's the code. Never a search box.
+        const others = () => inputs.filter((el) => textBox(el) && !parts.has(el) && !fields.some((x) => x.el === el) && notSearch(el) && (!chrome(el) || el === focused));
         if (!fields.some((x) => x.kind !== "remember")) {
-          const SEARCH = /search|find|query|filter/;
           const page = tidy(document.body?.innerText, 3000).toLowerCase();
           const asCode = /\bcode\b|verif|one.?time|passcode|\bpin\b|security number/.test(page);
-          const loose = inputs.filter(
-            (el) => textBox(el) && !chrome(el) && typeOf(el) !== "search" && el.getAttribute("role") !== "searchbox" && el.getAttribute("role") !== "combobox" && !SEARCH.test(words(el)),
-          );
+          const loose = others();
           if (asCode && loose.length === 1) {
             const el = loose[0];
-            fields.push({ el, mark: mark(el), kind: "code", label: label(el) || "Code", filled: el.value.length > 0, checked: false });
+            fields.push({ el, mark: mark(el), kind: "code", label: label(el) || "Code", filled: valueOf(el).length > 0, checked: false, loose: false });
             forms.add(el.form || el.closest("form") || null);
           }
+        }
+        // Every other box on the page too (never search boxes, headers or
+        // footers, unless the person tapped it): the snapshot shows what it
+        // is, so nobody is left without a box to type in. These are
+        // "loose": they don't keep the card open once oxbot sees the person
+        // signed in.
+        let n = 0;
+        for (const el of others()) {
+          if (fields.length >= 8) break;
+          n++;
+          fields.push({ el, mark: mark(el), kind: "text", label: label(el) || (el === focused ? "The box you tapped" : `Box ${n}`), filled: valueOf(el).length > 0, checked: false, loose: true });
         }
         // Page order, so the device asks in the page's order.
         fields.sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
@@ -1234,7 +1271,10 @@ export async function signInStep(page) {
           const own = [...firstForm.querySelectorAll('button[type="submit"], input[type="submit"], button:not([type])')].filter(shown);
           main = own.find((b) => GO.test(nameOf(b)) && !AGAIN.test(nameOf(b))) || own.find((b) => !AGAIN.test(nameOf(b))) || null;
         }
-        const radios = inputs.filter((el) => (el.getAttribute("type") || "").toLowerCase() === "radio" && !chrome(el) && (shown(el) || (el.labels?.[0] && shown(el.labels[0]))));
+        const radios = [
+          ...deepAll('input[type="radio" i]').filter((el) => !chrome(el) && (shown(el) || (el.labels?.[0] && shown(el.labels[0])))),
+          ...deepAll('[role="radio"]').filter((el) => shown(el) && !chrome(el)),
+        ];
         if (!main && (boxes.length || radios.length)) {
           const after = boxes.at(-1)?.el || radios.at(-1);
           main = deepAll(BUTTONS).find(
@@ -1243,8 +1283,10 @@ export async function signInStep(page) {
         }
         const choices = [];
         for (const el of radios) {
-          const text = tidy(el.labels?.[0]?.innerText || el.closest("label")?.innerText || el.getAttribute("aria-label") || el.value, 80);
-          if (text) choices.push({ mark: mark(el), kind: "radio", label: text, group: el.name || "", checked: el.checked });
+          const own = el.tagName === "INPUT";
+          const text = tidy(el.labels?.[0]?.innerText || el.closest("label")?.innerText || labelledBy(el) || el.getAttribute("aria-label") || (own ? el.value : el.innerText), 80);
+          const group = own ? el.name || "" : el.closest('[role="radiogroup"]')?.getAttribute("aria-label") || "radios";
+          if (text) choices.push({ mark: mark(el), kind: "radio", label: text, group, checked: own ? el.checked : el.getAttribute("aria-checked") === "true", loose: false });
         }
         // Buttons to choose between ("Text me", "Email me", "I have a
         // code"): with boxes on the page only those of its form, else any
@@ -1259,7 +1301,10 @@ export async function signInStep(page) {
           if (el.tagName === "A" && el.getAttribute("role") !== "button" && !TWO_STEP.test(text)) continue;
           if (!inForms(el)) continue;
           if (choices.some((c) => c.label === text)) continue;
-          choices.push({ mark: mark(el), kind: "button", label: text, group: "", checked: false });
+          // A 2-step choice, or a button of a sign-in form: it keeps the
+          // card open. Any other button is loose.
+          const strong = TWO_STEP.test(text) || (boxes.some((x) => !x.loose) && forms.has(el.form || el.closest("form") || null));
+          choices.push({ mark: mark(el), kind: "button", label: text, group: "", checked: false, loose: !strong });
           if (choices.length >= 8) break;
         }
         // The page's heading: the last one before the form, else the first.
@@ -1270,19 +1315,23 @@ export async function signInStep(page) {
         return {
           fields: fields.map(({ el, ...x }) => x),
           choices,
-          button: main ? { mark: mark(main), label: nameOf(main) } : null,
+          button: main ? { mark: mark(main), label: nameOf(main), loose: !boxes.some((x) => !x.loose) && !radios.length } : null,
           heading,
         };
       })
       .catch(() => null);
     if (!found) continue;
-    for (const x of found.fields) fields.push({ id: `${f}:${x.mark}`, kind: x.kind, label: x.label, filled: x.filled, checked: x.checked });
-    for (const x of found.choices) choices.push({ id: `${f}:${x.mark}`, kind: x.kind, label: x.label, group: x.group, checked: x.checked });
-    if (!button && found.button) button = { id: `${f}:${found.button.mark}`, label: found.button.label };
+    // A frame's loose boxes (a chat widget's) only with a sign-in in it.
+    if (f > 0 && !found.fields.some((x) => !x.loose && x.kind !== "remember")) found.fields = found.fields.filter((x) => !x.loose);
+    for (const x of found.fields) fields.push({ id: `${f}:${x.mark}`, kind: x.kind, label: x.label, filled: x.filled, checked: x.checked, loose: x.loose });
+    for (const x of found.choices) choices.push({ id: `${f}:${x.mark}`, kind: x.kind, label: x.label, group: x.group, checked: x.checked, loose: x.loose });
+    if (!button && found.button) button = { id: `${f}:${found.button.mark}`, label: found.button.label, loose: found.button.loose };
     // The frame with the form names it; else the page's own.
     if (found.heading && (!heading || (f > 0 && found.fields.length))) heading = found.heading;
   }
-  return { fields: fields.slice(0, 8), choices: choices.slice(0, 8), button, heading };
+  // Known boxes first when there are too many; then page order again.
+  const kept = new Set([...fields.filter((x) => !x.loose), ...fields.filter((x) => x.loose)].slice(0, 8));
+  return { fields: fields.filter((x) => kept.has(x)), choices: choices.slice(0, 8), button, heading };
 }
 
 // The sign-in boxes alone (see signInStep).

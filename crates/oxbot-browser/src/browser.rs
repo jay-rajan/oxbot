@@ -97,6 +97,19 @@ impl SignInStep {
             || !self.choices.is_empty()
             || self.button.is_some()
     }
+
+    /// Whether it asks for something oxbot knows is a sign-in's (an
+    /// email, a password, a code, a 2-step choice, a sign-in form's
+    /// button), not only "loose" boxes and buttons any page may have.
+    #[must_use]
+    pub fn asks_strongly(&self) -> bool {
+        let known = |v: &Value| v["loose"] != true;
+        self.fields
+            .iter()
+            .any(|f| f["kind"] != "remember" && known(f))
+            || self.choices.iter().any(known)
+            || self.button.as_ref().is_some_and(known)
+    }
 }
 
 /// An element uid as the browser knows it (see [`Browser::uid_check`]).

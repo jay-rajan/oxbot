@@ -77,6 +77,8 @@ pub(super) struct Steps {
     answered: bool,
     /// The last step's shape, as logged (see [`step_shape`]).
     shape: String,
+    /// When the person last sent anything (typed, tapped, pressed).
+    touched: Option<std::time::Instant>,
 }
 
 /// A step's shape for the log: its host, its boxes' kinds, how many
@@ -105,6 +107,11 @@ const IDLE_AT_START: u32 = 3;
 /// …and after the person answered (the site still loading, then a page
 /// oxbot can't read: the bot looks).
 const IDLE_AFTER_ANSWER: u32 = 5;
+/// …and on a page with only loose boxes or buttons (ones oxbot can't name):
+/// longer, as the person may be using them…
+const IDLE_LOOSE: u32 = 15;
+/// …and never while the person sent something this recently.
+const TYPING: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// When each bot's sign-ins for a site went back to it unfinished: after
 /// [`HANDBACKS`] in [`ASKED_AGAIN`] the card stays with the person (a
@@ -134,17 +141,24 @@ fn handed_back(bot: &BotId, site: &str) {
 /// addresses and the site's cookies moved; else back to the bot after
 /// `idle` such looks in a row ([`IDLE_AT_START`], [`IDLE_AFTER_ANSWER`]),
 /// if it `may_hand_back`.
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "each is one thing oxbot saw; the tests read best this way"
+)]
 fn judge_step(
     url: &str,
     answered: bool,
     cookies_moved: bool,
     idle: u32,
+    loose: bool,
     may_hand_back: bool,
 ) -> Option<Ended> {
     if answered && cookies_moved && !sign_in_address(url) {
         return Some(Ended::SignedIn);
     }
-    let enough = if answered {
+    let enough = if loose {
+        IDLE_LOOSE
+    } else if answered {
         IDLE_AFTER_ANSWER
     } else {
         IDLE_AT_START
@@ -723,8 +737,7 @@ impl Hub {
             id,
             Steps {
                 here,
-                answered: false,
-                shape: String::new(),
+                ..Steps::default()
             },
         );
         let _ = self.updates.send(ServerMsg::SignInNeeded(request));
@@ -840,20 +853,29 @@ impl Hub {
             *baseline = shared.browser.cookie_marks().await.ok();
         }
         let shape = step_shape(&step);
-        if let Some(steps) = lock(&self.sign_in_steps).get_mut(&id)
-            && steps.shape != shape
-        {
-            tracing::info!(%bot, step = %shape, answered = steps.answered, "a sign-in step");
-            steps.shape = shape;
-        }
-        if step.asks() {
+        let (answered, typing) = {
+            let mut all = lock(&self.sign_in_steps);
+            let steps = all.get_mut(&id)?;
+            if steps.shape != shape {
+                tracing::info!(%bot, step = %shape, answered = steps.answered, "a sign-in step");
+                steps.shape = shape;
+            }
+            (steps.answered, steps.touched.is_some_and(|t| t.elapsed() < TYPING))
+        };
+        // Boxes or choices oxbot knows (a password, a code, "Text me"):
+        // the person's step.
+        if step.asks_strongly() {
             *idle = 0;
             return None;
         }
-        *idle += 1;
-        let answered = lock(&self.sign_in_steps)
-            .get(&id)
-            .is_some_and(|s| s.answered);
+        // Only loose ones (or none): signed in, if the site says so; else
+        // the person may be using them, for a while.
+        let loose = step.asks();
+        if loose && typing {
+            *idle = 0;
+        } else {
+            *idle += 1;
+        }
         // The cookies are read only when they could decide it.
         // Unreadable, they say nothing: the bot looks instead.
         let cookies_moved = if answered && !sign_in_address(&step.url) {
@@ -873,6 +895,7 @@ impl Hub {
             answered,
             cookies_moved,
             *idle,
+            loose,
             may_hand_back(bot, site),
         )
     }
@@ -1024,14 +1047,16 @@ impl Hub {
         // What answers a step: oxbot then watches for the person getting
         // through (filling a box alone doesn't).
         let answers = match &input {
-            SignInInput::Submit { .. } | SignInInput::Press { .. } | SignInInput::Tap { .. } => {
-                true
-            }
+            SignInInput::Submit { .. }
+            | SignInInput::Press { .. }
+            | SignInInput::Tap { .. }
+            | SignInInput::TapPage { .. } => true,
             SignInInput::Key { key } => key == "Enter",
             _ => false,
         };
-        if answers && let Some(steps) = lock(&self.sign_in_steps).get_mut(&id) {
-            steps.answered = true;
+        if let Some(steps) = lock(&self.sign_in_steps).get_mut(&id) {
+            steps.answered |= answers;
+            steps.touched = Some(std::time::Instant::now());
         }
         let input = serde_json::to_value(input).unwrap_or_default();
         shared.browser.sign_in_input(input).await?;
@@ -1226,9 +1251,9 @@ mod tests {
     fn a_page_asking_nothing_is_signed_in_only_after_an_answer_off_the_sign_in_pages_with_new_cookies()
      {
         let home = "https://www.rbcinsurance.com/my-account/policies";
-        assert_eq!(judge_step(home, true, true, 1, true), Some(Ended::SignedIn));
+        assert_eq!(judge_step(home, true, true, 1, false, true), Some(Ended::SignedIn));
         // Not before the person answered (a landing page's own cookies).
-        assert_eq!(judge_step(home, false, true, 1, true), None);
+        assert_eq!(judge_step(home, false, true, 1, false, true), None);
         // Still on a sign-in address, or no new cookies: not yet…
         assert_eq!(
             judge_step(
@@ -1236,14 +1261,37 @@ mod tests {
                 true,
                 true,
                 1,
+                false,
                 true
             ),
             None
         );
-        assert_eq!(judge_step(home, true, false, 1, true), None);
+        assert_eq!(judge_step(home, true, false, 1, false, true), None);
         // …and after a while the bot looks.
         assert_eq!(
-            judge_step(home, true, false, IDLE_AFTER_ANSWER, true),
+            judge_step(home, true, false, IDLE_AFTER_ANSWER, false, true),
+            Some(Ended::HandBack {
+                url: home.to_owned(),
+                answered: true
+            })
+        );
+    }
+
+    #[test]
+    fn loose_boxes_never_keep_a_signed_in_card_open_and_go_back_to_the_bot_only_later() {
+        let home = "https://www.rbcinsurance.com/my-account/policies";
+        // An account page with a box oxbot can't name: signed in all the same.
+        assert_eq!(
+            judge_step(home, true, true, 1, true, true),
+            Some(Ended::SignedIn)
+        );
+        // Not signed in yet: the person has a while to use the boxes.
+        assert_eq!(
+            judge_step(home, true, false, IDLE_AFTER_ANSWER, true, true),
+            None
+        );
+        assert_eq!(
+            judge_step(home, true, false, IDLE_LOOSE, true, true),
             Some(Ended::HandBack {
                 url: home.to_owned(),
                 answered: true
@@ -1255,18 +1303,18 @@ mod tests {
     fn a_page_with_nothing_to_answer_goes_back_to_the_bot_unless_it_went_back_too_often() {
         let start = "https://www.rbcinsurance.com/";
         assert_eq!(
-            judge_step(start, false, false, IDLE_AT_START - 1, true),
+            judge_step(start, false, false, IDLE_AT_START - 1, false, true),
             None
         );
         assert_eq!(
-            judge_step(start, false, false, IDLE_AT_START, true),
+            judge_step(start, false, false, IDLE_AT_START, false, true),
             Some(Ended::HandBack {
                 url: start.to_owned(),
                 answered: false
             })
         );
         assert_eq!(
-            judge_step(start, false, false, 50, false),
+            judge_step(start, false, false, 50, false, false),
             None,
             "the card stays with the person"
         );

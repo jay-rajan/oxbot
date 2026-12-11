@@ -790,7 +790,8 @@ test(
       ["/named", "6-digit number", "Continue"],
       ["/split", "Digit 1", "Verify"],
       ["/shadow", "Enter code", "Submit"],
-      ["/bare", "Code", "Next"],
+      // Unnamed: the text just before it names it.
+      ["/bare", "Enter the verification code we texted you", "Next"],
     ]) {
       await adapter.admin("open_window", { url: base + path });
       const step = await adapter.admin("signin_frame", { full: true });
@@ -810,7 +811,7 @@ test(
 );
 
 test(
-  "an ordinary page's lone box isn't a code box when the page doesn't talk of one",
+  "an ordinary page's lone box isn't a code box when the page doesn't talk of one: it's a loose box",
   { skip: !bundle, timeout: 60000 },
   async (t) => {
     const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-plain-"));
@@ -830,6 +831,83 @@ test(
     });
     await adapter.admin("open_window", { url: `http://127.0.0.1:${server.address().port}/` });
     const step = await adapter.admin("signin_state", {});
-    assert.deepEqual(step.fields, []);
+    assert.deepEqual(
+      step.fields.map((f) => [f.kind, f.label, f.loose]),
+      [["text", "Nickname", true]],
+    );
+  },
+);
+
+test(
+  "every box is offered, known ones apart from loose ones; a box tapped in the picture joins the form",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-every-"));
+    const pages = {
+      // A sign-in built from divs: a role="textbox", a contenteditable, ARIA radios.
+      "/built": `<!doctype html><title>Sign in</title><h1>Sign in</h1>
+        <div role="textbox" contenteditable="true" aria-label="Email address" style="border:1px solid;min-height:24px"></div>
+        <div role="radiogroup" aria-label="Send my code by"><div role="radio" aria-checked="false" tabindex="0">Text me</div><div role="radio" aria-checked="false" tabindex="0">Call me</div></div>
+        <button onclick="document.title='sent'">Continue</button>`,
+      // An account page: a box and buttons oxbot can't name, a chat box, a search.
+      "/account": `<!doctype html><title>Account</title><header><input placeholder="Policy lookup" style="width:200px;height:30px"></header>
+        <h1>Your policies</h1><label>Nickname <input class="nick"></label><button>View policy</button>
+        <input type="search" placeholder="Search"><textarea placeholder="Type a message to chat"></textarea>`,
+    };
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(pages[req.url] ?? "<!doctype html><title>?</title>");
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({ bundle, profile: resolve(root, "profile"), headless: true });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const base = `http://127.0.0.1:${server.address().port}`;
+
+    await adapter.admin("open_window", { url: `${base}/built` });
+    let step = await adapter.admin("signin_frame", { full: true });
+    assert.deepEqual(
+      step.fields.map((f) => [f.kind, f.label, f.loose]),
+      [["username", "Email address", false]],
+    );
+    assert.deepEqual(
+      step.choices.filter((c) => c.kind === "radio").map((c) => [c.label, c.group, c.loose]),
+      [
+        ["Text me", "Send my code by", false],
+        ["Call me", "Send my code by", false],
+      ],
+    );
+    assert.equal(step.button?.label, "Continue");
+    assert.equal(step.button?.loose, false);
+    await adapter.admin("signin_input", { input: { kind: "fill", field: step.fields[0].id, text: "me@example.com" } });
+    const page = adapter.signInPage();
+    assert.equal(await page.locator('[role="textbox"]').innerText(), "me@example.com");
+    await adapter.admin("close_window", {});
+
+    await adapter.admin("open_window", { url: `${base}/account` });
+    step = await adapter.admin("signin_frame", { full: true });
+    // The nickname box is offered, but loose; no search, chat or header box.
+    assert.deepEqual(
+      step.fields.map((f) => [f.kind, f.label, f.loose]),
+      [["text", "Nickname", true]],
+    );
+    assert.ok(step.choices.every((c) => c.loose), "an account page's buttons are loose");
+    // A tap on the header box in the picture: it has focus, so it joins.
+    const at = await adapter.signInPage().locator("header input").boundingBox();
+    await adapter.admin("signin_input", { input: { kind: "tap_page", x: Math.round(at.x + 20), y: Math.round(at.y + 10) } });
+    step = await adapter.admin("signin_state", {});
+    assert.deepEqual(
+      step.fields.map((f) => [f.label, f.loose]),
+      [
+        ["Policy lookup", true],
+        ["Nickname", true],
+      ],
+    );
   },
 );

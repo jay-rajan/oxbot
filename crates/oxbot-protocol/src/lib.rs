@@ -58,7 +58,7 @@ pub struct ServerHello {
 }
 
 /// What [`ServerHello::features`] lists: `watch` ([`ClientMsg::Watch`]).
-pub const FEATURES: [&str; 2] = ["watch", SIGN_IN_STEPS_FEATURE];
+pub const FEATURES: [&str; 3] = ["watch", SIGN_IN_STEPS_FEATURE, SIGN_IN_PAGE_TAPS_FEATURE];
 
 /// Listed in [`ServerHello::features`] by a home that keeps task plans
 /// ([`ServerMsg::TaskChanged`]): only where it's switched on.
@@ -70,6 +70,10 @@ pub const TASK_PLANS_FEATURE: &str = "task_plans";
 /// ([`SignInInput::Press`]), and oxbot seeing on its own that the person is
 /// signed in ([`ServerMsg::SignInResolved`] `signed_in`).
 pub const SIGN_IN_STEPS_FEATURE: &str = "sign_in_steps";
+
+/// A home that takes taps on a sign-in's whole-page picture
+/// ([`SignInInput::TapPage`]): the device makes the picture tappable.
+pub const SIGN_IN_PAGE_TAPS_FEATURE: &str = "sign_in_page_taps";
 
 impl ServerHello {
     /// Builds a hello for this build of oxbot, for a server that started at
@@ -2173,6 +2177,16 @@ pub enum SignInInput {
     Press {
         /// The choice's or button's id.
         field: String,
+    },
+    /// A tap on the whole-page picture (a [`ServerMsg::SignInFrame`] with
+    /// `full`), in the page's own (CSS) pixels from its top: the home
+    /// scrolls there and taps. A box tapped this way joins the next step's
+    /// form. Only to a home with [`SIGN_IN_PAGE_TAPS_FEATURE`].
+    TapPage {
+        /// From the left.
+        x: i32,
+        /// From the page's top.
+        y: i32,
     },
 }
 
