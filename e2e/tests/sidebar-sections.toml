@@ -1,39 +1,37 @@
 name = "Sidebar sections, search and group by"
-about = "Make a section, move a bot into it (from its right-click menu, and by dragging), fold it shut and open it again (kept on this device), find a bot by search, and rename and delete a section. Sections are kept by the server for each person: they survive a reload, and someone else doesn't see them."
+about = "Move a bot into a section (its right-click menu's Move to, which offers the home screen's kinds, and by dragging), fold it shut and open it again (kept on this device), find a bot by search, rename and delete a section, and make one with + New section. Sections are kept by the server for each person: they survive a reload, and someone else doesn't see them."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot/src/server.rs", "crates/oxbot-core/src/hub/**", "crates/oxbot-core/src/store/**", "crates/oxbot-protocol/**"]
 
 [[step]]
-click = "+ New section"
-[[step]]
-type = { into = "Name", text = "Kitchen" }
-[[step]]
-key = "Enter"
-[[step]]
-wait_for = "Kitchen"
-note = "The new section's header shows"
-[[step]]
 right_click = "Recipes"
 [[step]]
-click = "Move to section"
-shot = "move-to-section"
+click = "Move to"
 [[step]]
-click = "Kitchen"
+expect_js = "['School', 'Home', 'Health', 'Fun', 'Work'].every((k) => [...document.querySelectorAll('#botMenu .menu-item.sub')].some((b) => b.textContent === k)) && [...document.querySelectorAll('#botMenu .menu-item.sub')].some((b) => b.textContent.startsWith('Automatic'))"
+note = "Move to offers the kinds, and Automatic"
+shot = "move-to"
+[[step]]
+click = "Health"
+[[step]]
+wait_for = "Health"
+note = "The new section's header shows"
 [[step]]
 expect_js = "document.querySelector('.group[data-key^=\"s:\"]').innerText.includes('Recipes')"
-note = "Recipes is in the Kitchen section"
+timeout_ms = 5000
+note = "Recipes is in the Health section"
 [[step]]
 expect_js = "!document.querySelector('.group[data-key=\"none\"]').innerText.includes('Recipes')"
 note = "and no longer outside it"
 [[step]]
 expect_js = "(window.__dragged || (window.__dragged = (() => { const dt = new DataTransfer(); const row = [...document.querySelectorAll('.bot-item')].find((r) => r.dataset.bot === 'journal'); row.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt })); const head = document.querySelector('.group[data-key^=\"s:\"] .group-head'); head.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt })); head.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt })); row.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt })); return true; })())) && document.querySelector('.group[data-key^=\"s:\"]').innerText.includes('Journal')"
-note = "Dragging Journal onto the Kitchen header files it there too"
-shot = "kitchen"
+note = "Dragging Journal onto the Health header files it there too"
+shot = "health"
 [[step]]
-click = "Kitchen"
+click = "Health"
 note = "Tapping the section's header folds it shut"
 [[step]]
 expect_js = "(() => { const g = document.querySelector('.group[data-key^=\"s:\"]'); return g.querySelector('.group-head').getAttribute('aria-expanded') === 'false' && !g.querySelector('.bot-item'); })()"
-shot = "kitchen-folded"
+shot = "health-folded"
 [[step]]
 open = "/?folded=1"
 note = "Reload: it stays folded on this device"
@@ -41,7 +39,7 @@ note = "Reload: it stays folded on this device"
 expect_js = "(() => { const g = document.querySelector('.group[data-key^=\"s:\"]'); return !!g && g.querySelector('.group-head').getAttribute('aria-expanded') === 'false' && !g.querySelector('.bot-item'); })()"
 timeout_ms = 5000
 [[step]]
-click = "Kitchen"
+click = "Health"
 note = "And opens again"
 [[step]]
 expect_js = "(() => { const g = document.querySelector('.group[data-key^=\"s:\"]'); return g.querySelector('.group-head').getAttribute('aria-expanded') === 'true' && g.innerText.includes('Recipes') && g.innerText.includes('Journal'); })()"
@@ -52,7 +50,7 @@ type = { into = "Search bots", text = "reci" }
 [[step]]
 expect = "Recipes"
 [[step]]
-expect_js = "![...document.querySelectorAll('.bot-item')].some((r) => r.innerText.includes('Journal') || r.innerText.includes('Assistant'))"
+expect_js = "![...document.querySelectorAll('.bot-item')].some((r) => r.innerText.includes('Journal') || r.innerText.includes('Bank'))"
 note = "Only the match shows"
 shot = "search"
 [[step]]
@@ -68,9 +66,10 @@ expect_js = "document.getElementById('botSearch').value === '' && document.query
 open = "/?again=1"
 note = "Reload: the server kept the section"
 [[step]]
-expect_js = "(() => { const g = document.querySelector('.group[data-key^=\"s:\"]'); return !!g && g.innerText.includes('Kitchen') && g.innerText.includes('Recipes') && g.innerText.includes('Journal'); })()"
+expect_js = "(() => { const g = document.querySelector('.group[data-key^=\"s:\"]'); return !!g && g.innerText.includes('Health') && g.innerText.includes('Recipes') && g.innerText.includes('Journal'); })()"
+timeout_ms = 5000
 [[step]]
-right_click = "Kitchen"
+right_click = "Health"
 [[step]]
 click = "Rename…"
 [[step]]
@@ -87,6 +86,7 @@ click = "Delete"
 click = "Yes, delete Pantry (its bots stay)"
 [[step]]
 expect_js = "!document.querySelector('.group[data-key^=\"s:\"]') && document.querySelectorAll('.bot-item').length === 3"
+timeout_ms = 5000
 note = "The section is gone; its bots aren't"
 [[step]]
 click = "+ New section"
@@ -96,6 +96,7 @@ type = { into = "Name", text = "Kitchen" }
 key = "Enter"
 [[step]]
 wait_for = "Kitchen"
+note = "+ New section makes one (bots are dragged into it)"
 [[step]]
 open = "/?as=Sam"
 [[step]]

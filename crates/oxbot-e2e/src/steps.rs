@@ -177,10 +177,12 @@ async fn page_step(driver: &mut Driver, server: &Server, step: &Step) -> anyhow:
     let fill = |text: &str| text.replace("{server}", &base);
     if let Some(path) = &step.open {
         driver.open(&server.url(path)).await?;
-        // The page connects to oxbot and draws the bots.
+        // The page connects to oxbot and draws the bots: the sidebar's
+        // list, or a phone's home screen of tiles (Calendar, Meal Plan, …
+        // are always there, so an empty home counts too).
         wait_until(
             driver,
-            "document.querySelectorAll('.bot-item').length > 0",
+            "document.querySelectorAll('.bot-item, .home-item, .dash .tile').length > 0",
             10_000,
         )
         .await

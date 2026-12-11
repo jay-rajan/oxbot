@@ -1,37 +1,44 @@
 name = "A device can't connect other devices"
-about = "Someone on a device (Ann) has no Connect a device button, no Devices tab and no Add a device in Settings → People: only the home computer pairs phones. Their bottom row is Settings and Websites."
+about = "Someone on a device who isn't an administrator (Ann) can't pair phones: their People button only shows the people (no QR codes, no Add person, no one's devices to manage) and there's no Devices tab; only the home computer and administrators pair phones. Their bottom row is Settings, People and Signed-in websites."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot/src/server.rs", "crates/oxbot/src/door/**"]
 as = "Ann"
 
 [[step]]
-expect_js = "document.getElementById('deviceBtn').hidden"
-note = "No Connect a device button"
+expect_js = "[...document.querySelectorAll('.side-foot > button')].filter((b) => !b.hidden).map((b) => b.id).join() === 'settingsBtn,deviceBtn,signedInBtn' && document.getElementById('deviceBtn').title === 'People'"
+note = "Settings, People (just People: not the home computer's add-a-person button) and Signed-in websites"
 [[step]]
 click = "Settings"
 [[step]]
 click = "Plan & usage"
 [[step]]
-expect = "Tell me when AI use passes 50% and 80% of a limit"
+expect = "Tell me when AI use passes 90% of a limit"
 note = "The AI-use alerts, on Plan & usage"
+[[step]]
+expect_js = "document.getElementById('usageAlerts').disabled"
+note = "Set by the home's administrators, not Ann"
 [[step]]
 expect_js = "![...document.querySelectorAll('#appDlg [role=tab]')].some((t) => /^Devices$/.test(t.textContent.trim()))"
 note = "No Devices tab"
 [[step]]
 click = "Family"
 [[step]]
-expect_js = "document.getElementById('addDeviceRow').hidden && document.getElementById('pairForm').hidden"
-note = "No Add a device"
+expect_js = "!document.getElementById('setPeople').hidden && !!document.querySelector('#peopleRows [data-person=\"Jay\"]') && !document.getElementById('addPerson') && !document.getElementById('addPersonForm') && !document.querySelector('#peopleRows .qr-btn') && !document.getElementById('pairBox')"
+note = "No Add person and no QR code to pair a phone"
 [[step]]
-expect_js = "![...document.querySelectorAll('#peopleRows button')].some((b) => b.textContent === 'Devices')"
-note = "No one's device list to manage"
+expect_js = "![...document.querySelectorAll('#peopleRows button')].some((b) => b.textContent === 'Devices' || /^Edit (Jay|Sam)$/.test(b.getAttribute('aria-label') || ''))"
+note = "No one else's row (or device list) to manage"
 shot = "people-on-device"
 [[step]]
 key = "Escape"
 [[step]]
-expect_js = "[...document.querySelectorAll('.side-foot > button')].filter((b) => !b.hidden).map((b) => b.id).join() === 'settingsBtn,signedInBtn'"
-note = "Two items: Settings and Websites"
+click = "People"
 [[step]]
-click = "Websites"
+expect_js = "document.querySelector('[data-tab=\"setFamily\"]').getAttribute('aria-selected') === 'true' && !document.getElementById('addPerson') && !document.querySelector('#peopleRows .qr-btn')"
+note = "The People button shows the people, with nothing to pair"
+[[step]]
+key = "Escape"
+[[step]]
+click = "Signed-in websites"
 [[step]]
 expect_js = "document.querySelector('[data-tab=\"setBots\"]').getAttribute('aria-selected') === 'true'"
 [[step]]

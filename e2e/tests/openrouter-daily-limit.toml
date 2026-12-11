@@ -1,5 +1,5 @@
 name = "A bot's daily limit on OpenRouter"
-about = "With a limit of 2 model requests a day (set as the page would; there's no field for it now), a bot answers twice, then says plainly it has used them, sends nothing more to OpenRouter, and the usage banner shows."
+about = "With a limit of 2 model requests a day (set as the page would; there's no field for it now), a bot answers twice, then says plainly it has used them, sends nothing more to OpenRouter, and the usage alert shows."
 covers = ["crates/oxbot-core/src/hub/looped.rs", "crates/oxbot-core/src/hub/alerts.rs", "crates/oxbot-loop/src/meter.rs", "crates/oxbot-core/src/store/**", "crates/oxbot/ui-src/**", "crates/oxbot/src/server.rs"]
 
 [[step]]
@@ -33,12 +33,9 @@ note = "The third is stopped, and says why"
 [[step]]
 expect = "AI questions for today. It can go on tomorrow."
 [[step]]
-expect = "Scout's questions today at 100%"
-note = "The usage banner names the bot's limit"
+expect_js = "(() => { const t = document.getElementById('toast'); return !!t && t.innerText.includes(\"Scout's questions today at 100%\") && !t.innerText.includes('Claude'); })()"
+note = "The usage alert (a toast since Dec 2026) names the bot's limit, and nothing about Claude's plan"
 shot = "limit-reached"
-[[step]]
-expect_js = "!document.getElementById('usageAlertText').innerText.includes('Claude')"
-note = "…and nothing about Claude's plan"
 [[step]]
 expect_openrouter_not = "and once more"
 note = "Nothing was sent the third time"

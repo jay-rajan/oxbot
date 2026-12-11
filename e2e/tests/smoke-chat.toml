@@ -1,15 +1,19 @@
-name = "The app opens and Assistant replies"
-about = "The page loads with every bot, Assistant leads the list, and a message gets a reply."
+name = "The app opens and a bot replies"
+about = "The page loads on Calendar with every bot in the sidebar (the Assistant stays out of the list since Nov 2026), and a message to a bot gets a reply."
 smoke = true
 covers = []
 
 [[step]]
-expect = "Assistant"
-note = "Assistant is pinned first"
+expect_js = "document.getElementById('calendarBtn').getAttribute('aria-current') === 'true'"
+note = "The app opens on Calendar"
 [[step]]
-expect = "leads your bots"
+expect_js = "['bank', 'journal', 'recipes'].every((id) => !!document.querySelector(`.bot-item[data-bot=\"${id}\"]`))"
+note = "Every bot is listed"
 [[step]]
-click = "Assistant"
+expect_not = "leads your bots"
+note = "The Assistant stays out of the bot list"
+[[step]]
+click = "Recipes"
 [[step]]
 send = "hello there"
 [[step]]

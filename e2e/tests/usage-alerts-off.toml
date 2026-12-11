@@ -1,5 +1,5 @@
 name = "Usage alerts switched off stay quiet"
-about = "With the Settings switch off, passing 50% of a bot's daily AI questions shows no banner and posts no Mac notification, though the level is still noted."
+about = "With the Settings switch off, passing 90% of a bot's daily AI questions shows no alert and posts no Mac notification, though the level is still noted."
 script = "usage-alerts.toml"
 covers = ["crates/oxbot-core/src/hub/**", "crates/oxbot-core/src/store/**", "crates/oxbot/src/notify.rs", "crates/oxbot/src/server.rs", "crates/oxbot/ui-src/**", "crates/oxbot-protocol/**"]
 
@@ -8,7 +8,7 @@ click = "Settings"
 [[step]]
 click = "Plan & usage"
 [[step]]
-expect = "Tell me when AI use passes 50% and 80% of a limit"
+expect = "Tell me when AI use passes 90% of a limit"
 note = "The AI-use alerts, on Plan & usage"
 [[step]]
 click = "Tell me when AI use passes"
@@ -20,16 +20,58 @@ key = "Escape"
 [[step]]
 click = "Recipes"
 [[step]]
-expect_js = "(send({ type: 'set_bot_daily_limit', bot: 'recipes', daily_requests: 2 }), true)"
-note = "A daily limit of 2 questions, as the bot settings' old field sent it (the field is gone; the limit and its alerts aren't)"
+expect_js = "(send({ type: 'set_bot_daily_limit', bot: 'recipes', daily_requests: 10 }), true)"
+note = "A daily limit of 10 questions, as the bot settings' old field sent it (the field is gone; the limit and its alerts aren't)"
 [[step]]
 send = "one"
 [[step]]
-wait_for = "1 question"
+expect_js = "document.querySelectorAll('#log .meter').length === 1"
 timeout_ms = 60000
 [[step]]
+send = "two"
+[[step]]
+expect_js = "document.querySelectorAll('#log .meter').length === 2"
+timeout_ms = 60000
+[[step]]
+send = "three"
+[[step]]
+expect_js = "document.querySelectorAll('#log .meter').length === 3"
+timeout_ms = 60000
+[[step]]
+send = "four"
+[[step]]
+expect_js = "document.querySelectorAll('#log .meter').length === 4"
+timeout_ms = 60000
+[[step]]
+send = "five"
+[[step]]
+expect_js = "document.querySelectorAll('#log .meter').length === 5"
+timeout_ms = 60000
+[[step]]
+send = "six"
+[[step]]
+expect_js = "document.querySelectorAll('#log .meter').length === 6"
+timeout_ms = 60000
+[[step]]
+send = "seven"
+[[step]]
+expect_js = "document.querySelectorAll('#log .meter').length === 7"
+timeout_ms = 60000
+[[step]]
+send = "eight"
+[[step]]
+expect_js = "document.querySelectorAll('#log .meter').length === 8"
+timeout_ms = 60000
+[[step]]
+send = "nine"
+[[step]]
+expect_js = "document.querySelectorAll('#log .meter').length === 9"
+timeout_ms = 60000
+[[step]]
+wait_ms = 1000
+[[step]]
 expect_not = "questions today at"
-note = "No banner"
+note = "No alert"
 [[step]]
 click = "Settings"
 [[step]]
@@ -41,7 +83,7 @@ click = "General"
 click = "oxbot's own log"
 note = "oxbot's own log is folded under General"
 [[step]]
-wait_for = "usage passed 50%"
+wait_for = "usage passed 90%"
 note = "The level is noted, so turning alerts on later brings no late alert"
 [[step]]
 expect_js = "![...document.querySelectorAll('#logList li')].some(li => li.innerText.includes('Mac notification'))"

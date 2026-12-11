@@ -1,5 +1,5 @@
-name = "Sidebar bottom row: Settings, Connect a device, Websites"
-about = "The bottom of the sidebar shows the gear, Connect a device and a Websites link to Settings → Websites (the websites the bots are signed in to); the old signed-in list is gone."
+name = "Sidebar bottom row: Settings, People, Signed-in websites"
+about = "The bottom of the sidebar shows the gear, People (where phones are paired, by each person's QR code) and a Signed-in websites link to Settings → Bots → Websites (the websites the bots are signed in to); the old signed-in list is gone."
 covers = ["crates/oxbot/ui-src/**"]
 
 [[step]]
@@ -13,18 +13,21 @@ note = "No signed-in list in the sidebar"
 expect_js = "document.getElementById('signedInCount').textContent === '1' && !document.getElementById('signedInCount').hidden"
 note = "It counts your sites: home's one"
 [[step]]
-click = "Websites"
+click = "Signed-in websites"
 [[step]]
-expect_js = "document.querySelector('[data-tab=\"setBots\"]').getAttribute('aria-selected') === 'true' && !document.getElementById('setBots').hidden && document.getElementById('setSigninsTitle').getBoundingClientRect().top < 200"
-note = "Settings opens on Websites"
+expect_js = "(() => { const d = document.getElementById('appDlg').getBoundingClientRect(); const h = document.getElementById('setSigninsTitle').getBoundingClientRect(); return document.querySelector('[data-tab=\"setBots\"]').getAttribute('aria-selected') === 'true' && !document.getElementById('setBots').hidden && h.top >= d.top && h.bottom <= d.bottom - 100; })()"
+note = "Settings opens on Bots, with Websites in view"
 [[step]]
 expect = "wikipedia.org"
 shot = "sign-ins"
 [[step]]
 key = "Escape"
 [[step]]
-click = "Connect a device"
+click = "People"
 [[step]]
-expect = "A device is a phone, tablet or laptop"
+expect_js = "document.querySelector('[data-tab=\"setFamily\"]').getAttribute('aria-selected') === 'true' && !document.getElementById('setPeople').hidden"
+note = "People opens Settings → Family, at People"
+[[step]]
+expect = "Add a person, then tap the QR code next to their name"
 [[step]]
 key = "Escape"

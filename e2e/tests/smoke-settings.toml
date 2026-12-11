@@ -1,5 +1,5 @@
 name = "Settings opens on each tab"
-about = "The gear opens Settings; Plan & usage, Bots (Websites, Schedules), Family (People) and Activity each show their content."
+about = "The gear opens Settings; Plan & usage, Bots (Websites), Family (People), Schedules and Activity each show their content."
 smoke = true
 covers = []
 
@@ -8,7 +8,7 @@ click = "Settings"
 [[step]]
 click = "Plan & usage"
 [[step]]
-expect = "Tell me when AI use passes 50% and 80% of a limit"
+expect = "Tell me when AI use passes 90% of a limit"
 note = "The AI-use alerts, on Plan & usage"
 [[step]]
 click = "Bots"
@@ -21,7 +21,7 @@ click = "Family"
 expect = "Add person"
 note = "People: add a person, then pair their phone from the QR code by their name"
 [[step]]
-click = "Bots"
+click = "Schedules"
 [[step]]
 expect = "No schedules yet. Ask a bot"
 note = "The seed has no schedules"

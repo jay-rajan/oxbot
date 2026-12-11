@@ -1,13 +1,13 @@
-name = "Settings: five pages down the side, one size"
-about = "Settings has five pages stacked down the side (Plan & usage, Family, Bots, Activity, General; Notifications only on a phone of a cloud home), each with its parts under headings, and no AI models or Devices tab; the window keeps one size whichever tab is open, and its buttons stay at the bottom."
+name = "Settings: six pages down the side, one size"
+about = "Settings has six pages stacked down the side (Plan & usage, Family, Bots, Schedules, Activity, General; Notifications only on a phone of a cloud home), each with its parts under headings, and no AI models or Devices tab; the window keeps one size whichever tab is open, and its buttons stay at the bottom."
 covers = ["crates/oxbot/ui-src/**"]
 smoke = true
 
 [[step]]
 click = "Settings"
 [[step]]
-expect_js = "[...document.querySelectorAll('#appDlg [role=tab]')].map((t) => t.textContent.trim()).join('|') === 'Plan & usage|Family|Bots|Activity|General'"
-note = "Five pages, in order"
+expect_js = "[...document.querySelectorAll('#appDlg [role=tab]')].map((t) => t.textContent.trim()).join('|') === 'Plan & usage|Family|Bots|Schedules|Activity|General'"
+note = "Six pages, in order"
 [[step]]
 expect_js = "![...document.querySelectorAll('#appDlg [role=tab]')].some((t) => /^(AI models|Devices|Shadow)$/.test(t.textContent.trim()))"
 note = "No AI models or Devices tab"
@@ -29,9 +29,14 @@ shot = "family"
 [[step]]
 click = "Bots"
 [[step]]
-expect_js = "(() => { const r = document.getElementById('appDlg').getBoundingClientRect(); const p = document.getElementById('setBots'); return Math.abs(r.width - window.__dlg[0]) < 1 && Math.abs(r.height - window.__dlg[1]) < 1 && !p.hidden && [...p.querySelectorAll('.set-part-title')].map((h) => h.textContent).join('|') === 'Schedules|Websites'; })()"
-note = "Same size on Bots: Schedules, Websites"
+expect_js = "(() => { const r = document.getElementById('appDlg').getBoundingClientRect(); const p = document.getElementById('setBots'); return Math.abs(r.width - window.__dlg[0]) < 1 && Math.abs(r.height - window.__dlg[1]) < 1 && !p.hidden && [...p.querySelectorAll('.set-part-title')].map((h) => h.textContent).join('|') === 'Plans|Websites'; })()"
+note = "Same size on Bots: Plans, Websites"
 shot = "bots"
+[[step]]
+click = "Schedules"
+[[step]]
+expect_js = "(() => { const r = document.getElementById('appDlg').getBoundingClientRect(); return Math.abs(r.width - window.__dlg[0]) < 1 && Math.abs(r.height - window.__dlg[1]) < 1 && !document.getElementById('setScheduled').hidden; })()"
+note = "Same size on Schedules"
 [[step]]
 click = "Plan & usage"
 [[step]]

@@ -1,28 +1,45 @@
-name = "The sidebar on a phone"
-about = "In the phone's drawer New bot, the search and the bottom row fit, and the right-click menu (a long press) shows above the drawer."
+name = "The home screen on a phone"
+about = "A phone opens on its home screen of tiles (in the sidebar's place since Dec 2026): Settings (your initial) and New bot fit in its header, the tiles fit across, a bot's long-press menu is a sheet on screen above the tiles, and Settings → Bots → Websites has no Add a website box for a device."
 covers = ["crates/oxbot/ui-src/**"]
 as = "Sam"
 viewport = { width = 390, height = 844 }
 
 [[step]]
-click = "Show bots"
+expect_js = "(() => { const me = document.querySelector('.dash-me'); const add = document.getElementById('newBot'); return __e2e.shown(me) && __e2e.shown(add) && add.getAttribute('aria-label') === 'New bot' && me.getAttribute('aria-label') === 'Settings (Sam)' && [me, add].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }) && !document.getElementById('groupBy'); })()"
+note = "Settings and New bot in the header, on screen; no group-by choice"
 [[step]]
-expect_js = "__e2e.shown(document.getElementById('findBtn')) && !__e2e.shown(document.getElementById('botSearch')) && __e2e.shown(document.getElementById('newBot')) && !document.getElementById('groupBy')"
-note = "New bot and the search button are in the drawer (the box opens from it); bots are grouped by section only"
+expect_js = "(() => { const t = [...document.querySelectorAll('.dash .tile')].filter((x) => __e2e.shown(x)); return t.length >= 5 && t.every((x) => { const r = x.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }); })()"
+note = "The tiles fit across the screen"
 [[step]]
-expect_js = "(() => { const side = document.getElementById('side').getBoundingClientRect(); const items = [...document.querySelectorAll('.side-foot > button')].filter((b) => !b.hidden); return items.length === 2 && items.every((b) => b.getBoundingClientRect().right <= side.right + 0.5); })()"
-note = "A device's bottom row: Settings and Websites, inside the drawer"
+click = "New bot"
 [[step]]
-right_click = "Recipes by Jay"
-note = "Any bot's menu (Sam has no bot of his own: the seed's Bank was handed to the owner)"
+expect_js = "(() => { const m = document.getElementById('addMenu'); if (!m) return false; const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && m.innerText.includes('Bot templates') && m.innerText.includes('Create your own'); })()"
+note = "+ offers Bot templates or Create your own, on screen"
 [[step]]
-expect_js = "(() => { const m = document.getElementById('botMenu'); const r = m.getBoundingClientRect(); return !m.hidden && r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && document.elementFromPoint(r.left + 20, r.top + 15).closest('#botMenu'); })()"
-note = "The menu is on screen, above the drawer"
+click = "Close"
+[[step]]
+expect_js = "!document.getElementById('addMenu')"
+[[step]]
+expect_js = "window.__pressed || (window.__pressed = (() => { const t = document.querySelector('.dash .tile[data-bot=\"recipes\"]'); const r = t.getBoundingClientRect(); t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); return true; })())"
+note = "A long press on Jay's Recipes tile (Sam has no bot of his own: the seed's Bank was handed to the owner)"
+[[step]]
+expect_js = "(() => { const m = document.getElementById('botMenu'); const r = m.getBoundingClientRect(); return !m.hidden && m.classList.contains('menu-sheet') && r.left >= 0 && r.right <= innerWidth + 0.5 && r.bottom <= innerHeight + 0.5 && !!document.elementFromPoint(r.left + r.width / 2, r.bottom - 20).closest('#botMenu'); })()"
+timeout_ms = 3000
+note = "The menu is a sheet, on screen, above the tiles"
 shot = "menu"
+[[step]]
+expect_js = "(() => { const m = document.getElementById('botMenu').innerText; return m.includes('Recipes') && m.includes('Move to') && !m.includes('Rename') && !m.includes('Delete') && !m.includes('Make private'); })()"
+note = "Jay's bot: Sam can file it (Move to) but not rename, delete or make it private"
 [[step]]
 key = "Escape"
 [[step]]
-click = "Websites"
+expect_js = "document.getElementById('botMenu').hidden"
 [[step]]
-expect_js = "!document.getElementById('addSiteUrl') && document.querySelector('[data-tab=\"setBots\"]').getAttribute('aria-selected') === 'true'"
-note = "Settings → Websites, with no Add a website box"
+click = "Settings (Sam)"
+[[step]]
+click = "Bots"
+[[step]]
+expect_js = "!document.getElementById('setBots').hidden && __e2e.shown(document.getElementById('setSigninsTitle')) && !document.getElementById('addSiteUrl')"
+timeout_ms = 3000
+note = "Settings → Bots → Websites, with no Add a website box"
+shot = "websites"

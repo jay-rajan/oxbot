@@ -4,12 +4,14 @@ covers = ["crates/oxbot/ui-src/**"]
 viewport = { width = 390, height = 844 }
 
 [[step]]
-expect_js = "innerWidth === 390 && getComputedStyle(document.getElementById('menu')).display !== 'none'"
-note = "The phone layout, with the bots in a drawer"
-[[step]]
-click = "Show bots"
+expect_js = "innerWidth === 390 && __e2e.shown(document.querySelector('.dash')) && !!document.querySelector('.dash .tile[data-bot=\"recipes\"]')"
+note = "The phone layout: the home screen of tiles"
 [[step]]
 click = "Recipes"
+note = "Its tile opens the bot"
+[[step]]
+expect_js = "__e2e.shown(document.getElementById('composer')) && __e2e.shown(document.getElementById('menu'))"
+note = "Its chat, with Home (back to the tiles) at the top left"
 [[step]]
 send = "post it"
 [[step]]

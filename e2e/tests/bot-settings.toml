@@ -1,5 +1,5 @@
 name = "Bot settings: rename, share with just me, delete"
-about = "The ··· menu renames a bot, shares it with just its maker (private), and deletes it after a second press."
+about = "The ··· menu renames a bot, shares it with just its maker (private: the lock shows and nobody else sees it), and deletes it after a second press."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot-core/src/hub.rs", "crates/oxbot-core/src/bot.rs", "crates/oxbot/src/server.rs"]
 
 [[step]]
@@ -16,9 +16,22 @@ click = "Just me"
 [[step]]
 click = "Save"
 [[step]]
-wait_for = "private · Find dinner recipes when asked."
+expect_js = "!!document.querySelector('.bot-item[data-bot=\"recipes\"] svg.lock') && document.querySelector('.bot-item[data-bot=\"recipes\"]').innerText.includes('Family Recipes')"
+timeout_ms = 10000
+note = "Renamed, and private: the lock shows by its name"
 [[step]]
 expect = "Family Recipes"
+[[step]]
+open = "/?as=Sam"
+[[step]]
+expect_not = "Family Recipes"
+note = "Just me: Sam doesn't see it"
+[[step]]
+expect_js = "!document.querySelector('.bot-item[data-bot=\"recipes\"]')"
+[[step]]
+open = "/"
+[[step]]
+click = "Family Recipes"
 [[step]]
 click = "Bot settings"
 [[step]]

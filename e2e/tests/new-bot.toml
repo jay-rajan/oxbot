@@ -1,5 +1,5 @@
 name = "Making a shared bot"
-about = "The + makes a bot; it shows \"by Jay\" with no colored dot (only unread dots are colored)."
+about = "The + makes a bot, shared with everyone: in its maker's list it has no \"by\" line and no colored dot (only unread dots are colored); others see it \"by Jay\"."
 covers = ["crates/oxbot/ui-src/**", "crates/oxbot-core/src/hub.rs", "crates/oxbot-core/src/bot.rs", "crates/oxbot/src/server.rs"]
 
 [[step]]
@@ -15,7 +15,8 @@ expect_js = "document.getElementById('botStatus').dataset.bot === 'daily-news'"
 timeout_ms = 5000
 note = "The new bot opens"
 [[step]]
-expect = "by Jay"
+expect_js = "(() => { const r = document.querySelector('.bot-item[data-bot=\"daily-news\"]'); return !!r && !r.querySelector('.central') && !r.querySelector('svg.lock'); })()"
+note = "Jay's own, shared: no \"by\" line, no lock"
 [[step]]
 expect_js = "!document.querySelector('.bot-item .maker-dot')"
 note = "No colored dot next to the maker"
@@ -23,3 +24,9 @@ note = "No colored dot next to the maker"
 send = "hello"
 [[step]]
 wait_for = "Hello! I'm the stand-in bot."
+[[step]]
+open = "/?as=Sam"
+[[step]]
+expect_js = "document.querySelector('.bot-item[data-bot=\"daily-news\"] .central')?.textContent === 'by Jay' && !document.querySelector('.bot-item .maker-dot')"
+timeout_ms = 5000
+note = "Shared: Sam sees it, by Jay, with no colored dot"

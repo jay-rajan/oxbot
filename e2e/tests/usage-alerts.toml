@@ -1,41 +1,63 @@
-name = "Usage alerts at 50% and 80%, once each"
-about = "A bot allowed 5 AI questions a day passes 50% and then 80% of them: a banner and one Mac notification for each level, never two; the banner survives a reload and can be dismissed."
+name = "Usage alerts at 90% and used up, once each"
+about = "A bot allowed 10 AI questions a day passes 90% and then uses them all: a toast and one Mac notification for each level, never two, and none below 90% (50% and 80% alerted until Dec 2026). A toast already shown isn't shown again after a reload."
 script = "usage-alerts.toml"
 covers = ["crates/oxbot-core/src/hub/**", "crates/oxbot-core/src/store/**", "crates/oxbot/src/notify.rs", "crates/oxbot/src/server.rs", "crates/oxbot/ui-src/**", "crates/oxbot-protocol/**"]
 
 [[step]]
 click = "Recipes"
 [[step]]
-expect_js = "(send({ type: 'set_bot_daily_limit', bot: 'recipes', daily_requests: 5 }), true)"
-note = "A daily limit of 5 questions, as the bot settings' old field sent it (the field is gone; the limit and its alerts aren't)"
+expect_js = "(send({ type: 'set_bot_daily_limit', bot: 'recipes', daily_requests: 10 }), true)"
+note = "A daily limit of 10 questions, as the bot settings' old field sent it (the field is gone; the limit and its alerts aren't)"
 [[step]]
 send = "one"
 [[step]]
-wait_for = "1 question"
+expect_js = "document.querySelectorAll('#log .meter').length === 1"
+timeout_ms = 60000
 [[step]]
 send = "two"
 [[step]]
 expect_js = "document.querySelectorAll('#log .meter').length === 2"
 timeout_ms = 60000
 [[step]]
-expect_js = "document.getElementById('usageAlert').hidden"
-note = "40%: no banner yet"
-[[step]]
 send = "three"
 [[step]]
-wait_for = "Recipes's questions today at 60%"
+expect_js = "document.querySelectorAll('#log .meter').length === 3"
 timeout_ms = 60000
-note = "The banner, under the header"
-shot = "banner-50"
 [[step]]
 send = "four"
 [[step]]
-wait_for = "Recipes's questions today at 80%"
+expect_js = "document.querySelectorAll('#log .meter').length === 4"
 timeout_ms = 60000
-shot = "banner-80"
 [[step]]
-expect_js = "document.querySelectorAll('#usageAlert').length === 1"
-note = "One banner, showing the highest level"
+send = "five"
+[[step]]
+expect_js = "document.querySelectorAll('#log .meter').length === 5"
+timeout_ms = 60000
+[[step]]
+send = "six"
+[[step]]
+expect_js = "document.querySelectorAll('#log .meter').length === 6"
+timeout_ms = 60000
+[[step]]
+send = "seven"
+[[step]]
+expect_js = "document.querySelectorAll('#log .meter').length === 7"
+timeout_ms = 60000
+[[step]]
+send = "eight"
+[[step]]
+expect_js = "document.querySelectorAll('#log .meter').length === 8"
+timeout_ms = 60000
+[[step]]
+expect_not = "questions today at"
+note = "80%: no alert yet"
+[[step]]
+send = "nine"
+[[step]]
+wait_for = "Recipes's questions today at 90%"
+timeout_ms = 60000
+note = "The alert, as a toast"
+shot = "toast-90"
 [[step]]
 click = "Settings"
 [[step]]
@@ -46,18 +68,37 @@ note = "oxbot's own log is folded under General"
 [[step]]
 expect = "Mac notification"
 [[step]]
-expect_js = "[...document.querySelectorAll('#logList li')].filter(li => li.innerText.includes('Mac notification')).length === 2"
-note = "Exactly two notifications: one at 50%, one at 80%"
-shot = "notifications-logged"
+expect_js = "[...document.querySelectorAll('#logList li')].filter(li => li.innerText.includes('Mac notification')).length === 1"
+note = "Exactly one notification at 90%"
 [[step]]
 key = "Escape"
 [[step]]
 open = "/"
 [[step]]
-wait_for = "Recipes's questions today at 80%"
-note = "Still there after a reload"
+wait_ms = 2000
 [[step]]
-click = "Dismiss"
+expect_not = "questions today at"
+note = "After a reload the 90% alert isn't shown again on this device"
 [[step]]
-expect_js = "document.getElementById('usageAlert').hidden"
-note = "Dismissed on this page"
+click = "Recipes"
+[[step]]
+send = "ten"
+[[step]]
+wait_for = "Recipes's questions today at 100%"
+timeout_ms = 60000
+note = "Used up: a new level, so a new alert"
+shot = "toast-100"
+[[step]]
+click = "Settings"
+[[step]]
+click = "General"
+[[step]]
+click = "oxbot's own log"
+note = "Folded again since the reload"
+[[step]]
+expect_js = "[...document.querySelectorAll('#logList li')].filter(li => li.innerText.includes('Mac notification')).length === 2"
+timeout_ms = 5000
+note = "Exactly two notifications: one at 90%, one used up"
+shot = "notifications-logged"
+[[step]]
+key = "Escape"

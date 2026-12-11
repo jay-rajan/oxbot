@@ -1,5 +1,5 @@
 name = "Schedules: made on their card, run on their own, paused in bot settings"
-about = "Asked in plain words, a bot proposes a schedule on a card (Create, Change, Don't) and nothing is scheduled before Create. When it's due (the test moves oxbot's clock), the run is a turn as its person: a line in the chat says it's scheduled, the answer lands there, and the person's devices get its first line. Pausing it in the bot's settings stops the next run. Settings → Schedules lists it too, with its last run."
+about = "Asked in plain words, a bot proposes a schedule on a card (Create, Change, Don't) and nothing is scheduled before Create. When it's due (the test moves oxbot's clock), the run is a turn as its person: a line in the chat says it's scheduled, the answer lands there, and the person's devices get its first line. Pausing it in the bot's settings stops the next run. Settings → Schedules lists it too (its last run shows in the bot's own list)."
 needs = ["codex"]
 covers = ["crates/oxbot-core/src/hub/schedules.rs", "crates/oxbot-core/src/schedule.rs", "crates/oxbot-core/src/store/schedules.rs", "crates/oxbot-core/src/hub/turns.rs", "crates/oxbot-core/src/tools.rs", "crates/oxbot/ui-src/**", "crates/oxbot/src/server.rs", "crates/oxbot-protocol/**"]
 
@@ -71,18 +71,19 @@ wait_ms = 1500
 expect_db = { query = "SELECT COUNT(*) FROM schedule_runs", equals = "1" }
 note = "Paused, the next run didn't happen"
 [[step]]
+expect_js = "(() => { const row = document.querySelector('#botDlg .sched-row'); return !!row && /^paused · last ran /.test(row.querySelector('.list-sub').textContent); })()"
+timeout_ms = 5000
+note = "The bot's own list: paused, and its last run: on time, so \"ran\""
+[[step]]
 key = "Escape"
 [[step]]
 click = "Settings"
 [[step]]
-click = "Bots"
+click = "Schedules"
 [[step]]
-wait_for = "Every weekday at 8:15 AM: Send me today's prep plan."
-note = "Settings → Schedules lists every schedule too"
-[[step]]
-expect_js = "(() => { const row = document.querySelector('#allScheds .sched-row'); return !!row && /Recipes · paused · last ran /.test(row.querySelector('.list-sub').textContent); })()"
+expect_js = "(() => { const row = document.querySelector('#allScheds .sched-row'); return !!row && row.querySelector('.list-title').textContent === 'Recipes' && /^Every weekday at 8:15 AM · paused$/.test(row.querySelector('.list-sub').textContent); })()"
 timeout_ms = 5000
-note = "Its bot, paused, and its last run: on time, so \"ran\""
+note = "Settings → Schedules lists every schedule too: its bot, when, and paused (the last run is in the bot's own list)"
 shot = "settings-schedules"
 [[step]]
 key = "Escape"

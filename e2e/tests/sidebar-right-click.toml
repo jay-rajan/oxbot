@@ -9,7 +9,7 @@ expect = "Red lentil dal"
 [[step]]
 right_click = "Recipes"
 [[step]]
-expect = "Move to section"
+expect = "Move to"
 shot = "menu"
 [[step]]
 click = "Rename…"
