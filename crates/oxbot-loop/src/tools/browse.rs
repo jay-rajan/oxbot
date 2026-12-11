@@ -49,6 +49,12 @@ const MOVE_TOKENS: u32 = 2_000;
 const BAD_REPLIES: usize = 2;
 /// The searches on one page the helper keeps seeing.
 const MAX_FINDS: usize = 4;
+/// Moves in a row that changed nothing before a run stops as stuck (and
+/// its retry, on a stronger model, takes over), not spending every step.
+const STILL_MOVES: usize = 3;
+/// Times one page may come back before the run counts as going round in
+/// circles (a calendar's next and back, the same link from two pages).
+const SAME_PAGE: usize = 3;
 /// Added to a move's log line when the page didn't change after it.
 const NOTHING_CHANGED: &str = " (nothing changed on the page: it may open a file or a new tab; use go with its address, or report the link)";
 /// How the bot's answer begins its reason when the helper didn't finish:
@@ -498,6 +504,10 @@ pub(crate) async fn run(
     // The page and the move before this step, to notice a move that
     // changed nothing (and not make it again).
     let mut before: Option<(String, String)> = None;
+    // How often each page was seen, and moves in a row that changed
+    // nothing: a run making no progress stops early (see `no_progress`).
+    let mut seen_pages: Vec<String> = Vec::new();
+    let mut still = 0;
     for _ in 0..brief.steps {
         // The page as it is now.
         let (text, url, trimmed, page) = match look(gate, env, parent, next()).await {
@@ -511,6 +521,13 @@ pub(crate) async fn run(
         let unchanged = before.as_ref().is_some_and(|(p, _)| *p == seen);
         if unchanged && let Some(last) = run.log.last_mut() {
             last.push_str(NOTHING_CHANGED);
+        }
+        still = if unchanged { still + 1 } else { 0 };
+        seen_pages.push(seen.clone());
+        if let Some(why) = no_progress(still, &seen_pages) {
+            run.retryable = true;
+            run.stopped = Some(why);
+            return run;
         }
         if seen != finds_on {
             finds.clear();
@@ -577,6 +594,17 @@ pub(crate) async fn run(
         brief.steps
     ));
     run
+}
+
+/// Why a run is making no progress, if it isn't: [`STILL_MOVES`] moves in
+/// a row that changed nothing, or the page it's on seen [`SAME_PAGE`] times.
+fn no_progress(still: usize, seen: &[String]) -> Option<String> {
+    if still >= STILL_MOVES {
+        return Some(format!("{still} moves in a row changed nothing on the page"));
+    }
+    let now = seen.last()?;
+    let times = seen.iter().filter(|p| *p == now).count();
+    (times >= SAME_PAGE).then(|| format!("it came back to the same page {times} times, going round in circles"))
 }
 
 /// The page as it is now: the snapshot's text, its address, its trimmed
@@ -824,6 +852,18 @@ pub async fn run_standalone(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_run_going_nowhere_stops_early() {
+        let p = |s: &str| s.to_owned();
+        assert_eq!(no_progress(0, &[p("a"), p("b")]), None);
+        assert_eq!(no_progress(2, &[p("a"), p("b")]), None);
+        assert!(no_progress(3, &[p("a")]).unwrap().contains("changed nothing"));
+        // A calendar's next and back: the same page a third time.
+        let circles = [p("cal"), p("next"), p("cal"), p("next"), p("cal")];
+        assert!(no_progress(0, &circles).unwrap().contains("going round in circles"));
+        assert_eq!(no_progress(0, &circles[..4]), None);
+    }
 
     #[test]
     fn a_brief_needs_a_goal_and_a_web_address_to_start() {
