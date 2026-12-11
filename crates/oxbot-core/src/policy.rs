@@ -63,6 +63,10 @@ use crate::tools::{
 
 /// oxbot's answer to "may the bot run this?".
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one per tool call, made and read at once; a card's Ask is the common case"
+)]
 pub enum Verdict {
     /// Run it.
     Allow,
@@ -151,6 +155,11 @@ pub struct Ask {
     /// makes sure the browser is signed in to the site first (see
     /// [`account_action`]).
     pub account: Option<AccountAction>,
+    /// What a click or Enter sends ("What you're sending"), read from the
+    /// page by the hub just before the card.
+    pub sending: Vec<oxbot_protocol::SentField>,
+    /// The plan step the bot is on, in its own words, if it's on a plan.
+    pub step: Option<String>,
 }
 
 impl Ask {
@@ -174,6 +183,8 @@ impl Ask {
             schedule: None,
             answerer: None,
             account: None,
+            sending: Vec::new(),
+            step: None,
         }
     }
 }

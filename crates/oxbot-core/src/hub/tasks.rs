@@ -693,6 +693,13 @@ impl Hub {
         ))
     }
 
+    /// The plan step `bot` is on, for its cards: "Step 4: Submit the claim".
+    pub(super) fn task_step_words(&self, bot: &BotId) -> Option<String> {
+        let task = self.open_task_of(bot)?;
+        let step = task.view.current_step()?;
+        Some(format!("Step {}: {}", step.n, step.text))
+    }
+
     /// Before a card for an action of `bot`: refused while the step it's
     /// on ran its action before a restart and hasn't been checked.
     pub(super) fn task_act_refusal(&self, bot: &BotId) -> Option<String> {

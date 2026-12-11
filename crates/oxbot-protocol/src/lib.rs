@@ -2926,6 +2926,18 @@ pub struct BotNoteInfo {
     pub added_ms: i64,
 }
 
+/// One line of "What you're sending" on an [`Approval`]: a filled box or
+/// choice of the form a click or Enter sends, read from the page by oxbot
+/// (secrets show as "(hidden)", long numbers as their last 4 digits).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct SentField {
+    /// The box's label on the page.
+    pub label: String,
+    /// What's in it.
+    pub value: String,
+}
+
 /// Something a bot wants to do that needs the user's yes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -2949,6 +2961,14 @@ pub struct Approval {
     /// More about it: the files it will upload, or the text it typed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
+    /// What a click or Enter sends: its form's filled boxes and choices,
+    /// read from the page by oxbot (empty when it sends no form).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sending: Vec<SentField>,
+    /// The bot's own words for it: the plan step it's on, when the bot is
+    /// on a task plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
     /// A picture of the page right now, as a `data:image/...` URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub screenshot: Option<String>,
@@ -3932,6 +3952,8 @@ mod tests {
             site: "shop.example".into(),
             page: None,
             detail: None,
+            sending: Vec::new(),
+            step: None,
             screenshot: None,
             asker: Some("Sam".into()),
             asker_id: Some("p_0123456789abcdef".into()),

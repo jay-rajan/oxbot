@@ -286,6 +286,8 @@ mod tests {
             site: "www.example.com".into(),
             page: None,
             detail: None,
+            sending: Vec::new(),
+            step: None,
             screenshot: None,
             asker: Some("Sam".into()),
             asker_id: Some(asker.to_string()),

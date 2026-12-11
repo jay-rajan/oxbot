@@ -68,6 +68,7 @@ export type { ScheduleInfo } from "./ScheduleInfo";
 export type { ScheduleRule } from "./ScheduleRule";
 export type { ScoreRow } from "./ScoreRow";
 export type { SectionInfo } from "./SectionInfo";
+export type { SentField } from "./SentField";
 export type { ServerHello } from "./ServerHello";
 export type { ServerMsg } from "./ServerMsg";
 export type { SetupCheck } from "./SetupCheck";

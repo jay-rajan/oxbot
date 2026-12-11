@@ -15,6 +15,8 @@ const approval = (id: number, extra: Partial<Approval> = {}): Approval => ({
   site: "jobs.example.test",
   page: null,
   detail: null,
+  sending: [],
+  step: null,
   screenshot: null,
   asker: null,
   always: false,

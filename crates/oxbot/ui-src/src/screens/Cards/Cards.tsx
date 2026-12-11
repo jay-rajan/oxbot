@@ -946,6 +946,22 @@ export function Cards() {
     return (
       <Card tone={change ? "danger" : "warn"} className={change ? "change" : undefined} key={key} title={`⚠ ${who} wants to ${a.action} ${a.target} on ${a.site}`}>
         <div className="where">{`${a.page ? `${a.page} · ` : ""}${change ? "This changes something on the site, where you may be signed in." : "This sends a file from the home computer to the site."}`}</div>
+        {a.step ? <div className="sending-step">{`${who}'s plan: ${a.step}`}</div> : null}
+        {a.sending?.length ? (
+          <section className="sending" aria-label="What you're sending">
+            <div className="sending-head">What you're sending</div>
+            <dl>
+              {a.sending.map((f, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a form may repeat a label
+                <div className="sending-row" key={i}>
+                  <dt>{f.label}</dt>
+                  <dd>{f.value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="hint">{`Read from the page on ${a.site} just now. Hidden values stay hidden.`}</div>
+          </section>
+        ) : null}
         {a.detail ? <pre>{a.detail}</pre> : null}
         {a.screenshot?.startsWith("data:image/") ? shot(a, key, who) : null}
         <div className="btn-row btns">

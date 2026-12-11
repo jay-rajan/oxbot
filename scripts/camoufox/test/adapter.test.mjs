@@ -911,3 +911,60 @@ test(
     );
   },
 );
+
+test(
+  "what a submit sends: its form's filled boxes and choices, secrets hidden, long numbers cut to 4 digits",
+  { skip: !bundle, timeout: 60000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-form-summary-"));
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(`<!doctype html><title>Claim</title>
+        <form><h1>New claim</h1>
+          <label>Claim type <select name="t"><option>Vision</option><option selected>Dental</option></select></label>
+          <label>Date of service <input name="d" value="2026-03-03"></label>
+          <label>Amount <input name="a" value="185.40"></label>
+          <label>Bank account <input name="acct" value="0012 3456 7890"></label>
+          <label>PIN <input name="pin" value="4321"></label>
+          <label>Password <input type="password" name="pw" value="x"></label>
+          <fieldset><legend>Paid by</legend><label><input type="radio" name="p" value="me" checked> Me</label><label><input type="radio" name="p" value="sp"> Spouse</label></fieldset>
+          <label><input type="checkbox" name="ok" checked> I confirm this is true</label>
+          <label><input type="checkbox" name="news"> Send me news</label>
+          <label>Notes <textarea name="n"></textarea></label>
+          <input type="hidden" name="csrf" value="zzz">
+          <button type="submit">Submit claim</button>
+        </form>
+        <form><label>Search <input name="q" value="other form"></label><button>Go</button></form>`);
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({ bundle, profile: resolve(root, "profile"), headless: true });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const workspace = resolve(root, "work");
+    await mkdir(resolve(workspace, "downloads"), { recursive: true });
+    await adapter.admin("downloads", { dir: resolve(workspace, "downloads") });
+    const url = `http://127.0.0.1:${server.address().port}/`;
+    await adapter.tool("navigate_page", { url }, workspace);
+    const fn = await readFile(resolve(here, "../form-summary.js"), "utf8");
+    const [lines] = await adapter.admin("describe", { role: "button", name: "Submit claim", page_url: url, function: fn });
+    assert.deepEqual(
+      lines.map((l) => [l.label, l.value]),
+      [
+        ["Claim type", "Dental"],
+        ["Date of service", "2026-03-03"],
+        ["Amount", "185.40"],
+        ["Bank account", "••••7890"],
+        ["PIN", "(hidden)"],
+        ["Password", "(hidden)"],
+        ["Paid by", "Me"],
+        ["I confirm this is true", "Yes"],
+      ],
+    );
+  },
+);

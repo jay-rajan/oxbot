@@ -107,3 +107,13 @@
 .signin-choice { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--r-md, 8px); cursor: pointer; }
 .signin-choice:has(input:checked) { border-color: var(--accent); }
 .signin-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* "What you're sending" on a click card: the form's filled boxes, read from the page. */
+.sending { display: grid; gap: 4px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-md, 8px); background: var(--surface); }
+.sending-head { font-size: var(--text-sm); font-weight: 600; }
+.sending dl { display: grid; gap: 2px; margin: 0; }
+.sending-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 2px 12px; font-size: var(--text-sm); }
+.sending-row dt { color: var(--muted); overflow-wrap: anywhere; }
+.sending-row dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.sending-step { font-size: var(--text-sm); }
+@media (max-width: 420px) { .sending-row { grid-template-columns: minmax(0, 1fr); } .sending-row dd { padding-bottom: 4px; } }

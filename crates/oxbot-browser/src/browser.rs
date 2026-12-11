@@ -507,6 +507,52 @@ impl Browser {
             .collect()
     }
 
+    /// What a click on (or Enter in) the element `role` `name` would send:
+    /// its form's filled boxes and choices, as `(label, value)` pairs (see
+    /// [`crate::FORM_SUMMARY_FN`]). Empty if there's no form or oxbot
+    /// couldn't look.
+    pub async fn form_summary(
+        &self,
+        page_url: Option<&str>,
+        role: &str,
+        name: &str,
+    ) -> Vec<(String, String)> {
+        let found = self
+            .native
+            .call(
+                "describe",
+                json!({
+                    "page_url": page_url,
+                    "role": role,
+                    "name": name,
+                    "function": crate::FORM_SUMMARY_FN,
+                }),
+            )
+            .await
+            .ok();
+        // The first element with something to send (a name may match a
+        // few: one per form).
+        found
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_array)
+            .find(|lines| !lines.is_empty())
+            .map(|lines| {
+                lines
+                    .iter()
+                    .filter_map(|l| {
+                        Some((
+                            l.get("label")?.as_str()?.to_owned(),
+                            l.get("value")?.as_str()?.to_owned(),
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// What the browser's own snapshot recorded for element `uid`, and
     /// whether the live page still shows it so. `None` if oxbot couldn't
     /// look.

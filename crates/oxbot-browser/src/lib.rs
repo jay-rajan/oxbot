@@ -34,7 +34,7 @@ pub use browser::{
 };
 pub use camoufox::CamoufoxTool;
 pub use cookies::{CookieMarks, site_cookie_params};
-pub use element::{ELEMENT_FACTS_FN, ElementFacts};
+pub use element::{ELEMENT_FACTS_FN, ElementFacts, FORM_SUMMARY_FN};
 pub use netguard::{BlockedRequest, NetMode};
 pub use visits::{Visit, VisitSink};
 pub use web::{is_home_network, normalize_web_url, sign_in_address, web_host};

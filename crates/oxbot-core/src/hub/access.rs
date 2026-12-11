@@ -1079,6 +1079,8 @@ mod tests {
             site: "x.example".into(),
             page: None,
             detail: None,
+            sending: Vec::new(),
+            step: None,
             screenshot: None,
             asker: Some("Ann".into()),
             asker_id: ann.id.as_ref().map(ToString::to_string),

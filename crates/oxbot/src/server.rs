@@ -3551,6 +3551,8 @@ mod tests {
             site: "shop.example".into(),
             page: None,
             detail: None,
+            sending: Vec::new(),
+            step: None,
             screenshot: None,
             asker: asker.map(Into::into),
             asker_id: None,

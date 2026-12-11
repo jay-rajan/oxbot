@@ -242,6 +242,8 @@ mod tests {
             site: "bank.example".into(),
             page: Some("Transfer".into()),
             detail: Some("typed: 4210".into()),
+            sending: Vec::new(),
+            step: None,
             screenshot: None,
             asker: None,
             asker_id: None,

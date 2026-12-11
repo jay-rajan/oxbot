@@ -65,6 +65,15 @@ impl ElementFacts {
 /// shadow its properties by name.
 pub const ELEMENT_FACTS_FN: &str = include_str!("../../../scripts/camoufox/element-facts.js");
 
+/// What a click or Enter sends, read before its card ("What you're
+/// sending"): the filled boxes and choices of the element's form (else the
+/// part of the page around it), as `[{label, value}]`, at most 20. Called
+/// with the element as `this`. Passwords, codes, card security numbers and
+/// whatever the person typed in a sign-in show as "(hidden)"; long numbers
+/// (accounts, cards) keep only their last 4 digits. Shown on the person's
+/// card only, never to the bot.
+pub const FORM_SUMMARY_FN: &str = include_str!("../../../scripts/camoufox/form-summary.js");
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,3 +116,4 @@ mod tests {
         }
     }
 }
+

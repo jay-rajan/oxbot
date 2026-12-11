@@ -276,11 +276,31 @@ impl Hub {
                 )?;
                 Ok(Decision::Deny(message))
             }
-            Verdict::Ask(ask) => {
+            Verdict::Ask(mut ask) => {
                 // A task step whose action may have gone through before a
                 // restart is checked before it runs again (see `tasks`).
                 if let Some(no) = self.task_act_refusal(bot_id) {
                     return Ok(Decision::Deny(no));
+                }
+                // The card says what it sends: the form's filled boxes,
+                // read from the page, and the bot's plan step.
+                if !request.quiet {
+                    if matches!(ask.kind, ApprovalKind::Change | ApprovalKind::Upload)
+                        && let (Some(shared), Some(label)) = (
+                            &browser,
+                            click_label(&request.tool, &request.input, &labels),
+                        )
+                    {
+                        let (role, name) = policy::role_and_name(label);
+                        ask.sending = shared
+                            .browser
+                            .form_summary(page_url, role, name)
+                            .await
+                            .into_iter()
+                            .map(|(label, value)| oxbot_protocol::SentField { label, value })
+                            .collect();
+                    }
+                    ask.step = self.task_step_words(bot_id);
                 }
                 let decision = self
                     .ask_verdict(&bot, ask, request, tab.as_deref(), page.clone())
@@ -757,6 +777,8 @@ impl Hub {
             site: ask.site.clone(),
             page: page.map(|(title, url)| if title.is_empty() { url } else { title }),
             detail: ask.detail.clone(),
+            sending: ask.sending.clone(),
+            step: ask.step.clone(),
             screenshot,
             // Their name, for showing; who gets it is decided by id.
             asker: shown,
