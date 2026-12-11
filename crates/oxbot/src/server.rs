@@ -2916,8 +2916,8 @@ async fn handle_sign_ins(msg: ClientMsg, state: &AppState, viewer: &Viewer) -> V
         ClientMsg::OpenSignIn { id } if state.hub.sign_in_visible(id, viewer) => {
             reply(state.hub.open_sign_in(id).await)
         }
-        ClientMsg::SignInFrame { id } if state.hub.sign_in_visible(id, viewer) => {
-            match state.hub.sign_in_frame(id).await {
+        ClientMsg::SignInFrame { id, full } if state.hub.sign_in_visible(id, viewer) => {
+            match state.hub.sign_in_frame(id, full).await {
                 Ok(frame) => vec![frame],
                 Err(e) => reply(Err(e)),
             }

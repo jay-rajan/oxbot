@@ -312,15 +312,17 @@ pub fn check_call(tool: &str, arguments: &Value, set: ToolSet) -> Result<(), Str
 fn tools(set: ToolSet) -> Vec<Value> {
     let mut list = vec![json!({
         "name": SIGN_IN_TOOL,
-        "description": "Ask the user to sign in to a website in the shared browser. oxbot shows them an approval \
-            request; they open the page in a normal Chrome window on the home computer and sign in themselves. Waits (up to \
-            about 10 minutes) until they're done. First ask yourself: are you acting in the person's own account there \
+        "description": "Ask the user to sign in to a website in the shared browser. oxbot shows them the sign-in page and a \
+            secure form for what it asks (email, password, a code, a choice such as text or email); they answer each step \
+            themselves and oxbot types it straight into the page, never into your view. Waits (up to about 10 minutes) \
+            until oxbot sees them signed in, or the page asks for nothing it can show: then it's your page to look at and \
+            act on (click Sign in, close a pop-up), and you call this again when it asks for a password, code or choice. First ask yourself: are you acting in the person's own account there \
             (adding to their cart, ordering, booking, checking their things: \"check my Spirit of Math\", \"order from \
             my Costco account\")? Only looking around (prices, products, recipes, opening hours) works signed out: \
             don't sign in for that. Also for a CAPTCHA or 2-step prompt on a page you need. When a page only offers an \
             account (a free download behind a sign-up, a site that wants you to log in), skip it, use another source, \
             and tell them at the end. Already signed in, oxbot says so and you carry on: every bot stays signed in. \
-            Afterwards, reload the page and carry on.",
+            Afterwards, follow what it says; never ask the person whether they're signed in.",
         "inputSchema": {
             "type": "object",
             "properties": {

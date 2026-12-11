@@ -11,8 +11,9 @@ export type SignInField = {
 id: string, 
 /**
  * `username` (an email, phone or user name), `password`, `code` (a
- * one-time, verification or CAPTCHA code) or `remember` (the site's
- * own "remember me" checkbox).
+ * one-time, verification or CAPTCHA code), `text` (another box of the
+ * sign-in form: a client card number, a date of birth) or `remember`
+ * (the site's own "remember me" checkbox).
  */
 kind: string, 
 /**

@@ -431,8 +431,11 @@ pub fn system_prompt_for(bot: &Bot, caps: Capabilities, job: Job<'_>) -> String 
              - The browser is shared by all of the user's bots and stays signed in to the sites the user \
              signed in to, so you may be using their accounts. Use them only for what you were asked.\n\
              - If a site shows a sign-in page, a CAPTCHA or a 2-step prompt, call request_sign_in with the page \
-             and why you need it. The user signs in themselves in a window oxbot shows them; then reload and \
-             carry on. Never type passwords, codes or card numbers, and never ask for them.\n\
+             and why you need it. The user answers each step themselves on a secure form oxbot shows them. When \
+             it hands the page back, look at it and act (click Sign in or Continue, close a pop-up), then call \
+             request_sign_in again when it asks for a password, a code or a choice. Tell signed in from the page \
+             (their name, Sign out, their account); never ask the user. Never type passwords, codes or card \
+             numbers, and never ask for them.\n\
              - When a task involves a website, use the browser first. Don't say you can't, or suggest \
              scripts or APIs, before you've tried it in the browser.\n\
              - Research (comparing options, looking things up across sites) goes in a report: call \

@@ -33,6 +33,30 @@ describe("cards", () => {
     expect(s.signInFrames[2]).toBeUndefined();
   });
 
+  it("keeps a sign-in's step (the whole page and what it asks) apart from the live picture to tap on", () => {
+    const step = srv({
+      type: "sign_in_frame",
+      id: 2,
+      image: "BBB",
+      width: 800,
+      height: 2400,
+      url: "https://x.test/mfa",
+      fields: [],
+      choices: [{ id: "0:3", kind: "button", label: "Email me", group: "", checked: false }],
+      button: null,
+      heading: "Verify it's you",
+      full: true,
+    });
+    const live = srv({ type: "sign_in_frame", id: 2, image: "AAA", width: 800, height: 600, url: "https://x.test/mfa", full: false });
+    let s = run(initialCards, srv(signIn(2)), step, live);
+    expect(s.signInSteps[2]?.heading).toBe("Verify it's you");
+    expect(s.signInSteps[2]?.choices?.map((c) => c.label)).toEqual(["Email me"]);
+    expect(s.signInFrames[2]?.image).toBe("AAA");
+    s = run(s, srv({ type: "sign_in_resolved", id: 2, signed_in: true }));
+    expect(s.signInSteps[2]).toBeUndefined();
+    expect(s.signIns[2]).toBeUndefined();
+  });
+
   it("shows a bot's cards only in its own chat, and lists the other bots waiting", () => {
     const s = run(
       initialCards,

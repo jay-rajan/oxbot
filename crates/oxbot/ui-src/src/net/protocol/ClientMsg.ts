@@ -529,7 +529,12 @@ id: number, } | { "type": "sign_in_frame",
 /**
  * The request's id.
  */
-id: number, } | { "type": "sign_in_input", 
+id: number, 
+/**
+ * The whole page, not just the screen: a step to read and answer
+ * (from a home with [`SIGN_IN_STEPS_FEATURE`]).
+ */
+full: boolean, } | { "type": "sign_in_input", 
 /**
  * The request's id.
  */

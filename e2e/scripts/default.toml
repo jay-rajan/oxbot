@@ -213,3 +213,11 @@ snapshot = "## Pages\n1: Jobs (http://jobs.example.test/post) [selected]\n## Lat
 after = "Posted the nurse job."
 denied = "Okay, I didn't post the nurse job."
 dry = "Posted the nurse job (test run)."
+
+# A sign-in in steps (the test site's practice insurer): the person answers
+# each step on the card; oxbot sees them through, or hands the page back.
+[[reply]]
+when = "check my practice policy"
+tool = "mcp__oxbot__request_sign_in"
+args = { url = "http://insure.example.test/practice/login", why = "to check your policy", for_them = true }
+after = "Sign-in: {result}"

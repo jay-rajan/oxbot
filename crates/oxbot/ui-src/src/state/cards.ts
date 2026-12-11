@@ -14,6 +14,8 @@ import type {
   ScheduleInfo,
   ScheduleRule,
   ScoreRow,
+  SignInButton,
+  SignInChoice,
   SignInField,
   SignInRequest,
   TestCaseInfo,
@@ -32,6 +34,14 @@ export interface SignInFrame {
   url: string;
   /** Its sign-in boxes (none from an older home computer). */
   fields?: SignInField[];
+  /** Its choices ("Text me", "Email me"), from a home with sign-in steps. */
+  choices?: SignInChoice[];
+  /** Its main button ("Next"). */
+  button?: SignInButton | null;
+  /** The page's heading. */
+  heading?: string;
+  /** The whole page, a step to answer (not the screen to tap on). */
+  full?: boolean;
 }
 
 /** A schedule card being changed before Create. */
@@ -84,6 +94,8 @@ export interface CardsState {
   /** The newest picture of each open sign-in's page, for a device that
    * can't see the window (it asks for them while the card shows one). */
   signInFrames: Readonly<Record<number, SignInFrame>>;
+  /** Each open sign-in's step: its whole page and what it asks for. */
+  signInSteps: Readonly<Record<number, SignInFrame>>;
   schedEdits: Readonly<Record<number, SchedEdit>>;
   /** The bot whose ··· settings are open, with its reports and schedules (null: loading). */
   settingsFor: string | null;
@@ -121,6 +133,7 @@ export const initialCards: CardsState = {
   approvals: {},
   signIns: {},
   signInFrames: {},
+  signInSteps: {},
   schedEdits: {},
   settingsFor: null,
   reports: null,
@@ -180,10 +193,18 @@ function onServer(state: CardsState, action: Extract<Action, { kind: "server" }>
       return { ...state, seq, signIns: { ...state.signIns, [s.id]: { ...s, at: old ? old.at : seq } } };
     }
     case "sign_in_resolved":
-      return { ...state, signIns: without(state.signIns, msg.id), signInFrames: without(state.signInFrames, msg.id) };
+      return {
+        ...state,
+        signIns: without(state.signIns, msg.id),
+        signInFrames: without(state.signInFrames, msg.id),
+        signInSteps: without(state.signInSteps, msg.id),
+      };
     case "sign_in_frame": {
       const { type: _t, ...f } = msg;
-      return state.signIns[f.id] ? { ...state, signInFrames: { ...state.signInFrames, [f.id]: f } } : state;
+      if (!state.signIns[f.id]) return state;
+      return f.full
+        ? { ...state, signInSteps: { ...state.signInSteps, [f.id]: f } }
+        : { ...state, signInFrames: { ...state.signInFrames, [f.id]: f } };
     }
     case "reports":
       return msg.bot === state.settingsFor ? { ...state, reports: msg.reports } : state;

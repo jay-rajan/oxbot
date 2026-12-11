@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 pub use oxbot_engine::McpCommand;
 
 pub use browser::{
-    Browser, BrowserSpec, BrowserStatus, NO_PRACTICE_RUNS, NO_SEALED_READS, PageShot, SignInFrame, UidCheck,
+    Browser, BrowserSpec, BrowserStatus, NO_PRACTICE_RUNS, NO_SEALED_READS, PageShot, SignInFrame, SignInStep, UidCheck,
     site_of,
 };
 pub use camoufox::CamoufoxTool;
@@ -37,7 +37,7 @@ pub use cookies::{CookieMarks, site_cookie_params};
 pub use element::{ELEMENT_FACTS_FN, ElementFacts};
 pub use netguard::{BlockedRequest, NetMode};
 pub use visits::{Visit, VisitSink};
-pub use web::{is_home_network, normalize_web_url, web_host};
+pub use web::{is_home_network, normalize_web_url, sign_in_address, web_host};
 
 /// The browser tool's server name; its actions are
 /// `mcp__chrome-devtools__*` in oxbot's own names. The name is kept from

@@ -151,6 +151,67 @@ const HOME_PAGE: &str = "<!doctype html><html><head><title>Test shop</title></he
 /// The cookie the home page sets: a sign-in.
 const SIGN_IN_COOKIE: &str = "Set-Cookie: sid=signed-in; Max-Age=86400; Path=/\r\n";
 
+/// The test site's practice sign-in (`/practice/…`), in steps as real ones
+/// go: email, client card and password (its Next far down the page), then
+/// "text or email?", then a code, then the account page, which a sign-in
+/// cookie set by the code step opens. The status line, extra headers and
+/// page for `method` and `path`, or `None` off it.
+fn practice_sign_in(method: &str, path: &str) -> Option<(&'static str, String, String)> {
+    let page = |title: &str, body: &str| {
+        format!(
+            "<!doctype html><html><head><title>{title}</title></head><body>\
+             <header><nav><a href=\"/practice/help\">Help</a> <button>Français</button></nav></header>\
+             <main>{body}</main></body></html>"
+        )
+    };
+    let ok = |html: String| Some(("200 OK", String::new(), html));
+    let go = |to: &str, cookie: &str| {
+        Some((
+            "303 See Other",
+            format!("Location: {to}\r\n{cookie}"),
+            String::new(),
+        ))
+    };
+    match (method, path.split('?').next().unwrap_or(path)) {
+        ("GET", "/practice/login") => ok(page(
+            "Sign in - Practice Insurance",
+            "<h1>Sign in to Practice Insurance</h1>\
+             <form method=\"post\" action=\"/practice/password\">\
+             <p><label>Email <input type=\"email\" name=\"email\"></label></p>\
+             <p><label>Client card number <input name=\"card\"></label></p>\
+             <p><label>Password <input type=\"password\" name=\"pw\"></label> <button type=\"button\">Show</button></p>\
+             <p><label><input type=\"checkbox\" name=\"remember\"> Remember me</label></p>\
+             <p><a href=\"/practice/forgot\">Forgot password?</a> <button type=\"button\">Create account</button></p>\
+             <div style=\"height:1400px;background:linear-gradient(#eef,#fff)\">Our policies, our promise.</div>\
+             <button type=\"submit\">Next</button></form>",
+        )),
+        ("POST", "/practice/password") => go("/practice/mfa", ""),
+        ("GET", "/practice/mfa") => ok(page(
+            "Verify - Practice Insurance",
+            "<h1>Verify it's you</h1><p>How should we send your code?</p>\
+             <button onclick=\"location='/practice/code?via=text'\">Text me at •••123</button> \
+             <button onclick=\"location='/practice/code?via=email'\">Email me at j•••@example.com</button> \
+             <a href=\"/practice/code\">I already have a code</a>",
+        )),
+        ("GET", "/practice/code") => ok(page(
+            "Code - Practice Insurance",
+            "<h1>Enter the code we sent you</h1>\
+             <form method=\"post\" action=\"/practice/code\">\
+             <label>Security code <input name=\"otp\" autocomplete=\"one-time-code\"></label> \
+             <button type=\"submit\">Verify</button></form>",
+        )),
+        ("POST", "/practice/code") => go(
+            "/practice/account",
+            "Set-Cookie: practice=signed-in; Max-Age=86400; Path=/\r\n",
+        ),
+        ("GET", "/practice/account") => ok(page(
+            "Your policies - Practice Insurance",
+            "<h1>Your policies</h1><p>Home and auto, policy 0042.</p><a href=\"/practice/logout\">Sign out</a>",
+        )),
+        _ => None,
+    }
+}
+
 /// The test site's product pages (`/p/1` to `/p/3`, for `read_pages`):
 /// name, price and rating, and a script that marks the page as it loads.
 fn product_page(path: &str) -> Option<String> {
@@ -262,6 +323,18 @@ impl TestSite {
                         .map_or(target, |rest| rest.find('/').map_or("/", |i| &rest[i..]));
                     // Browsers open spare connections they never send on.
                     if method.is_empty() {
+                        return;
+                    }
+                    if let Some((status, headers, body)) = practice_sign_in(method, path) {
+                        let _ = tcp
+                            .write_all(
+                                format!(
+                                    "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                                    body.len()
+                                )
+                                .as_bytes(),
+                            )
+                            .await;
                         return;
                     }
                     // Anything at /leak counts as a write: a script that

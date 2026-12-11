@@ -123,7 +123,9 @@ test(
       adapter.admin("inspect", { expression: "document.body.innerText" }),
       /using the browser/,
     );
-    await assert.rejects(adapter.admin("cookies"), /using the browser/);
+    // The home may compare cookies mid-sign-in (to see the person through),
+    // never read the page.
+    assert.ok(Array.isArray(await adapter.admin("cookies")));
     await adapter.admin("close_window");
     await assert.rejects(
       adapter.tool("click", { uid: button }, workspace),
@@ -570,5 +572,184 @@ test(
     await adapter.admin("signin_input", { input: { kind: "submit", field: pw } });
     for (let i = 0; i < 40 && !posted; i++) await new Promise((r) => setTimeout(r, 100));
     assert.equal(posted, "email=me%40example.com&pw=s3cret%21&remember=on&q=");
+  },
+);
+
+test(
+  "a sign-in in steps: the whole page, its choices and main button, a press, and what's typed hidden from the bot",
+  { skip: !bundle, timeout: 120000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-steps-"));
+    const page = (title, body) =>
+      `<!doctype html><title>${title}</title><header><nav><a href="/help">Help</a><button>Français</button></nav></header><main>${body}</main>`;
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      if (req.method === "POST") {
+        req.resume();
+        req.on("end", () => {
+          if (req.url === "/password") {
+            res.writeHead(303, { Location: "/mfa" });
+          } else if (req.url === "/code") {
+            res.writeHead(303, { "Set-Cookie": "session=yes; Path=/; Max-Age=999", Location: "/account" });
+          } else res.writeHead(404);
+          res.end();
+        });
+        return;
+      }
+      if (req.url === "/mfa")
+        return res.end(
+          page(
+            "Verify",
+            `<h1>Verify it's you</h1><p>How should we send your code?</p>` +
+              `<button onclick="location='/code?via=text'">Text me at •••123</button>` +
+              `<button onclick="location='/code?via=email'">Email me</button>` +
+              `<a href="/code">I already have a code</a><a href="/privacy">Privacy</a>`,
+          ),
+        );
+      if (req.url.startsWith("/code"))
+        return res.end(
+          page(
+            "Code",
+            `<h2>Enter the code we sent ${req.url.includes("email") ? "by email" : ""}</h2><form method="post" action="/code">` +
+              `<label>Security code <input name="otp" autocomplete="one-time-code"></label><button type="submit">Verify</button></form>`,
+          ),
+        );
+      if (req.url === "/account") return res.end(page("Account", `<h1>Your policies</h1><p>Welcome back</p>`));
+      res.end(
+        page(
+          "Sign in",
+          `<h1>Sign in to your insurance</h1><form method="post" action="/password">` +
+            `<label>Email <input type="email" name="email"></label>` +
+            `<label>Client card number <input name="card"></label>` +
+            `<label>Password <input type="password" name="pw"></label>` +
+            `<button type="button">Show</button>` +
+            `<a href="/forgot">Forgot password?</a><button type="button">Create account</button>` +
+            `<div style="height:1800px"></div><button type="submit">Next</button></form>`,
+        ),
+      );
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({ bundle, profile: resolve(root, "profile"), headless: true });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    await adapter.admin("open_window", { url: `${origin}/` });
+    assert.ok(Array.isArray(await adapter.admin("cookies")), "cookies are read mid-sign-in, to see it through");
+    const first = await adapter.admin("signin_frame", { full: true });
+    assert.ok(first.full && first.height > 1800, `the whole page, the Next below the fold too (${first.height})`);
+    assert.ok(first.image.length > 1000);
+    assert.equal(first.heading, "Sign in to your insurance");
+    assert.equal(first.button?.label, "Next");
+    assert.deepEqual(
+      first.fields.map((f) => [f.kind, f.label]),
+      [
+        ["username", "Email"],
+        ["text", "Client card number"],
+        ["password", "Password"],
+      ],
+    );
+    assert.deepEqual(first.choices, [], "no Show, Forgot, Create, Help or language");
+    const [email, card, pw] = first.fields.map((f) => f.id);
+    await adapter.admin("signin_input", { input: { kind: "fill", field: email, text: "me@example.com" } });
+    await adapter.admin("signin_input", { input: { kind: "fill", field: card, text: "4500123" } });
+    await adapter.admin("signin_input", { input: { kind: "fill", field: pw, text: "s3cret!" } });
+    await adapter.admin("signin_input", { input: { kind: "submit", field: pw } });
+
+    let state;
+    for (let i = 0; i < 40; i++) {
+      state = await adapter.admin("signin_state", { settle_ms: 2000 });
+      if (state.url.endsWith("/mfa")) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(state.heading, "Verify it's you");
+    assert.deepEqual(state.fields, []);
+    assert.deepEqual(
+      state.choices.map((c) => c.label),
+      ["Text me at •••123", "Email me", "I already have a code"],
+    );
+    const viaEmail = state.choices.find((c) => c.label === "Email me").id;
+    await adapter.admin("signin_input", { input: { kind: "press", field: viaEmail } });
+    for (let i = 0; i < 40; i++) {
+      state = await adapter.admin("signin_state", { settle_ms: 2000 });
+      if (state.url.includes("/code")) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.ok(state.url.endsWith("/code?via=email"));
+    assert.equal(state.heading, "Enter the code we sent by email");
+    assert.deepEqual(state.fields.map((f) => f.kind), ["code"]);
+    assert.equal(state.button?.label, "Verify");
+    await adapter.admin("signin_input", { input: { kind: "fill", field: state.fields[0].id, text: "918273" } });
+
+    // Not clearly over: the page stays as the bot's, and what the person
+    // typed is hidden from it.
+    await adapter.admin("close_window", { keep: true });
+    const workspace = resolve(root, "work");
+    await mkdir(resolve(workspace, "downloads"), { recursive: true });
+    await adapter.admin("downloads", { dir: resolve(workspace, "downloads") });
+    const snap = (await adapter.tool("take_snapshot", {}, workspace)).text;
+    assert.ok(snap.includes("Enter the code we sent by email"), "the bot is on the sign-in's page");
+    assert.ok(!snap.includes("918273"), "the code is hidden from the bot");
+    assert.ok(snap.includes('value="(hidden)"'));
+
+    // The bot carries on there: the next sign-in step starts on that page.
+    await adapter.admin("open_window", { url: `${origin}/`, here: true });
+    state = await adapter.admin("signin_state", {});
+    assert.ok(state.url.endsWith("/code?via=email"), "the same page, not the start again");
+    await adapter.admin("signin_input", { input: { kind: "submit", field: state.fields[0].id } });
+    for (let i = 0; i < 40; i++) {
+      state = await adapter.admin("signin_state", { settle_ms: 2000 });
+      if (state.url.endsWith("/account")) break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.deepEqual([state.fields, state.choices, state.button], [[], [], null], "nothing left to answer");
+  },
+);
+
+test(
+  "a sign-in's radio choices are chosen, then its main button",
+  { skip: !bundle, timeout: 90000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-radio-"));
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(
+        `<!doctype html><title>Verify</title><h1>Where should we send your code?</h1><form onsubmit="event.preventDefault();document.title=new FormData(this).get('via')">` +
+          `<label><input type="radio" name="via" value="sms"> Text •••123</label>` +
+          `<label><input type="radio" name="via" value="mail"> Email j•••@gmail.com</label>` +
+          `<button type="submit">Send code</button></form>`,
+      );
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({ bundle, profile: resolve(root, "profile"), headless: true });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    await adapter.admin("open_window", { url: `http://127.0.0.1:${server.address().port}/` });
+    const step = await adapter.admin("signin_frame", { full: true });
+    assert.equal(step.heading, "Where should we send your code?");
+    assert.deepEqual(
+      step.choices.map((c) => [c.kind, c.label, c.group]),
+      [
+        ["radio", "Text •••123", "via"],
+        ["radio", "Email j•••@gmail.com", "via"],
+      ],
+    );
+    assert.equal(step.button?.label, "Send code");
+    await adapter.admin("signin_input", { input: { kind: "press", field: step.choices[1].id } });
+    await adapter.admin("signin_input", { input: { kind: "press", field: step.button.id } });
+    const page = adapter.signInPage();
+    for (let i = 0; i < 30 && (await page.title()) !== "mail"; i++) await new Promise((r) => setTimeout(r, 100));
+    assert.equal(await page.title(), "mail");
   },
 );

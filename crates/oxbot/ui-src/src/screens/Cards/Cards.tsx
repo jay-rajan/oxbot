@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { FLAT, panFrom, pinchFrom, toggleAt, toPage, type View } from "./zoom";
 import { useApp, useSel } from "../../app/context";
 import { Banner, Button, type ButtonKind, Card, Checkbox, cx, Field, Input, Select, TextArea, vars } from "../../components/ui";
-import type { Answer, ClientMsg, ScheduleEdit, SignInField, SignInInput } from "../../net/protocol";
+import type { Answer, ClientMsg, ScheduleEdit, SignInChoice, SignInField, SignInInput } from "../../net/protocol";
 import {
   type CardApproval,
   type CardSignIn,
@@ -104,7 +104,7 @@ function SignInView({ id, frame, send }: { id: number; frame: SignInFrame | unde
   }, [id, desktop, send]);
   useEffect(() => {
     const ask = () => {
-      if (!document.hidden) send({ type: "sign_in_frame", id });
+      if (!document.hidden) send({ type: "sign_in_frame", id, full: false });
     };
     ask();
     const tick = setInterval(ask, FRAME_MS);
@@ -403,6 +403,201 @@ function SignInForm({ fields, url, input }: { fields: SignInField[]; url: string
   );
 }
 
+/** How often a sign-in step's page is looked at again, in ms. */
+const STEP_MS = 3000;
+/** After an answer, how soon the next step is asked for, in ms. */
+const STEP_AFTER_MS = 1500;
+
+/** A step's page as a string, to tell a new step from the same one. */
+function stepKey(f: SignInFrame | undefined): string {
+  if (!f) return "";
+  return [f.url, f.heading ?? "", ...(f.fields ?? []).map((x) => `${x.id}:${x.kind}`), ...(f.choices ?? []).map((c) => c.id)].join("|");
+}
+
+/** A sign-in in steps (a home with `sign_in_steps`): the whole page as a
+ *  picture, then a secure form for what it asks now (its boxes, its choices,
+ *  its main button). Sent, the home types it into the page and presses on;
+ *  the next step follows, until the home sees the person signed in (the
+ *  card goes by itself). Tapping on the page itself is the fallback. */
+function SignInSteps({ s, step, live, send }: { s: CardSignIn; step: SignInFrame | undefined; live: SignInFrame | undefined; send: (m: ClientMsg) => void }) {
+  const id = s.id;
+  const [big, setBig] = useState(false);
+  const [onPage, setOnPage] = useState(false);
+  // After an answer: "Checking the page…" until the step changes (or 10 s).
+  const [sent, setSent] = useState<string | null>(null);
+  const key = stepKey(step);
+  useEffect(() => {
+    if (sent !== null && key !== sent) setSent(null);
+  }, [key, sent]);
+  useEffect(() => {
+    if (sent === null) return;
+    const t = setTimeout(() => setSent(null), 10000);
+    return () => clearTimeout(t);
+  }, [sent]);
+  useEffect(() => {
+    const ask = () => {
+      if (!document.hidden) send({ type: "sign_in_frame", id, full: true });
+    };
+    ask();
+    const tick = setInterval(ask, STEP_MS);
+    return () => clearInterval(tick);
+  }, [id, send]);
+  const answer = (inputs: SignInInput[]) => {
+    setSent(key);
+    for (const input of inputs) send({ type: "sign_in_input", id, input });
+    setTimeout(() => send({ type: "sign_in_frame", id, full: true }), STEP_AFTER_MS);
+  };
+  const site = step ? siteOf(step.url) : s.site;
+  const asks = !!step && ((step.fields ?? []).some((f) => f.kind !== "remember") || (step.choices ?? []).length > 0 || !!step.button);
+  return (
+    <div className="signin-steps">
+      {step ? (
+        <>
+          <div className="signin-step-head">
+            <div className="signin-heading">{step.heading || `Sign in to ${site}`}</div>
+            <div className="where">{step.url}</div>
+          </div>
+          <button
+            type="button"
+            className={cx("signin-snap", big && "big")}
+            aria-label={big ? "Show the page smaller" : "Show the whole page larger"}
+            aria-expanded={big}
+            onClick={() => setBig((b) => !b)}
+          >
+            <img src={`data:image/jpeg;base64,${step.image}`} alt={`The page on ${site} as it looks now`} draggable={false} />
+          </button>
+          {sent !== null ? (
+            <div className="signin-opening" role="status">
+              <span className="signin-spin" aria-hidden="true" />
+              Checking the page…
+            </div>
+          ) : asks ? (
+            <StepForm key={key} step={step} site={site} answer={answer} />
+          ) : (
+            <div className="signin-opening" role="status">
+              <span className="signin-spin" aria-hidden="true" />
+              Nothing to fill in here: looking at the page…
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="signin-opening" role="status">
+          <span className="signin-spin" aria-hidden="true" />
+          Opening the sign-in page…
+        </div>
+      )}
+      <details className="signin-more" open={onPage} onToggle={(e) => setOnPage((e.target as HTMLDetailsElement).open)}>
+        <summary>Something else? Use the page itself</summary>
+        {onPage ? (
+          <>
+            <SignInView id={id} frame={live} send={send} />
+            <div className="btn-row">
+              <Btn label="I'm signed in" kind="secondary" onClick={() => send({ type: "sign_in_done", id })} />
+            </div>
+          </>
+        ) : null}
+      </details>
+    </div>
+  );
+}
+
+/** A step's secure form: the page's boxes as the device's own fields, its
+ *  radio choices as a list and its button choices as buttons, its "remember
+ *  me", and Send named like the page's own button. */
+function StepForm({ step, site, answer }: { step: SignInFrame; site: string; answer: (inputs: SignInInput[]) => void }) {
+  const boxes = (step.fields ?? []).filter((f) => f.kind !== "remember");
+  const remember = (step.fields ?? []).find((f) => f.kind === "remember");
+  const radios = (step.choices ?? []).filter((c) => c.kind === "radio");
+  const buttons = (step.choices ?? []).filter((c) => c.kind !== "radio");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [keep, setKeep] = useState(true);
+  const [picked, setPicked] = useState<string | null>(() => radios.find((r) => r.checked)?.id ?? null);
+  // What's typed and ticked goes into the page first, whatever is pressed.
+  const typed = (): SignInInput[] => {
+    const out: SignInInput[] = [];
+    for (const f of boxes) {
+      const v = values[f.id];
+      if (v) out.push({ kind: "fill", field: f.id, text: v });
+    }
+    if (remember && keep !== remember.checked) out.push({ kind: "check", field: remember.id, on: keep });
+    return out;
+  };
+  const sendable = boxes.length > 0 || radios.length > 0 || !!step.button;
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const out = typed();
+    if (picked) out.push({ kind: "press", field: picked });
+    if (step.button) out.push({ kind: "press", field: step.button.id });
+    else {
+      const last = boxes[boxes.length - 1];
+      if (last) out.push({ kind: "submit", field: last.id });
+    }
+    setValues({});
+    answer(out);
+  };
+  const choose = (c: SignInChoice) => {
+    setValues({});
+    answer([...typed(), { kind: "press", field: c.id }]);
+  };
+  return (
+    <form className="signin-form" onSubmit={submit} autoComplete="on">
+      {boxes.map((f, i) => (
+        <Field key={f.id} label={f.label || FIELD_NAME[f.kind] || "Text"}>
+          <Input
+            id={`signin-${f.kind}-${f.id.replace(/\W/g, "-")}`}
+            name={f.kind === "text" ? `text-${i}` : f.kind}
+            type={f.kind === "password" ? "password" : "text"}
+            autoComplete={f.kind === "password" ? "current-password" : f.kind === "code" ? "one-time-code" : f.kind === "username" ? "username" : "off"}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            inputMode={f.kind === "code" ? "numeric" : f.kind === "username" && /mail/i.test(f.label) ? "email" : undefined}
+            placeholder={f.filled ? "Already filled on the page: type to replace" : undefined}
+            value={values[f.id] ?? ""}
+            onChange={(e) => {
+              const v = e.target.value;
+              setValues((all) => ({ ...all, [f.id]: v }));
+            }}
+          />
+        </Field>
+      ))}
+      {radios.length ? (
+        <fieldset className="signin-choices">
+          <legend>Choose one</legend>
+          {radios.map((c) => (
+            <label key={c.id} className="signin-choice">
+              <input type="radio" name="signin-choice" checked={picked === c.id} onChange={() => setPicked(c.id)} />
+              <span>{c.label}</span>
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
+      {remember ? (
+        <Checkbox checked={keep} onChange={() => setKeep((k) => !k)}>
+          {`Keep me signed in on ${site} (the site's own “${remember.label || "Remember me"}”)`}
+        </Checkbox>
+      ) : null}
+      {sendable ? (
+        <Button kind="primary" type="submit" disabled={radios.length > 0 && !picked && !boxes.length}>
+          {step.button?.label || "Send"}
+        </Button>
+      ) : null}
+      {buttons.length ? (
+        <div className="signin-buttons" role="group" aria-label="Or choose">
+          {buttons.map((c) => (
+            <Button key={c.id} kind="secondary" type="button" onClick={() => choose(c)}>
+              {c.label}
+            </Button>
+          ))}
+        </div>
+      ) : null}
+      <p className="signin-private">
+        {`🔒 Sent securely to your home computer and typed straight into ${site}. Passwords and codes aren't stored, and the AI never sees them.`}
+      </p>
+    </form>
+  );
+}
+
 /** A card's button; `cls` names it for the eye ("deny") as before. */
 function Btn({ label, kind, cls, onClick }: { label: string; kind: ButtonKind; cls?: string; onClick: () => void }) {
   return (
@@ -425,6 +620,8 @@ export function Cards() {
   const cards = useSel((s) => s.cards);
   const byId = useSel((s) => s.bots.byId);
   const current = useSel((s) => s.ui.current);
+  // The home answers sign-ins in steps (the whole page, a form per step).
+  const steps = useSel((s) => s.connection.features.includes("sign_in_steps"));
   const all = cardList(cards);
   const list = splitCards(all, current, (id) => id in byId).here;
   const botName = (id: string) => byId[id]?.name || id;
@@ -471,6 +668,15 @@ export function Cards() {
     send({ type: "answer", id, answer: ans, schedule });
 
   function signInCard(s: CardSignIn) {
+    if (steps && s.window_open)
+      return (
+        <Card className="signin" key={`s:${s.id}`} title={`${botName(s.bot)} needs you to sign in to ${s.site}${s.before ? ` before ${s.before}` : ""}`}>
+          <SignInSteps s={s} step={cards.signInSteps[s.id]} live={cards.signInFrames[s.id]} send={send} />
+          <div className="btn-row btns">
+            <Btn label="Cancel" kind="secondary" onClick={() => send({ type: "cancel_sign_in", id: s.id })} />
+          </div>
+        </Card>
+      );
     return (
       <Card className="signin" key={`s:${s.id}`} title={`${botName(s.bot)} needs you to sign in to ${s.site}${s.before ? ` before ${s.before}` : ""}`}>
         <div className="where">

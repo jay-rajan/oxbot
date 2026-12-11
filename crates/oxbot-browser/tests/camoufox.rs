@@ -253,14 +253,14 @@ async fn native_tools_use_the_broker_and_keep_private_reads_paused() {
     // A sign-in from a device that can't see the window: its picture, and
     // the person's tap and typing.
     assert!(
-        browser.sign_in_frame().await.is_err(),
+        browser.sign_in_frame(false).await.is_err(),
         "no sign-in open yet"
     );
     browser
         .open_window("http://shop.example.test/login")
         .await
         .unwrap();
-    let frame = browser.sign_in_frame().await.unwrap();
+    let frame = browser.sign_in_frame(false).await.unwrap();
     assert!(frame.width > 200 && frame.height > 40, "{frame:?}");
     assert!(frame.image.len() > 100);
     assert!(frame.url.ends_with("/login"), "{}", frame.url);
@@ -281,7 +281,7 @@ async fn native_tools_use_the_broker_and_keep_private_reads_paused() {
     );
     assert!(
         browser
-            .sign_in_frame()
+            .sign_in_frame(false)
             .await
             .unwrap()
             .url
@@ -289,7 +289,7 @@ async fn native_tools_use_the_broker_and_keep_private_reads_paused() {
         "what was typed reached the page"
     );
     browser.close_window().await;
-    assert!(browser.sign_in_frame().await.is_err(), "closed");
+    assert!(browser.sign_in_frame(false).await.is_err(), "closed");
     assert!(
         browser
             .screenshot(Some(&origin))

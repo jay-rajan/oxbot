@@ -13,6 +13,53 @@ pub fn web_host(url: &str) -> Option<String> {
     parsed.host_str().map(str::to_ascii_lowercase)
 }
 
+/// Whether `url` is a sign-in page by its address (`/login`, `/signin`,
+/// `/mfa`, `accounts.google.com`…): the person isn't through yet.
+#[must_use]
+pub fn sign_in_address(url: &str) -> bool {
+    let Ok(parsed) = Url::parse(url) else {
+        return false;
+    };
+    let host = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
+    if [
+        "login.",
+        "signin.",
+        "auth.",
+        "sso.",
+        "accounts.",
+        "id.",
+        "idp.",
+    ]
+    .iter()
+    .any(|p| host.starts_with(p))
+    {
+        return true;
+    }
+    let path = parsed.path().to_ascii_lowercase();
+    [
+        "login",
+        "log-in",
+        "log_in",
+        "logon",
+        "signin",
+        "sign-in",
+        "sign_in",
+        "signon",
+        "auth",
+        "mfa",
+        "2fa",
+        "otp",
+        "verify",
+        "verification",
+        "challenge",
+        "sso",
+        "saml",
+        "identifier",
+    ]
+    .iter()
+    .any(|w| path.contains(w))
+}
+
 /// `url` as one form oxbot compares web pages by, or `None` if it isn't a
 /// page on the web: `http(s)` only, no user name or password in it, not
 /// this Mac or the home network ([`is_home_network`]), at most 2000
@@ -93,6 +140,27 @@ fn is_local_ip(ip: std::net::IpAddr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sign_in_pages_are_known_by_their_address() {
+        for page in [
+            "https://accounts.google.com/v3/signin/identifier",
+            "https://www.rbcinsurance.com/login",
+            "https://secure.example.com/auth/mfa/challenge",
+            "https://login.microsoftonline.com/common",
+            "https://www.walmart.ca/sign-in?ret=/cart",
+        ] {
+            assert!(sign_in_address(page), "{page}");
+        }
+        for page in [
+            "https://mail.google.com/mail/u/0/",
+            "https://www.rbcinsurance.com/my-account/policies",
+            "https://www.walmart.ca/cart",
+            "not a url",
+        ] {
+            assert!(!sign_in_address(page), "{page}");
+        }
+    }
 
     #[test]
     fn this_mac_and_the_home_network_are_not_the_web() {

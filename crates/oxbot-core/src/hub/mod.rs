@@ -392,6 +392,8 @@ pub struct Hub {
     me: std::sync::Weak<Hub>,
     approvals: WaitingApprovals,
     sign_ins: Waiting<SignInRequest, bool>,
+    /// What oxbot knows of each open sign-in's steps (see [`sign_ins`]).
+    sign_in_steps: std::sync::Mutex<HashMap<u64, sign_ins::Steps>>,
     /// Which bot's chat each connection has on screen (see [`peek`]).
     watching: std::sync::Mutex<HashMap<u64, BotId>>,
     /// Bots whose live page pictures are being sent now.
@@ -525,6 +527,7 @@ impl Hub {
             notices_closed: std::sync::Mutex::new(HashSet::new()),
             approvals: std::sync::Mutex::new(BTreeMap::new()),
             sign_ins: std::sync::Mutex::new(BTreeMap::new()),
+            sign_in_steps: std::sync::Mutex::default(),
             watching: std::sync::Mutex::default(),
             peeking: std::sync::Mutex::default(),
             held_people: std::sync::Mutex::default(),

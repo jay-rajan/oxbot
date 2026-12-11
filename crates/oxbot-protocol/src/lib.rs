@@ -58,11 +58,18 @@ pub struct ServerHello {
 }
 
 /// What [`ServerHello::features`] lists: `watch` ([`ClientMsg::Watch`]).
-pub const FEATURES: [&str; 1] = ["watch"];
+pub const FEATURES: [&str; 2] = ["watch", SIGN_IN_STEPS_FEATURE];
 
 /// Listed in [`ServerHello::features`] by a home that keeps task plans
 /// ([`ServerMsg::TaskChanged`]): only where it's switched on.
 pub const TASK_PLANS_FEATURE: &str = "task_plans";
+
+/// Listed in [`ServerHello::features`] by a home whose sign-ins go in
+/// steps: the whole page and what it asks for
+/// ([`ClientMsg::SignInFrame`] with `full`), choices
+/// ([`SignInInput::Press`]), and oxbot seeing on its own that the person is
+/// signed in ([`ServerMsg::SignInResolved`] `signed_in`).
+pub const SIGN_IN_STEPS_FEATURE: &str = "sign_in_steps";
 
 impl ServerHello {
     /// Builds a hello for this build of oxbot, for a server that started at
@@ -727,6 +734,10 @@ pub enum ClientMsg {
         /// The request's id.
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         id: u64,
+        /// The whole page, not just the screen: a step to read and answer
+        /// (from a home with [`SIGN_IN_STEPS_FEATURE`]).
+        #[serde(default)]
+        full: bool,
     },
     /// The person's tap, typing or key on that page.
     SignInInput {
@@ -1566,12 +1577,30 @@ pub enum ServerMsg {
         /// home computer, or a page without them).
         #[serde(default)]
         fields: Vec<SignInField>,
+        /// Its choices: a radio list, or buttons such as "Text me" and
+        /// "Email me" ([`SignInInput::Press`]).
+        #[serde(default)]
+        choices: Vec<SignInChoice>,
+        /// Its main button ("Next", "Sign in"): what sending the form
+        /// presses.
+        #[serde(default)]
+        button: Option<SignInButton>,
+        /// The page's heading ("Where should we send your code?"), or empty.
+        #[serde(default)]
+        heading: String,
+        /// The picture is the whole page, not just the screen (asked for
+        /// with `full`): it's for reading, not for tapping.
+        #[serde(default)]
+        full: bool,
     },
     /// A sign-in request was answered or timed out; clients drop it.
     SignInResolved {
         /// The request's id.
         #[cfg_attr(feature = "ts", ts(type = "number"))]
         id: u64,
+        /// oxbot saw the person signed in (the card can say so).
+        #[serde(default)]
+        signed_in: bool,
     },
     /// What's installed and what's missing (Codex, Chrome, Node.js).
     /// Sent after [`ServerMsg::Hello`] and after [`ClientMsg::CheckSetup`].
@@ -2139,6 +2168,42 @@ pub enum SignInInput {
         /// The box's id.
         field: String,
     },
+    /// Choose one of the page's choices ([`SignInChoice`]), or press its
+    /// main button ([`SignInButton`]).
+    Press {
+        /// The choice's or button's id.
+        field: String,
+    },
+}
+
+/// One of a sign-in page's choices ([`ServerMsg::SignInFrame`]): a radio
+/// ("Text •••123") or a button ("Email me", "I have a code").
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct SignInChoice {
+    /// Which, for [`SignInInput::Press`].
+    pub id: String,
+    /// `radio` or `button`.
+    pub kind: String,
+    /// What it says.
+    pub label: String,
+    /// A radio's group (its name on the page), or empty.
+    #[serde(default)]
+    pub group: String,
+    /// A radio that's chosen.
+    #[serde(default)]
+    pub checked: bool,
+}
+
+/// A sign-in page's main button ([`ServerMsg::SignInFrame`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct SignInButton {
+    /// Which, for [`SignInInput::Press`].
+    pub id: String,
+    /// What it says ("Next").
+    #[serde(default)]
+    pub label: String,
 }
 
 /// A sign-in box on the page ([`ServerMsg::SignInFrame`]), for a device to
@@ -2149,8 +2214,9 @@ pub struct SignInField {
     /// Which box, for [`SignInInput::Fill`] and the rest.
     pub id: String,
     /// `username` (an email, phone or user name), `password`, `code` (a
-    /// one-time, verification or CAPTCHA code) or `remember` (the site's
-    /// own "remember me" checkbox).
+    /// one-time, verification or CAPTCHA code), `text` (another box of the
+    /// sign-in form: a client card number, a date of birth) or `remember`
+    /// (the site's own "remember me" checkbox).
     pub kind: String,
     /// Its label on the page, if it has one ("Email address").
     #[serde(default)]

@@ -54,9 +54,49 @@ pub struct SignInFrame {
     pub height: u32,
     /// Its address.
     pub url: String,
-    /// Its sign-in boxes (email or username, password, a code, the site's
-    /// own "remember me"), as the adapter found them: never their values.
+    /// The whole page, not just the screen.
+    pub full: bool,
+    /// What it asks for.
+    pub step: SignInStep,
+}
+
+/// What a sign-in page asks for, as the adapter found it: never a box's
+/// value.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SignInStep {
+    /// Its address.
+    pub url: String,
+    /// Its boxes (email or username, password, a code, other boxes of the
+    /// form, the site's own "remember me").
     pub fields: Vec<Value>,
+    /// Its choices (a radio list, buttons such as "Text me").
+    pub choices: Vec<Value>,
+    /// Its main button (`{"id", "label"}`), if it has one.
+    pub button: Option<Value>,
+    /// Its heading, or empty.
+    pub heading: String,
+}
+
+impl SignInStep {
+    fn from_value(v: &Value) -> Self {
+        let list = |key: &str| v[key].as_array().cloned().unwrap_or_default();
+        Self {
+            url: v["url"].as_str().unwrap_or_default().to_owned(),
+            fields: list("fields"),
+            choices: list("choices"),
+            button: Some(v["button"].clone()).filter(Value::is_object),
+            heading: v["heading"].as_str().unwrap_or_default().to_owned(),
+        }
+    }
+
+    /// Whether the page asks for anything oxbot can show: a box (not just
+    /// a "remember me"), a choice, or a main button.
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        self.fields.iter().any(|f| f["kind"] != "remember")
+            || !self.choices.is_empty()
+            || self.button.is_some()
+    }
 }
 
 /// An element uid as the browser knows it (see [`Browser::uid_check`]).
@@ -268,13 +308,29 @@ impl Browser {
     /// # Errors
     /// Fails if the browser can't start.
     pub async fn open_window(self: &Arc<Self>, url: &str) -> Result<(), BrowserError> {
-        self.native.open(url).await
+        self.native.open(url, false).await
+    }
+
+    /// Like [`Self::open_window`], but on the page the bot is on now, as
+    /// it is (a sign-in the bot carried on with, after clicking Sign in or
+    /// closing a pop-up). `url` if it has none.
+    ///
+    /// # Errors
+    /// As [`Self::open_window`].
+    pub async fn open_window_here(self: &Arc<Self>, url: &str) -> Result<(), BrowserError> {
+        self.native.open(url, true).await
     }
 
     /// Ends a sign-in: closes the pages opened for it, minimizes the browser
     /// and lets bots use it again.
     pub async fn close_window(&self) {
-        self.native.resume().await;
+        self.native.resume(false).await;
+    }
+
+    /// Ends a sign-in that isn't clearly over: its page stays open as the
+    /// bot's page, for the bot to look at and carry on from.
+    pub async fn close_window_keep_page(&self) {
+        self.native.resume(true).await;
     }
 
     /// Whether the browser is in front of the user for a sign-in.
@@ -463,10 +519,14 @@ impl Browser {
     ///
     /// # Errors
     /// No sign-in is open, or the browser couldn't take the picture.
-    pub async fn sign_in_frame(&self) -> Result<SignInFrame, BrowserError> {
+    ///
+    /// `full`: the whole page (to about 4000 pixels down, its main button
+    /// in view), for the person to read before answering; else the screen
+    /// as it is, to tap on.
+    pub async fn sign_in_frame(&self, full: bool) -> Result<SignInFrame, BrowserError> {
         let v = self
             .native
-            .call("signin_frame", json!({}))
+            .call("signin_frame", json!({ "full": full }))
             .await
             .map_err(BrowserError::Browser)?;
         let size = |key: &str| u32::try_from(v[key].as_u64().unwrap_or(0)).unwrap_or(0);
@@ -475,8 +535,24 @@ impl Browser {
             width: size("width"),
             height: size("height"),
             url: v["url"].as_str().unwrap_or_default().to_owned(),
-            fields: v["fields"].as_array().cloned().unwrap_or_default(),
+            full: v["full"].as_bool() == Some(true),
+            step: SignInStep::from_value(&v),
         })
+    }
+
+    /// What the sign-in page asks for now (no picture), once it has
+    /// settled (network quiet, or `settle` at most).
+    ///
+    /// # Errors
+    /// No sign-in is open, or the browser didn't answer.
+    pub async fn sign_in_state(&self, settle: Duration) -> Result<SignInStep, BrowserError> {
+        let settle_ms = u64::try_from(settle.as_millis()).unwrap_or(u64::MAX);
+        let v = self
+            .native
+            .call("signin_state", json!({ "settle_ms": settle_ms }))
+            .await
+            .map_err(BrowserError::Browser)?;
+        Ok(SignInStep::from_value(&v))
     }
 
     /// Where the last sign-in page ended up (its address when the window

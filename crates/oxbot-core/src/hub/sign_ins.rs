@@ -4,8 +4,8 @@
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use oxbot_browser::{CookieMarks, is_home_network, site_of, web_host};
-use oxbot_protocol::{EventKind, ServerMsg, SignInOutcome, SignInRequest, SiteInfo};
+use oxbot_browser::{CookieMarks, is_home_network, sign_in_address, site_of, web_host};
+use oxbot_protocol::{EventKind, ServerMsg, SignInInput, SignInOutcome, SignInRequest, SiteInfo};
 use tokio::sync::oneshot;
 
 use super::{Hub, HubError, Shared, lock};
@@ -64,6 +64,167 @@ fn asked_again(bot: &BotId, site: &str) -> bool {
         seen.insert(key, std::time::Instant::now());
     }
     again
+}
+
+/// What oxbot knows of an open sign-in's steps.
+#[derive(Debug, Default)]
+pub(super) struct Steps {
+    /// It goes on from the page the bot is on, as it is (the bot clicked
+    /// its way on after an earlier step), not from its address afresh.
+    here: bool,
+    /// The person has answered a step (sent a form, pressed a choice, or
+    /// tapped or pressed Enter on the page).
+    answered: bool,
+}
+
+/// How often an open sign-in's page is looked at: whether it still asks
+/// for something, or the person is signed in.
+const STEP_CHECK: std::time::Duration = std::time::Duration::from_secs(2);
+/// Looks in a row with nothing to answer before the page goes back to the
+/// bot: as it opened (a home page with a Sign in link, a cookie banner)…
+const IDLE_AT_START: u32 = 3;
+/// …and after the person answered (the site still loading, then a page
+/// oxbot can't read: the bot looks).
+const IDLE_AFTER_ANSWER: u32 = 5;
+
+/// When each bot's sign-ins for a site went back to it unfinished: after
+/// [`HANDBACKS`] in [`ASKED_AGAIN`] the card stays with the person (a
+/// picture to tap, a robot check), so a bot can't go round in circles.
+type HandedBack = std::collections::HashMap<(String, String), Vec<std::time::Instant>>;
+static HANDED_BACK: std::sync::LazyLock<std::sync::Mutex<HandedBack>> = std::sync::LazyLock::new(Default::default);
+const HANDBACKS: usize = 3;
+
+/// Whether a sign-in for `site` may still go back to `bot`.
+fn may_hand_back(bot: &BotId, site: &str) -> bool {
+    let key = (bot.to_string(), site.to_owned());
+    let mut all = lock(&HANDED_BACK);
+    let times = all.entry(key).or_default();
+    times.retain(|at| at.elapsed() < ASKED_AGAIN);
+    times.len() < HANDBACKS
+}
+
+fn handed_back(bot: &BotId, site: &str) {
+    lock(&HANDED_BACK)
+        .entry((bot.to_string(), site.to_owned()))
+        .or_default()
+        .push(std::time::Instant::now());
+}
+
+/// How a look at a sign-in page that asks for nothing ends it, if it does:
+/// signed in once the person answered, the page is off the sign-in
+/// addresses and the site's cookies moved; else back to the bot after
+/// `idle` such looks in a row ([`IDLE_AT_START`], [`IDLE_AFTER_ANSWER`]),
+/// if it `may_hand_back`.
+fn judge_step(
+    url: &str,
+    answered: bool,
+    cookies_moved: bool,
+    idle: u32,
+    may_hand_back: bool,
+) -> Option<Ended> {
+    if answered && cookies_moved && !sign_in_address(url) {
+        return Some(Ended::SignedIn);
+    }
+    let enough = if answered {
+        IDLE_AFTER_ANSWER
+    } else {
+        IDLE_AT_START
+    };
+    (idle >= enough && may_hand_back).then(|| Ended::HandBack {
+        url: url.to_owned(),
+        answered,
+    })
+}
+
+/// What `request_sign_in` tells the bot once the card for `site` ended,
+/// and whether it's signed in. `minutes`: how long the person had.
+fn sign_in_answer(site: &str, minutes: u64, ended: Ended) -> (bool, String) {
+    match ended {
+        Ended::SignedIn => (
+            true,
+            format!(
+                "Signed in to {site}: the person answered the sign-in steps, the site's sign-in \
+                 pages are done and it set its sign-in cookies. Carry on: open the page you need \
+                 and check it shows their account. Only if it still shows you signed out, call \
+                 request_sign_in again."
+            ),
+        ),
+        Ended::HandBack {
+            url,
+            answered: false,
+        } => (
+            false,
+            format!(
+                "The sign-in page ({url}) doesn't ask for anything to fill in yet: no email, \
+                 password or code boxes, and no choices. It's your page now: take a snapshot and \
+                 do what gets to the sign-in form (click its Sign in or Log in link or button, \
+                 accept or close a cookie banner or pop-up, pick the right account type). Then \
+                 call request_sign_in again for {site}: it carries on from that page, and the \
+                 person answers each step themselves. If the page already shows their account \
+                 (their name, Sign out, My account), you're signed in: carry on. Never type \
+                 passwords or codes yourself, and never ask the person whether they're signed in."
+            ),
+        ),
+        Ended::HandBack {
+            url,
+            answered: true,
+        } => (
+            false,
+            format!(
+                "The person answered the sign-in steps, and the page ({url}) now asks for nothing \
+                 oxbot can fill in, but oxbot can't tell yet whether they're signed in. It's your \
+                 page now: take a snapshot. If it shows their account (their name, Sign out, My \
+                 account, their policies or orders), you're signed in: carry on. If it shows \
+                 another step (a Continue or Skip button, a 'trust this device' question, a \
+                 pop-up, a Sign in link), click it, and call request_sign_in again for {site} \
+                 as soon as a page asks for a password, a code or a choice only they can make. \
+                 Never ask the person whether they're signed in: look."
+            ),
+        ),
+        Ended::Person(SignInOutcome::Done) => (
+            true,
+            format!(
+                "The user finished with the sign-in window for {site} (they pressed I'm \
+                 signed in, or closed the window). The browser is yours again: open the page \
+                 you need (don't reload: the sign-in page is closed), then check you're really \
+                 signed in. If the site still shows you signed out, click its own Sign in link \
+                 once: many sites sign in on a separate account site (Crave on \
+                 account.bellmedia.ca, others with Google or Microsoft) and only learn you're \
+                 signed in when it sends you back, which it now does at once. If you're still \
+                 signed out after that, say so plainly (sign-ins are kept across restarts, so \
+                 don't blame one) and don't ask to sign in again until the user asks you to."
+            ),
+        ),
+        Ended::Person(SignInOutcome::Cancelled) => (
+            false,
+            "The sign-in was cancelled: the user pressed Cancel, or oxbot restarted. Tell \
+             them you stopped because the site needs signing in, and that they can ask you \
+             to try again."
+                .to_owned(),
+        ),
+        Ended::Person(SignInOutcome::TimedOut) => (
+            false,
+            format!("The user didn't sign in within {minutes} minutes. Tell them you stopped."),
+        ),
+    }
+}
+
+/// How a sign-in card ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Ended {
+    /// The person pressed I'm signed in, Cancel, or didn't answer.
+    Person(SignInOutcome),
+    /// oxbot saw them through: nothing left to answer, off the sign-in
+    /// pages, and the site set its sign-in cookies.
+    SignedIn,
+    /// The page asks for nothing oxbot can show, and oxbot can't tell
+    /// whether they're signed in: the bot looks, from that page.
+    HandBack {
+        /// Where the page is.
+        url: String,
+        /// The person had answered a step.
+        answered: bool,
+    },
 }
 
 impl Hub {
@@ -483,44 +644,34 @@ impl Hub {
             );
         }
         let minutes = self.answer_wait(bot, self.config.sign_in_timeout).as_secs() / 60;
-        match self
-            .sign_in_card(bot, &shared, url, host.clone(), why, None)
+        // The bot is on the site already (it clicked on after an earlier
+        // step): the sign-in goes on from that page, as it is.
+        let here = shared
+            .browser
+            .page_url(None)
             .await
-        {
-            SignInOutcome::Done => (
-                true,
-                format!(
-                    "The user finished with the sign-in window for {site} (they pressed I'm \
-                     signed in, or closed the window). The browser is yours again: open the page \
-                     you need (don't reload: the sign-in page is closed), then check you're really \
-                     signed in. If the site still shows you signed out, click its own Sign in link \
-                     once: many sites sign in on a separate account site (Crave on \
-                     account.bellmedia.ca, others with Google or Microsoft) and only learn you're \
-                     signed in when it sends you back, which it now does at once. If you're still \
-                     signed out after that, say so plainly (sign-ins are kept across restarts, so \
-                     don't blame one) and don't ask to sign in again until the user asks you to."
-                ),
-            ),
-            SignInOutcome::Cancelled => (
-                false,
-                "The sign-in was cancelled: the user pressed Cancel, or oxbot restarted. Tell \
-                 them you stopped because the site needs signing in, and that they can ask you \
-                 to try again."
-                    .to_owned(),
-            ),
-            SignInOutcome::TimedOut => (
-                false,
-                format!("The user didn't sign in within {minutes} minutes. Tell them you stopped."),
-            ),
-        }
+            .and_then(|u| web_host(&u))
+            .is_some_and(|h| site_of(&h) == site);
+        let ended = self
+            .sign_in_card(bot, &shared, url, host.clone(), why, None, here)
+            .await;
+        sign_in_answer(&site, minutes, ended)
     }
 
     /// Shows `bot`'s people a sign-in card for `site` (opening the window
-    /// on `url` right away; the card's button is the fallback), waits until
-    /// they're done, give up, or don't answer in time, then closes the
-    /// window, settles the site's place on the list and notes it in the
-    /// chat. `before` is what oxbot held back until they sign in (see
+    /// on `url` right away, or going on from the bot's own page if `here`;
+    /// the card's button is the fallback), and follows its steps: every
+    /// [`STEP_CHECK`] it looks whether the page still asks for something.
+    /// Ends when the person is through ([`Ended::SignedIn`]), the page asks
+    /// for nothing oxbot can show ([`Ended::HandBack`], the page staying as
+    /// the bot's), or the person answers the card or doesn't in time. Then
+    /// settles the site's place on the list and notes it in the chat.
+    /// `before` is what oxbot held back until they sign in (see
     /// [`Hub::sign_in_before`]).
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one call site; each is a different thing"
+    )]
     async fn sign_in_card(
         &self,
         bot: &BotId,
@@ -529,7 +680,8 @@ impl Hub {
         site: String,
         why: &str,
         before: Option<String>,
-    ) -> SignInOutcome {
+        here: bool,
+    ) -> Ended {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let request = SignInRequest {
             id,
@@ -546,14 +698,21 @@ impl Hub {
                 BrowserOwner::Home => None,
             },
         };
-        let (tx, rx) = oneshot::channel();
+        let (tx, mut rx) = oneshot::channel();
         lock(&self.sign_ins).insert(id, (request.clone(), tx));
+        lock(&self.sign_in_steps).insert(
+            id,
+            Steps {
+                here,
+                answered: false,
+            },
+        );
         let _ = self.updates.send(ServerMsg::SignInNeeded(request));
         let _ = self.updates.send(ServerMsg::Activity {
             bot: bot.to_string(),
             text: format!("Waiting for you to sign in to {site}…"),
         });
-        tracing::info!(%bot, browser = %shared.owner, "asking the user to sign in");
+        tracing::info!(%bot, browser = %shared.owner, here, "asking the user to sign in");
         self.scheduled_run_waiting(bot, "needs you to sign in");
         let cookies_before = self.cookies_before_sign_in(shared).await;
         // Open the sign-in window right away; the card's button is the fallback.
@@ -561,19 +720,54 @@ impl Hub {
             tracing::warn!(%bot, %err, "couldn't open the sign-in window");
         }
 
-        let wait = self.answer_wait(bot, self.config.sign_in_timeout);
-        let outcome = match tokio::time::timeout(wait, rx).await {
-            Ok(Ok(true)) => SignInOutcome::Done,
-            Ok(Ok(false) | Err(_)) => SignInOutcome::Cancelled,
-            Err(_) => {
-                self.resolve_sign_in(id, false);
-                SignInOutcome::TimedOut
+        let wait = tokio::time::sleep(self.answer_wait(bot, self.config.sign_in_timeout));
+        tokio::pin!(wait);
+        let mut look =
+            tokio::time::interval_at(tokio::time::Instant::now() + STEP_CHECK, STEP_CHECK);
+        look.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // The cookies once the first page is up: what the steps change.
+        let mut baseline: Option<CookieMarks> = None;
+        let mut idle = 0;
+        let ended = loop {
+            tokio::select! {
+                answer = &mut rx => break Ended::Person(match answer {
+                    Ok(true) => SignInOutcome::Done,
+                    Ok(false) | Err(_) => SignInOutcome::Cancelled,
+                }),
+                () = &mut wait => {
+                    self.resolve_sign_in(id, false);
+                    break Ended::Person(SignInOutcome::TimedOut);
+                }
+                _ = look.tick() => {
+                    if let Some(ended) = self.look_at_step(bot, shared, id, &site, &mut baseline, &mut idle).await {
+                        // Over without the person's answer: the card goes.
+                        if lock(&self.sign_ins).remove(&id).is_some() {
+                            let _ = self.updates.send(ServerMsg::SignInResolved {
+                                id,
+                                signed_in: ended == Ended::SignedIn,
+                            });
+                        }
+                        break ended;
+                    }
+                }
             }
         };
-        shared.browser.close_window().await;
-        if outcome == SignInOutcome::Done
-            && self.settle_sign_in(shared, &site, cookies_before).await
-        {
+        lock(&self.sign_in_steps).remove(&id);
+        tracing::info!(%bot, ?ended, "the sign-in ended");
+        let (done, answered) = match &ended {
+            Ended::Person(outcome) => (*outcome == SignInOutcome::Done, false),
+            Ended::SignedIn => (true, true),
+            Ended::HandBack { answered, .. } => (false, *answered),
+        };
+        if matches!(ended, Ended::HandBack { .. }) {
+            handed_back(bot, &site);
+            shared.browser.close_window_keep_page().await;
+        } else {
+            shared.browser.close_window().await;
+        }
+        // Handed back after the person answered, they may well be signed in:
+        // the site goes on the list if the steps left it new cookies.
+        if (done || answered) && self.settle_sign_in(shared, &site, cookies_before).await {
             // Shown on the person's devices now (the app's own line says it
             // too, from its next release).
             self.notice_for(
@@ -584,10 +778,76 @@ impl Hub {
                 ),
             );
         }
-        if let Err(err) = self.record(bot, EventKind::SignIn { site, outcome }) {
+        // The chat's line: how it ended for the person (one handed back to
+        // the bot isn't over for them yet, so none).
+        let outcome = match &ended {
+            Ended::Person(outcome) => Some(*outcome),
+            Ended::SignedIn => Some(SignInOutcome::Done),
+            Ended::HandBack { .. } => None,
+        };
+        if let Some(outcome) = outcome
+            && let Err(err) = self.record(bot, EventKind::SignIn { site, outcome })
+        {
             tracing::warn!(%err, "couldn't record the sign-in");
         }
-        outcome
+        ended
+    }
+
+    /// One look at open sign-in `id`'s page (see [`Hub::sign_in_card`]):
+    /// how it ended, if it has. `idle` counts looks in a row that found
+    /// nothing to answer; `baseline` is the cookies from the first look.
+    async fn look_at_step(
+        &self,
+        bot: &BotId,
+        shared: &Arc<Shared>,
+        id: u64,
+        site: &str,
+        baseline: &mut Option<CookieMarks>,
+        idle: &mut u32,
+    ) -> Option<Ended> {
+        let open = lock(&self.sign_ins)
+            .get(&id)
+            .is_some_and(|(r, _)| r.window_open);
+        if !open {
+            return None;
+        }
+        let step = shared
+            .browser
+            .sign_in_state(std::time::Duration::ZERO)
+            .await
+            .ok()?;
+        if baseline.is_none() {
+            *baseline = shared.browser.cookie_marks().await.ok();
+        }
+        if step.asks() {
+            *idle = 0;
+            return None;
+        }
+        *idle += 1;
+        let answered = lock(&self.sign_in_steps)
+            .get(&id)
+            .is_some_and(|s| s.answered);
+        // The cookies are read only when they could decide it.
+        // Unreadable, they say nothing: the bot looks instead.
+        let cookies_moved = if answered && !sign_in_address(&step.url) {
+            shared.browser.cookie_marks().await.is_ok_and(|now| {
+                let ended_on = web_host(&step.url).map(|h| site_of(&h));
+                let moved = |s: &str| match baseline.as_ref() {
+                    Some(before) => now.changed_since(before, s),
+                    None => now.has(s),
+                };
+                moved(site) || ended_on.as_deref().is_some_and(moved)
+            })
+        } else {
+            false
+        };
+        judge_step(
+            &step.url,
+            answered,
+            cookies_moved,
+            *idle,
+            may_hand_back(bot, site),
+        )
     }
 
     /// Whether `shared`'s browser is signed in to `site` (a main domain):
@@ -680,7 +940,12 @@ impl Hub {
             .ok()
             .and_then(|b| self.browser_of(&b))
             .ok_or(HubError::NoBrowser)?;
-        shared.browser.open_window(&request.url).await?;
+        let here = lock(&self.sign_in_steps).get(&id).is_some_and(|s| s.here);
+        if here {
+            shared.browser.open_window_here(&request.url).await?;
+        } else {
+            shared.browser.open_window(&request.url).await?;
+        }
         request.window_open = true;
         if let Some(entry) = lock(&self.sign_ins).get_mut(&id) {
             entry.0.window_open = true;
@@ -694,20 +959,31 @@ impl Hub {
     ///
     /// # Errors
     /// The sign-in isn't open, or the browser couldn't show it.
-    pub async fn sign_in_frame(&self, id: u64) -> Result<ServerMsg, HubError> {
+    ///
+    /// `full`: the whole page, a step to read and answer; else the screen.
+    pub async fn sign_in_frame(&self, id: u64, full: bool) -> Result<ServerMsg, HubError> {
         let shared = self.open_sign_in_browser(id)?;
-        let frame = shared.browser.sign_in_frame().await?;
+        let frame = shared.browser.sign_in_frame(full).await?;
+        let step = frame.step;
         Ok(ServerMsg::SignInFrame {
             id,
             image: frame.image,
             width: frame.width,
             height: frame.height,
             url: frame.url,
-            fields: frame
+            fields: step
                 .fields
                 .into_iter()
                 .filter_map(|f| serde_json::from_value(f).ok())
                 .collect(),
+            choices: step
+                .choices
+                .into_iter()
+                .filter_map(|c| serde_json::from_value(c).ok())
+                .collect(),
+            button: step.button.and_then(|b| serde_json::from_value(b).ok()),
+            heading: step.heading,
+            full: frame.full,
         })
     }
 
@@ -716,12 +992,20 @@ impl Hub {
     ///
     /// # Errors
     /// The sign-in isn't open, or the browser refused it.
-    pub async fn sign_in_input(
-        &self,
-        id: u64,
-        input: oxbot_protocol::SignInInput,
-    ) -> Result<(), HubError> {
+    pub async fn sign_in_input(&self, id: u64, input: SignInInput) -> Result<(), HubError> {
         let shared = self.open_sign_in_browser(id)?;
+        // What answers a step: oxbot then watches for the person getting
+        // through (filling a box alone doesn't).
+        let answers = match &input {
+            SignInInput::Submit { .. } | SignInInput::Press { .. } | SignInInput::Tap { .. } => {
+                true
+            }
+            SignInInput::Key { key } => key == "Enter",
+            _ => false,
+        };
+        if answers && let Some(steps) = lock(&self.sign_in_steps).get_mut(&id) {
+            steps.answered = true;
+        }
         let input = serde_json::to_value(input).unwrap_or_default();
         shared.browser.sign_in_input(input).await?;
         Ok(())
@@ -756,7 +1040,10 @@ impl Hub {
         let entry = lock(&self.sign_ins).remove(&id);
         let Some((_, tx)) = entry else { return false };
         let _ = tx.send(signed_in);
-        let _ = self.updates.send(ServerMsg::SignInResolved { id });
+        let _ = self.updates.send(ServerMsg::SignInResolved {
+            id,
+            signed_in: false,
+        });
         true
     }
 
@@ -906,6 +1193,63 @@ mod tests {
         // Cookies from before unknown: any cookie for it will do.
         assert!(keep_signed_in_site("mail.example", false, None, &before));
         assert!(!keep_signed_in_site("other.example", false, None, &before));
+    }
+
+    #[test]
+    fn a_page_asking_nothing_is_signed_in_only_after_an_answer_off_the_sign_in_pages_with_new_cookies()
+     {
+        let home = "https://www.rbcinsurance.com/my-account/policies";
+        assert_eq!(judge_step(home, true, true, 1, true), Some(Ended::SignedIn));
+        // Not before the person answered (a landing page's own cookies).
+        assert_eq!(judge_step(home, false, true, 1, true), None);
+        // Still on a sign-in address, or no new cookies: not yet…
+        assert_eq!(
+            judge_step(
+                "https://www.rbcinsurance.com/login/mfa",
+                true,
+                true,
+                1,
+                true
+            ),
+            None
+        );
+        assert_eq!(judge_step(home, true, false, 1, true), None);
+        // …and after a while the bot looks.
+        assert_eq!(
+            judge_step(home, true, false, IDLE_AFTER_ANSWER, true),
+            Some(Ended::HandBack {
+                url: home.to_owned(),
+                answered: true
+            })
+        );
+    }
+
+    #[test]
+    fn a_page_with_nothing_to_answer_goes_back_to_the_bot_unless_it_went_back_too_often() {
+        let start = "https://www.rbcinsurance.com/";
+        assert_eq!(
+            judge_step(start, false, false, IDLE_AT_START - 1, true),
+            None
+        );
+        assert_eq!(
+            judge_step(start, false, false, IDLE_AT_START, true),
+            Some(Ended::HandBack {
+                url: start.to_owned(),
+                answered: false
+            })
+        );
+        assert_eq!(
+            judge_step(start, false, false, 50, false),
+            None,
+            "the card stays with the person"
+        );
+        let bot = BotId::new("hand-back-test").unwrap();
+        for _ in 0..HANDBACKS {
+            assert!(may_hand_back(&bot, "example.org"));
+            handed_back(&bot, "example.org");
+        }
+        assert!(!may_hand_back(&bot, "example.org"));
+        assert!(may_hand_back(&bot, "example.com"), "per site");
     }
 
     #[tokio::test]

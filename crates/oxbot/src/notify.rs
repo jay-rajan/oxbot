@@ -185,7 +185,7 @@ impl Waiting {
                 self.approvals.remove(id);
                 None
             }
-            ServerMsg::SignInResolved { id } => {
+            ServerMsg::SignInResolved { id, .. } => {
                 self.sign_ins.remove(id);
                 None
             }

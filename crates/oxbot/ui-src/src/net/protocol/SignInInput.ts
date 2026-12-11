@@ -48,4 +48,8 @@ on: boolean, } | { "kind": "submit",
 /**
  * The box's id.
  */
+field: string, } | { "kind": "press", 
+/**
+ * The choice's or button's id.
+ */
 field: string, };

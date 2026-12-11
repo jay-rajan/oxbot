@@ -354,6 +354,16 @@ export class Adapter {
         .getAttribute("type", { timeout: 1000 })
         .catch(() => "password");
       if ((type ?? "").toLowerCase() === "password") secret.add(uid);
+      // A box the person filled from their device during a sign-in (a
+      // code, their email): what they typed stays theirs too.
+      else if (
+        this.filledForPerson &&
+        (await page
+          .locator(`aria-ref=${ref}`)
+          .getAttribute("data-oxbot-secret", { timeout: 1000 })
+          .catch(() => "1")) !== null
+      )
+        secret.add(uid);
     }
     if (secret.size)
       for (let i = 0; i < lines.length; i++) {
@@ -768,8 +778,26 @@ export class Adapter {
       // their phone): the same window, not another tab brought forward.
       const open = this.signInPages.filter((page) => !page.isClosed());
       if (this.paused && open.length) return true;
+      // The bot's own page, already on the site (its sign-in carried on
+      // after the bot clicked something): the sign-in goes on there,
+      // as it is, instead of loading the start again.
+      const here = params.here ? this.pages.get(this.active) : undefined;
       this.paused = true;
       this.refs.clear();
+      if (here && !here.isClosed()) {
+        this.signInPages = [here];
+        this.signInUrl = here.url();
+        this.signInStart = params.url;
+        if (!here.oxbotSignInWatch) {
+          here.oxbotSignInWatch = true;
+          here.on("framenavigated", (frame) => {
+            if (this.paused && frame === here.mainFrame()) this.signInUrl = here.url();
+          });
+        }
+        await this.runtime.showForUser();
+        await here.bringToFront().catch(() => {});
+        return true;
+      }
       const page = await this.runtime.newPage();
       // (track counts it as a sign-in page already, as paused.)
       this.track(page);
@@ -790,8 +818,16 @@ export class Adapter {
     }
     // The sign-in page the person is on (the newest still open), for a
     // device that can't see the window: its picture, and their input.
+    // `full`: the whole page (a Next below the fold included) and what's
+    // on it to answer: its boxes, choices, main button and heading. Else
+    // the screen as it is, to tap on.
     if (method === "signin_frame") {
       const page = this.signInPage();
+      const step = await signInStep(page);
+      if (params.full) {
+        const shot = await fullShot(page, step.button?.id);
+        return { ...shot, url: page.url(), full: true, ...stepOut(step) };
+      }
       const size = await page.evaluate(() => [innerWidth, innerHeight]);
       const image = await page.screenshot({ type: "jpeg", quality: 55, scale: "css" });
       return {
@@ -799,8 +835,18 @@ export class Adapter {
         width: size[0],
         height: size[1],
         url: page.url(),
-        fields: await signInFields(page),
+        ...stepOut(step),
       };
+    }
+    // Whether the sign-in page still asks for something: its boxes and
+    // choices, and where it is, without a picture (oxbot checks after each
+    // answer whether the person is signed in).
+    if (method === "signin_state") {
+      const page = this.signInPage();
+      const settle = Number(params.settle_ms) || 0;
+      if (settle > 0) await page.waitForLoadState("networkidle", { timeout: settle }).catch(() => {});
+      const step = await signInStep(page);
+      return { url: page.url(), ...stepOut(step) };
     }
     if (method === "signin_last_url") return this.signInUrl ?? null;
     if (method === "signin_input") {
@@ -827,6 +873,7 @@ export class Adapter {
         // signInFields): filled, ticked, or its form sent. What's typed goes
         // into the page only: nothing keeps or logs it.
         case "fill":
+          this.filledForPerson = true;
           await fillField(page, input.field, String(input.text ?? "").slice(0, 500));
           break;
         case "check":
@@ -834,6 +881,11 @@ export class Adapter {
           break;
         case "submit":
           await submitField(page, input.field);
+          break;
+        // One of the page's choices (a button, or a radio and then its
+        // form's main button if there's no other way on).
+        case "press":
+          await pressField(page, input.field);
           break;
         case "restart": {
           // Back to the start: the first sign-in page stays (its size too),
@@ -854,10 +906,17 @@ export class Adapter {
       return true;
     }
     if (method === "close_window") {
-      const pages = this.signInPages;
+      let pages = this.signInPages;
       const last = pages.filter((page) => !page.isClosed()).at(-1);
       if (last) this.signInUrl = last.url();
       this.signInPages = [];
+      // `keep`: the sign-in isn't clearly over, so its page stays as the
+      // bot's page (it looks, and clicks on, from there).
+      if (params.keep && last) {
+        pages = pages.filter((page) => page !== last);
+        const id = this.ids.get(last);
+        if (id !== undefined) this.active = id;
+      }
       // "I'm signed in" often comes right after the person submitted the
       // form, while the site is still logging them in (a few redirects that
       // set the sign-in cookies). Closing the page then would cut that off,
@@ -876,6 +935,9 @@ export class Adapter {
       await this.endSignIn();
       return true;
     }
+    // Whether a sign-in has got through shows in its cookies: oxbot reads
+    // them (to compare, never kept) while the person is still at it.
+    if (method === "cookies") return this.context.cookies();
     this.available();
     switch (method) {
       case "downloads": {
@@ -968,8 +1030,6 @@ export class Adapter {
         return this.page(params.page_url)
           .getByRole(params.role, { name: params.name, exact: true })
           .count();
-      case "cookies":
-        return this.context.cookies();
       case "add_cookies": {
         // Firefox silently drops a cookie that expires more than 400 days
         // out (the cookie lifetime cap), so a longer one is shortened.
@@ -1038,13 +1098,19 @@ export class Adapter {
   }
 }
 
-// The sign-in boxes on a page (in every frame): email or username,
-// password, a code (one-time, verification, CAPTCHA), and the site's own
-// "remember me", for a device to show as its own fields. Never their
-// values: only whether a box has something in it. Each box is marked
-// (data-oxbot-field) so the device's answer finds it; ids are frame:mark.
-export async function signInFields(page) {
-  const out = [];
+// What a sign-in page asks for (in every frame), for a device to answer
+// with its own form: the boxes (email or username, password, a code, other
+// boxes of the same form such as a client card number, and the site's
+// "remember me"), the choices (a radio list, or buttons such as "Text me"
+// and "Email me"), the form's main button ("Next") and the page's heading.
+// Never a box's value: only whether it has something in it. Each one is
+// marked (data-oxbot-field) so the device's answer finds it; ids are
+// frame:mark.
+export async function signInStep(page) {
+  const fields = [];
+  const choices = [];
+  let button = null;
+  let heading = "";
   const frames = page.frames();
   for (let f = 0; f < frames.length; f++) {
     const found = await frames[f]
@@ -1054,48 +1120,159 @@ export async function signInFields(page) {
           const st = getComputedStyle(el);
           return r.width > 4 && r.height > 4 && st.visibility !== "hidden" && st.display !== "none" && !el.disabled;
         };
+        const tidy = (t, n = 60) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
         const words = (el) =>
           [el.labels?.[0]?.innerText, el.getAttribute("aria-label"), el.placeholder, el.getAttribute("autocomplete"), el.name, el.id]
             .filter(Boolean)
             .join(" ")
             .toLowerCase();
-        const label = (el) =>
-          String(el.labels?.[0]?.innerText || el.getAttribute("aria-label") || el.placeholder || "")
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, 60);
+        const label = (el) => tidy(el.labels?.[0]?.innerText || el.getAttribute("aria-label") || el.placeholder);
+        const chrome = (el) => !!el.closest('header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"], [aria-hidden="true"]');
+        const TEXT = ["text", "email", "tel", "number", ""];
         const kindOf = (el) => {
           const type = (el.getAttribute("type") || "text").toLowerCase();
           const w = words(el);
           if (type === "password") return "password";
           if (type === "checkbox") return /remember|keep me|stay signed|signed in|trust this|don.t ask again/.test(w + " " + (el.closest("label")?.innerText || "").toLowerCase()) ? "remember" : null;
-          if (!["text", "email", "tel", "number", ""].includes(type)) return null;
+          if (!TEXT.includes(type)) return null;
           if (/one-time-code|otp|verification|captcha|security code|pin\b|passcode|\bcode\b/.test(w)) return "code";
           if (type === "email" || /user|email|e-mail|login|phone|mobile|account|identifier/.test(w)) return "username";
           return null;
         };
         window.__oxbotFields = window.__oxbotFields || 0;
-        const out = [];
-        for (const el of document.querySelectorAll("input")) {
+        const mark = (el) => {
+          if (!el.dataset.oxbotField) el.dataset.oxbotField = String(++window.__oxbotFields);
+          return el.dataset.oxbotField;
+        };
+        const fields = [];
+        const forms = new Set();
+        const inputs = [...document.querySelectorAll("input")];
+        for (const el of inputs) {
           if (!shown(el) && (el.getAttribute("type") || "").toLowerCase() !== "checkbox") continue;
           const kind = kindOf(el);
           if (!kind) continue;
-          if (!el.dataset.oxbotField) el.dataset.oxbotField = String(++window.__oxbotFields);
-          const checkLabel = kind === "remember" ? (el.closest("label")?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 60) : "";
-          out.push({
-            mark: el.dataset.oxbotField,
-            kind,
-            label: label(el) || checkLabel,
-            filled: kind === "remember" ? false : el.value.length > 0,
-            checked: kind === "remember" ? el.checked : false,
-          });
+          const checkLabel = kind === "remember" ? tidy(el.closest("label")?.innerText) : "";
+          fields.push({ el, mark: mark(el), kind, label: label(el) || checkLabel, filled: kind === "remember" ? false : el.value.length > 0, checked: kind === "remember" ? el.checked : false });
+          if (kind !== "remember") forms.add(el.form || el.closest("form") || null);
         }
-        return out;
+        // The other boxes of a sign-in form (a client card number, a date
+        // of birth, a security answer).
+        const signInForm = (el) => forms.has(el.form || el.closest("form") || null);
+        if (fields.some((x) => x.kind !== "remember"))
+          for (const el of inputs) {
+            const type = (el.getAttribute("type") || "text").toLowerCase();
+            if (!TEXT.includes(type) || !shown(el) || chrome(el)) continue;
+            if (fields.some((x) => x.el === el) || !signInForm(el)) continue;
+            fields.push({ el, mark: mark(el), kind: "text", label: label(el), filled: el.value.length > 0, checked: false });
+          }
+        // Page order, so the device asks in the page's order.
+        fields.sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+        const boxes = fields.filter((x) => x.kind !== "remember");
+        const nameOf = (el) => tidy(el.innerText || el.value || el.getAttribute("aria-label") || el.title, 50);
+        const GO = /sign ?in|log ?in|next|continue|submit|verify|confirm|send|done|go\b|proceed/i;
+        const SKIP = /forgot|create|register|sign ?up|enrol|help|privacy|terms|cookie|language|français|english|^show|^hide|learn more|contact|feedback|^back$|^cancel$|^close$|^×$/i;
+        const BUTTONS = 'button, [role="button"], input[type="submit"], input[type="button"]';
+        // The main button: the sign-in form's own (the one that sends it),
+        // else the first "Next"-like button on the page after the boxes.
+        let main = null;
+        const firstForm = boxes[0] ? boxes[0].el.form || boxes[0].el.closest("form") : null;
+        if (firstForm) {
+          const own = [...firstForm.querySelectorAll('button[type="submit"], input[type="submit"], button:not([type])')].filter(shown);
+          main = own.find((b) => GO.test(nameOf(b))) || own[0] || null;
+        }
+        const radios = inputs.filter((el) => (el.getAttribute("type") || "").toLowerCase() === "radio" && !chrome(el) && (shown(el) || (el.labels?.[0] && shown(el.labels[0]))));
+        if (!main && (boxes.length || radios.length)) {
+          const after = boxes.at(-1)?.el || radios.at(-1);
+          main = [...document.querySelectorAll(BUTTONS)].find(
+            (b) => shown(b) && !chrome(b) && GO.test(nameOf(b)) && !SKIP.test(nameOf(b)) && (!after || after.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING),
+          ) || null;
+        }
+        const choices = [];
+        for (const el of radios) {
+          const text = tidy(el.labels?.[0]?.innerText || el.closest("label")?.innerText || el.getAttribute("aria-label") || el.value, 80);
+          if (text) choices.push({ mark: mark(el), kind: "radio", label: text, group: el.name || "", checked: el.checked });
+        }
+        // Buttons to choose between ("Text me", "Email me", "I have a
+        // code"): with boxes on the page only those of its form, else any
+        // in the page's main part, and 2-step links ("Try another way").
+        const inForms = (el) => !boxes.length || forms.has(el.form || el.closest("form") || null);
+        const TWO_STEP = /text|sms|email|call|phone|voice|code|authenticator|app\b|another way|different|other (way|method|option)/i;
+        const candidates = [...document.querySelectorAll(BUTTONS + ", a[href]")];
+        for (const el of candidates) {
+          if (el === main || !shown(el) || chrome(el)) continue;
+          const text = nameOf(el);
+          if (!text || text.length > 50 || SKIP.test(text)) continue;
+          if (el.tagName === "A" && el.getAttribute("role") !== "button" && !TWO_STEP.test(text)) continue;
+          if (!inForms(el)) continue;
+          if (choices.some((c) => c.label === text)) continue;
+          choices.push({ mark: mark(el), kind: "button", label: text, group: "", checked: false });
+          if (choices.length >= 8) break;
+        }
+        // The page's heading: the last one before the form, else the first.
+        const heads = [...document.querySelectorAll('h1, h2, h3, legend, [role="heading"]')].filter((h) => shown(h) && !chrome(h) && tidy(h.innerText));
+        const anchor = boxes[0]?.el || radios[0] || choices[0] && document.querySelector(`[data-oxbot-field="${choices[0].mark}"]`);
+        const before = anchor ? heads.filter((h) => h.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING) : [];
+        const heading = tidy((before.at(-1) || heads[0])?.innerText, 140);
+        return {
+          fields: fields.map(({ el, ...x }) => x),
+          choices,
+          button: main ? { mark: mark(main), label: nameOf(main) } : null,
+          heading,
+        };
       })
-      .catch(() => []);
-    for (const x of found) out.push({ id: `${f}:${x.mark}`, kind: x.kind, label: x.label, filled: x.filled, checked: x.checked });
+      .catch(() => null);
+    if (!found) continue;
+    for (const x of found.fields) fields.push({ id: `${f}:${x.mark}`, kind: x.kind, label: x.label, filled: x.filled, checked: x.checked });
+    for (const x of found.choices) choices.push({ id: `${f}:${x.mark}`, kind: x.kind, label: x.label, group: x.group, checked: x.checked });
+    if (!button && found.button) button = { id: `${f}:${found.button.mark}`, label: found.button.label };
+    // The frame with the form names it; else the page's own.
+    if (found.heading && (!heading || (f > 0 && found.fields.length))) heading = found.heading;
   }
-  return out.slice(0, 8);
+  return { fields: fields.slice(0, 8), choices: choices.slice(0, 8), button, heading };
+}
+
+// The sign-in boxes alone (see signInStep).
+export async function signInFields(page) {
+  return (await signInStep(page)).fields;
+}
+
+// What signin_frame and signin_state say of a step.
+function stepOut(step) {
+  return { fields: step.fields, choices: step.choices, button: step.button, heading: step.heading };
+}
+
+// The whole page as a JPEG (to about 4000 CSS pixels down), its main button
+// scrolled into view first: a page that scrolls inside a panel shows it.
+async function fullShot(page, buttonId) {
+  if (buttonId) await fieldLocator(page, buttonId).scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
+  const [width, tall] = await page.evaluate(() => [
+    innerWidth,
+    Math.max(innerHeight, document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0),
+  ]);
+  const height = Math.min(tall, 4000);
+  const image = await page.screenshot({
+    type: "jpeg",
+    quality: 55,
+    scale: "css",
+    fullPage: true,
+    clip: { x: 0, y: 0, width, height },
+  });
+  return { image: image.toString("base64"), width, height };
+}
+
+// One of the page's choices: a radio is chosen; a button or link pressed.
+async function pressField(page, field) {
+  const el = fieldLocator(page, field);
+  const radio = (await el.getAttribute("type", { timeout: 3000 }).catch(() => ""))?.toLowerCase() === "radio";
+  if (radio) {
+    try {
+      await el.check({ timeout: 3000 });
+    } catch {
+      await el.evaluate((x) => (x.labels?.[0] || x.closest("label") || x).click());
+    }
+    return;
+  }
+  await el.click({ timeout: 5000 });
 }
 
 function fieldLocator(page, field) {
@@ -1108,6 +1285,8 @@ function fieldLocator(page, field) {
 // Fills a box as typing would (sites that watch keys see them), else sets it.
 async function fillField(page, field, text) {
   const box = fieldLocator(page, field);
+  // What the person typed is theirs: the bot's page reads show it hidden.
+  await box.evaluate((el) => (el.dataset.oxbotSecret = "1")).catch(() => {});
   await box.click({ timeout: 5000 }).catch(() => {});
   try {
     await box.fill("", { timeout: 5000 });

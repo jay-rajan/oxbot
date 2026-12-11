@@ -34,6 +34,8 @@ import type { ScoreRow } from "./ScoreRow";
 import type { SectionInfo } from "./SectionInfo";
 import type { ServerHello } from "./ServerHello";
 import type { SetupReport } from "./SetupReport";
+import type { SignInButton } from "./SignInButton";
+import type { SignInChoice } from "./SignInChoice";
 import type { SignInField } from "./SignInField";
 import type { SignInRequest } from "./SignInRequest";
 import type { SiteInfo } from "./SiteInfo";
@@ -152,11 +154,34 @@ url: string,
  * Its sign-in boxes, to fill from the device (none from an older
  * home computer, or a page without them).
  */
-fields: Array<SignInField>, } | { "type": "sign_in_resolved", 
+fields: Array<SignInField>, 
+/**
+ * Its choices: a radio list, or buttons such as "Text me" and
+ * "Email me" ([`SignInInput::Press`]).
+ */
+choices: Array<SignInChoice>, 
+/**
+ * Its main button ("Next", "Sign in"): what sending the form
+ * presses.
+ */
+button: SignInButton | null, 
+/**
+ * The page's heading ("Where should we send your code?"), or empty.
+ */
+heading: string, 
+/**
+ * The picture is the whole page, not just the screen (asked for
+ * with `full`): it's for reading, not for tapping.
+ */
+full: boolean, } | { "type": "sign_in_resolved", 
 /**
  * The request's id.
  */
-id: number, } | { "type": "setup" } & SetupReport | { "type": "sites", 
+id: number, 
+/**
+ * oxbot saw the person signed in (the card can say so).
+ */
+signed_in: boolean, } | { "type": "setup" } & SetupReport | { "type": "sites", 
 /**
  * Newest sign-in first.
  */

@@ -648,37 +648,51 @@ impl Camoufox {
             .call(method, params, None)
             .await
     }
-    pub(crate) async fn open(self: &Arc<Self>, url: &str) -> Result<(), BrowserError> {
+    pub(crate) async fn open(self: &Arc<Self>, url: &str, here: bool) -> Result<(), BrowserError> {
         // A browser stuck on a page that stopped answering can't open the
         // window either, and the person's Sign in would seem to do nothing:
         // it starts over (sign-ins stay: they're in the profile) and tries
         // once more.
-        let first = self.try_open(url).await;
+        let first = self.try_open(url, here).await;
         let Err(err) = first else { return Ok(()) };
         tracing::warn!(%err, "the sign-in window didn't open; the browser starts over");
         self.stop().await;
-        let again = self.try_open(url).await;
+        // Started over, the bot's page is gone: the sign-in's own page.
+        let again = self.try_open(url, false).await;
         if again.is_err() {
             self.paused.store(false, Ordering::SeqCst);
             self.status.send_replace(BrowserStatus::Ready);
         }
         again
     }
-    async fn try_open(self: &Arc<Self>, url: &str) -> Result<(), BrowserError> {
+    async fn try_open(self: &Arc<Self>, url: &str, here: bool) -> Result<(), BrowserError> {
         // A sign-in or robot check needs the person: a hidden browser comes
         // forward as a window.
         self.ensure_as(Some(false)).await?;
         self.paused.store(true, Ordering::SeqCst);
         self.status.send_replace(BrowserStatus::SigningIn);
-        match tokio::time::timeout(OPEN_WAIT, self.call("open_window", json!({"url":url}))).await {
+        match tokio::time::timeout(
+            OPEN_WAIT,
+            self.call("open_window", json!({"url":url,"here":here})),
+        )
+        .await
+        {
             Ok(done) => done.map_err(BrowserError::Browser)?,
-            Err(_) => return Err(BrowserError::Browser("The sign-in window took too long to open".into())),
+            Err(_) => {
+                return Err(BrowserError::Browser(
+                    "The sign-in window took too long to open".into(),
+                ));
+            }
         };
         tracing::info!("the browser is in front for a sign-in");
         Ok(())
     }
-    pub(crate) async fn resume(self: &Arc<Self>) {
-        if self.call("close_window", json!({})).await.is_ok() {
+    pub(crate) async fn resume(self: &Arc<Self>, keep: bool) {
+        if self
+            .call("close_window", json!({"keep":keep}))
+            .await
+            .is_ok()
+        {
             self.paused.store(false, Ordering::SeqCst);
             self.status.send_replace(BrowserStatus::Ready);
         }

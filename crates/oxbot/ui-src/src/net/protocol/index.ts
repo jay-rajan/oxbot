@@ -73,6 +73,8 @@ export type { ServerMsg } from "./ServerMsg";
 export type { SetupCheck } from "./SetupCheck";
 export type { SetupReport } from "./SetupReport";
 export type { Sharing } from "./Sharing";
+export type { SignInButton } from "./SignInButton";
+export type { SignInChoice } from "./SignInChoice";
 export type { SignInField } from "./SignInField";
 export type { SignInInput } from "./SignInInput";
 export type { SignInOutcome } from "./SignInOutcome";
