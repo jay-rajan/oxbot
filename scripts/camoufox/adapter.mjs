@@ -1334,7 +1334,10 @@ export async function signInStep(page) {
   // Not a sign-in page yet (a site's home page): none of its boxes or
   // buttons are asked for ("Choose a product" isn't signing in). Only its
   // way to the sign-in form, its own Sign in link, is offered.
-  const asks = fields.some((x) => !x.loose && x.kind !== "remember") || choices.some((x) => !x.loose);
+  // With no box to fill, a button is a sign-in step only if it sends or
+  // checks a code ("Text me", "Email me a code"), not "Book a call".
+  const sends = (x) => x.kind === "radio" || /\b(text|sms|e-?mail|code|verif\w*|send|call me|phone me)\b/i.test(x.label);
+  const asks = fields.some((x) => !x.loose && x.kind !== "remember") || choices.some((x) => !x.loose && sends(x));
   if (!asks) {
     const way = await signInWay(page);
     return { fields: [], choices: way ? [way] : [], button: null, heading, notYet: true };
@@ -1402,7 +1405,12 @@ async function toSignInForm(adapter, page, step) {
     await next.waitForLoadState("domcontentloaded", { timeout: 8000 }).catch(() => {});
     if (!adapter.signInPages.includes(next)) adapter.signInPages.push(next);
   }
-  const after = await signInStep(next);
+  // A sign-in page drawn by script after it loads: wait for its form.
+  let after = await signInStep(next);
+  for (let i = 0; i < 8 && !after.fields.length && !after.choices.length; i++) {
+    await next.waitForTimeout(1000);
+    after = await signInStep(next);
+  }
   // Its Sign in opened a menu (which account: "Online services", "Group
   // benefits"), not a page: what appeared are the choices.
   if (next === page && after.notYet) {
