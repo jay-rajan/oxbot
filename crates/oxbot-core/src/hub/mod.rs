@@ -42,6 +42,7 @@ mod kids;
 mod links;
 pub(crate) mod pushback;
 mod looped;
+mod reply_files;
 mod sign_in_ai;
 mod meals;
 mod net_log;

@@ -34,7 +34,11 @@ files: Array<Attachment>, } | { "kind": "assistant_message",
 /**
  * The text.
  */
-text: string, } | { "kind": "tool_use", 
+text: string, } | { "kind": "bot_files", 
+/**
+ * The files, in its work folder.
+ */
+files: Array<Attachment>, } | { "kind": "tool_use", 
 /**
  * Tool name, e.g. `Write`.
  */

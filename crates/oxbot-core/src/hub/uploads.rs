@@ -338,7 +338,8 @@ impl Hub {
         let Some(event) = self.store.event(&bot.id, seq)? else {
             return Err(missing());
         };
-        let EventKind::UserMessage { files, .. } = event.kind else {
+        // A file sent in the chat, or one the bot handed over.
+        let (EventKind::UserMessage { files, .. } | EventKind::BotFiles { files }) = event.kind else {
             return Err(missing());
         };
         let file = files.into_iter().find(|f| f.id == id).ok_or_else(missing)?;

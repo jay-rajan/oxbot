@@ -256,11 +256,13 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
     // the tile flip between the reply and the face (new replies get the dot).
     const glance: Glance = page ? pageGlance(page, now) : {};
     const unread = isUnread(s.sidebar, id);
+    const working = !!(s.sidebar.busy[id] ?? b.busy);
     return (
       <button
         key={id}
         type="button"
-        className={`tile${page ? " has-page" : ""}${waiting.has(id) ? " needs" : ""}`}
+        className={`tile${page ? " has-page" : ""}${waiting.has(id) ? " needs" : ""}${working ? " working" : ""}`}
+        title={working ? "Working…" : undefined}
         data-bot={id}
         style={vars({ tint: avatarColor(id) })}
         onClick={() => tapped() && openBot(id)}

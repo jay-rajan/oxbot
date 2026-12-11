@@ -234,3 +234,17 @@
 .dash-group.dash-kind .tiles { padding: var(--s-2) var(--s-2) 0; }
 .dash-scroll > .dash-group.dash-kind:last-child { margin-bottom: calc(var(--s-6) + env(safe-area-inset-bottom)); }
 .dash-scroll > .dash-group.dash-kind:last-child .tiles { padding-bottom: 0; }
+
+/* A bot at work: its whole tile fades dim and bright again, slowly, and
+   the small face by its name moves like the bot list's (an O rocks, an X
+   ticks); the big picture stays still. */
+.tile.working { animation: tile-dim 1.8s ease-in-out infinite; }
+@keyframes tile-dim { 50% { opacity: .45; } }
+.tile.working .tile-face svg { animation: ttt-bob 1.1s ease-in-out infinite; }
+.tile.working .tile-face .pc { transform-box: view-box; transform-origin: 50px 54px; }
+.tile.working .tile-face .pc-o { animation: ttt-rock 1.4s ease-in-out infinite; }
+.tile.working .tile-face .pc-x { animation: ttt-tick 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .tile.working { animation: none; opacity: .7; }
+  .tile.working .tile-face svg, .tile.working .tile-face .pc { animation: none; }
+}

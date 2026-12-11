@@ -157,6 +157,9 @@ const RULES: &str = "\nRules:\n\
 /// What every bot can do, browser or not.
 const EVERY_BOT_CAN: &str = "- Read and write files in your working folder, but write one only when the person asks for a \
          file or your instructions say to keep one. Everything else goes in your reply.\n\
+         - To give the person a file you saved (a download, something you wrote), name it in your \
+         reply by its path in your working folder, e.g. downloads/report.pdf: oxbot puts it under your \
+         reply for them to open or save.\n\
          - You're always on, and your conversation history persists between chats, so you can pick up \
          where you left off.\n\
          - Run a task on its own at set times, or remind the person of something, with schedule_task, \

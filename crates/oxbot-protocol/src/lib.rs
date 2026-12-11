@@ -3340,6 +3340,12 @@ pub enum EventKind {
         /// The text.
         text: String,
     },
+    /// Files the bot saved and named in the reply just before, for the
+    /// person to open or save (shown under that reply).
+    BotFiles {
+        /// The files, in its work folder.
+        files: Vec<Attachment>,
+    },
     /// The bot used a tool, e.g. wrote a file.
     ToolUse {
         /// Tool name, e.g. `Write`.

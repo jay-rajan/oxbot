@@ -412,7 +412,13 @@ impl Hub {
                 // oxbot's own notes a model repeated never show as its words.
                 let text = super::checkpoints::without_echo(&text).to_owned();
                 if !text.trim().is_empty() && !quiet {
-                    self.record(bot, EventKind::AssistantMessage { text })?;
+                    // Files it names become files the person can open.
+                    match self.run_bot(bot.as_str()) {
+                        Ok(b) => self.record_reply(bot, &b.work_dir(), &text)?,
+                        Err(_) => {
+                            self.record(bot, EventKind::AssistantMessage { text })?;
+                        }
+                    }
                 }
                 self.tools_called(bot, &tool_uses).await;
                 for tool in tool_uses {

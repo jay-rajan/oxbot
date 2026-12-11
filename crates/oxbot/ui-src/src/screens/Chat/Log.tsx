@@ -284,6 +284,33 @@ function SentFiles({ e, homeComputer }: { e: Extract<BotEvent, { kind: "user_mes
   );
 }
 
+/** Files the bot handed over under its reply: a tap opens one in the
+ *  phone's own viewer (to save or share), or on the home computer. */
+function BotFiles({ e, homeComputer }: { e: Extract<BotEvent, { kind: "bot_files" }>; homeComputer: boolean }) {
+  const { send, toast } = useApp();
+  const device = deviceBridge(window);
+  return (
+    <div className="msg-files bot-files">
+      {e.files.map((f) => {
+        const openOnPhone = device?.openChatFile;
+        const open: (() => void) | undefined = openOnPhone
+          ? () => { openOnPhone(e.bot, e.seq, f.id, f.name).catch((err) => toast(String(err), true)); }
+          : homeComputer
+            ? () => { send({ type: "open_file", bot: e.bot, seq: e.seq, id: f.id }); }
+            : undefined;
+        const sub = open ? `${sizeText(f.size)} · ${device?.openChatFile ? "Open or save" : "Open"}` : `${sizeText(f.size)} · open it in the Oxbot app`;
+        return (
+          open ? (
+            <Chip key={f.id} sub={sub} title={`Open ${f.name}`} onClick={open}>{f.name}</Chip>
+          ) : (
+            <Chip key={f.id} sub={sub} title={f.name}>{f.name}</Chip>
+          )
+        );
+      })}
+    </div>
+  );
+}
+
 /** When a message was sent, for its corner: "4:21 PM" today, "Nov 16,
  *  4:21 PM" this year, else with the year. */
 export function stamp(ms: number, now = new Date()): string {
@@ -314,6 +341,7 @@ const EventView = memo(function EventView({ e, ctx }: { e: BotEvent; ctx: Ctx })
       );
     }
     case "assistant_message": return <div className="msg bot" data-seq={e.seq} title={title}><MdView text={e.text} /><When ms={e.ts_ms} /></div>;
+    case "bot_files": return <BotFiles e={e} homeComputer={ctx.homeComputer} />;
     // Folded into one line per run of steps by the log itself.
     case "tool_use": return null;
     case "turn_done":

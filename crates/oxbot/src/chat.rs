@@ -112,6 +112,11 @@ impl View {
                     println!("bot › {text}");
                 }
             }
+            EventKind::BotFiles { files } => {
+                for f in files {
+                    println!("      📎 {}", f.name);
+                }
+            }
             EventKind::ToolUse { name, summary } => println!("      · {name} {summary}"),
             EventKind::TurnDone { ok, duration_ms } => {
                 #[allow(clippy::cast_precision_loss, reason = "a duration for display")]

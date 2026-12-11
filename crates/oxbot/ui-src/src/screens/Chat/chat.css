@@ -134,6 +134,8 @@
 .msg th { font-weight: var(--weight-bold); background: var(--sunken); white-space: nowrap; }
 .msg tr:last-child td { border-bottom: 0; }
 .msg-files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s-2); max-width: 100%; }
+/* Files a bot handed over sit under its reply, on its side. */
+.msg-files.bot-files { justify-content: flex-start; margin-top: calc(-1 * var(--s-1)); }
 
 /* Quiet lines between the bubbles */
 .tool, .done, .redline, .signline, .dryline, .typing, .meter { align-self: flex-start; min-width: 0; overflow-wrap: anywhere; }
