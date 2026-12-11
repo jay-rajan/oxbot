@@ -496,7 +496,7 @@ function SignInSteps({
           ) : (
             <div className="signin-opening" role="status">
               <span className="signin-spin" aria-hidden="true" />
-              Nothing to fill in here: looking at the page…
+              Looking at the page…
             </div>
           )}
           {/* The page itself, folded away: what signing in needs is above. */}
@@ -530,12 +530,8 @@ function SignInSteps({
       <details className="signin-more" open={onPage} onToggle={(e) => setOnPage((e.target as HTMLDetailsElement).open)}>
         <summary>Something else? Use the page itself</summary>
         {onPage ? (
-          <>
-            <SignInView id={id} frame={live} send={send} />
-            <div className="btn-row">
-              <Btn label="I'm signed in" kind="secondary" onClick={() => send({ type: "sign_in_done", id })} />
-            </div>
-          </>
+          // No "I'm signed in": the home sees it on the page by itself.
+          <SignInView id={id} frame={live} send={send} />
         ) : null}
       </details>
     </div>

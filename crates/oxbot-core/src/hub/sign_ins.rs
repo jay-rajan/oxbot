@@ -112,12 +112,16 @@ fn step_shape(step: &oxbot_browser::SignInStep) -> String {
         .iter()
         .filter_map(|f| f["kind"].as_str())
         .collect();
+    let labels = |list: &[serde_json::Value]| -> Vec<String> {
+        list.iter().map(|v| v["label"].as_str().unwrap_or("").chars().take(40).collect()).collect()
+    };
     format!(
-        "{} boxes=[{}] choices={} button={}",
+        "{} boxes=[{}] labels={:?} choices={:?} button={:?}",
         web_host(&step.url).unwrap_or_default(),
         kinds.join(","),
-        step.choices.len(),
-        step.button.is_some()
+        labels(&step.fields),
+        labels(&step.choices),
+        step.button.as_ref().and_then(|b| b["label"].as_str()).unwrap_or("")
     )
 }
 
@@ -870,11 +874,17 @@ impl Hub {
         if !open {
             return None;
         }
-        let step = shared
+        let mut step = shared
             .browser
             .sign_in_state(std::time::Duration::ZERO)
             .await
             .ok()?;
+        // What signing in needs on this page, as the AI reads it (once per
+        // page as it looks); the adapter's guess when there's no AI.
+        let reading = self.read_sign_in(bot, &step).await;
+        if let Some(pick) = &reading {
+            pick.apply(&mut step);
+        }
         if baseline.is_none() {
             *baseline = shared.browser.cookie_marks().await.ok();
         }
@@ -888,6 +898,14 @@ impl Hub {
             }
             (steps.answered, steps.touched.is_some_and(|t| t.elapsed() < TYPING))
         };
+        // The page shows them signed in (their account, Sign out), off the
+        // sign-in pages, with nothing left to fill in: done, whatever the
+        // cookies say.
+        let shows_signed_in = reading.as_ref().map_or(step.sign_out, |p| p.signed_in);
+        if shows_signed_in && !sign_in_address(&step.url) && !step.asks_strongly() {
+            tracing::info!(%bot, url = %step.url, "the page shows them signed in");
+            return Some(Ended::SignedIn);
+        }
         // Boxes or choices oxbot knows (a password, a code, "Text me"):
         // the person's step.
         if step.asks_strongly() {
@@ -1040,7 +1058,18 @@ impl Hub {
     pub async fn sign_in_frame(&self, id: u64, full: bool) -> Result<ServerMsg, HubError> {
         let shared = self.open_sign_in_browser(id)?;
         let frame = shared.browser.sign_in_frame(full).await?;
-        let step = frame.step;
+        let mut step = frame.step;
+        // What the AI picked for this page; while it's still reading it,
+        // nothing yet (the card says it's looking at the page).
+        match self.sign_in_reading(&step) {
+            Ok(Some(pick)) => pick.apply(&mut step),
+            Ok(None) => {}
+            Err(()) => {
+                step.fields.clear();
+                step.choices.clear();
+                step.button = None;
+            }
+        }
         Ok(ServerMsg::SignInFrame {
             id,
             image: frame.image,

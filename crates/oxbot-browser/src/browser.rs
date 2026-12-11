@@ -75,10 +75,19 @@ pub struct SignInStep {
     pub button: Option<Value>,
     /// Its heading, or empty.
     pub heading: String,
+    /// Everything on screen a person could fill in or press (`{"id",
+    /// "kind", "label", "group", "edge"}`): what the AI picks from.
+    pub candidates: Vec<Value>,
+    /// The start of the page's visible text.
+    pub text: String,
+    /// It shows a Sign out or Log out: someone is signed in.
+    pub sign_out: bool,
 }
 
 impl SignInStep {
-    fn from_value(v: &Value) -> Self {
+    /// From the adapter's answer.
+    #[must_use]
+    pub fn from_value(v: &Value) -> Self {
         let list = |key: &str| v[key].as_array().cloned().unwrap_or_default();
         Self {
             url: v["url"].as_str().unwrap_or_default().to_owned(),
@@ -86,6 +95,9 @@ impl SignInStep {
             choices: list("choices"),
             button: Some(v["button"].clone()).filter(Value::is_object),
             heading: v["heading"].as_str().unwrap_or_default().to_owned(),
+            candidates: list("candidates"),
+            text: v["text"].as_str().unwrap_or_default().to_owned(),
+            sign_out: v["sign_out"].as_bool() == Some(true),
         }
     }
 

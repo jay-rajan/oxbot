@@ -1132,6 +1132,9 @@ export async function signInStep(page) {
   const choices = [];
   let button = null;
   let heading = "";
+  const candidates = [];
+  let pageText = "";
+  let signOut = false;
   const frames = page.frames();
   for (let f = 0; f < frames.length; f++) {
     const found = await frames[f]
@@ -1169,7 +1172,10 @@ export async function signInStep(page) {
           }
           return "";
         };
-        const label = (el) => tidy(el.labels?.[0]?.innerText || labelledBy(el) || el.getAttribute("aria-label") || el.placeholder || el.title) || near(el);
+        // An untranslated key ("common.enabled") isn't a label.
+        const KEY = /^[a-z][\w-]*(\.[\w-]+)+$/;
+        const label = (el) =>
+          tidy([el.labels?.[0]?.innerText, labelledBy(el), el.getAttribute("aria-label"), el.placeholder, el.title].map((t) => tidy(t)).find((t) => t && !KEY.test(t))) || near(el);
         const valueOf = (el) => String(el.value ?? el.innerText ?? "");
         const chrome = (el) => !!el.closest('header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"], [aria-hidden="true"]');
         const TEXT = ["text", "email", "tel", "number", ""];
@@ -1321,11 +1327,37 @@ export async function signInStep(page) {
         const anchor = boxes[0]?.el || radios[0] || choices[0] && document.querySelector(`[data-oxbot-field="${choices[0].mark}"]`);
         const before = anchor ? heads.filter((h) => h.compareDocumentPosition(anchor) & Node.DOCUMENT_POSITION_FOLLOWING) : [];
         const heading = tidy((before.at(-1) || heads[0])?.innerText, 140);
+        // Everything on screen a person could fill in or press, for the
+        // AI to pick what signing in needs (never what's typed in them).
+        const onScreen = [];
+        for (const el of deepAll('input, textarea, select, button, a[href], [role="button"], [role="link"], [role="radio"], [role="checkbox"], [role="textbox"], [contenteditable="true"]')) {
+          if (onScreen.length >= 45 || !shown(el)) continue;
+          const tag = el.tagName.toLowerCase();
+          const type = (el.getAttribute("type") || "").toLowerCase();
+          if (["hidden", "image", "reset", "file"].includes(type)) continue;
+          const role = el.getAttribute("role");
+          const kind =
+            type === "password" ? "password box" :
+            type === "checkbox" || role === "checkbox" ? "checkbox" :
+            type === "radio" || role === "radio" ? "radio" :
+            tag === "select" ? "dropdown" :
+            ["submit", "button"].includes(type) || tag === "button" || role === "button" ? "button" :
+            tag === "a" || role === "link" ? "link" : "text box";
+          const name = kind.endsWith("box") || kind === "dropdown" ? label(el) || tidy(split(el.name || el.id)) : tidy(nameOf(el) || label(el), 70);
+          if (!name && kind !== "text box" && kind !== "password box") continue;
+          const group = kind === "radio" ? tidy(el.closest("fieldset")?.querySelector("legend")?.innerText || el.closest('[role="radiogroup"]')?.getAttribute("aria-label")) : "";
+          onScreen.push({ mark: mark(el), kind, label: name, group, edge: chrome(el), checked: kind === "radio" || kind === "checkbox" ? !!el.checked || el.getAttribute("aria-checked") === "true" : undefined, type, autocomplete: el.getAttribute("autocomplete") || "" });
+        }
+        const SIGNED_OUT = /^(sign|log)[\s-]?(out|off)$/i;
+        const signOut = [...document.querySelectorAll('a, button, [role="button"], [role="menuitem"]')].some((el) => SIGNED_OUT.test(tidy(el.innerText || el.getAttribute("aria-label"))));
         return {
           fields: fields.map(({ el, ...x }) => x),
           choices,
           button: main ? { mark: mark(main), label: nameOf(main), loose: !boxes.some((x) => !x.loose) && !radios.length } : null,
           heading,
+          candidates: onScreen,
+          text: tidy(document.body?.innerText, 900),
+          signOut,
         };
       })
       .catch(() => null);
@@ -1335,6 +1367,9 @@ export async function signInStep(page) {
     for (const x of found.fields) fields.push({ id: `${f}:${x.mark}`, kind: x.kind, label: x.label, filled: x.filled, checked: x.checked, loose: x.loose });
     for (const x of found.choices) choices.push({ id: `${f}:${x.mark}`, kind: x.kind, label: x.label, group: x.group, checked: x.checked, loose: x.loose });
     if (!button && found.button) button = { id: `${f}:${found.button.mark}`, label: found.button.label, loose: found.button.loose };
+    for (const x of found.candidates ?? []) if (candidates.length < 60) candidates.push({ id: `${f}:${x.mark}`, ...x, mark: undefined });
+    if (f === 0) pageText = found.text ?? "";
+    signOut ||= !!found.signOut;
     // The frame with the form names it; else the page's own.
     if (found.heading && (!heading || (f > 0 && found.fields.length))) heading = found.heading;
   }
@@ -1369,8 +1404,8 @@ export async function signInStep(page) {
   });
   if (!boxes && !kept.length) {
     const way = await signInWay(page);
-    if (way?.many) return { fields: [], choices: way.many, button: null, heading };
-    return { fields: [], choices: way ? [way] : [], button: null, heading, notYet: true };
+    if (way?.many) return { fields: [], choices: way.many, button: null, heading, candidates, text: pageText, signOut };
+    return { fields: [], choices: way ? [way] : [], button: null, heading, notYet: true, candidates, text: pageText, signOut };
   }
   // Choices with no box yet (which kind of account): the page's way in, if
   // it shows one ("Log in" under the chosen kind), goes with them.
@@ -1378,7 +1413,7 @@ export async function signInStep(page) {
     const way = await signInWay(page);
     for (const w of way?.many ?? (way ? [way] : [])) if (!kept.some((x) => x.label === w.label)) kept.push(w);
   }
-  return { fields: asked.slice(0, 8), choices: kept.slice(0, 8), button, heading };
+  return { fields: asked.slice(0, 8), choices: kept.slice(0, 8), button, heading, candidates, text: pageText, signOut };
 }
 
 // The page's own way to its sign-in form: the visible link or button that
@@ -1550,7 +1585,7 @@ export async function signInFields(page) {
 
 // What signin_frame and signin_state say of a step.
 function stepOut(step) {
-  return { fields: step.fields, choices: step.choices, button: step.button, heading: step.heading };
+  return { fields: step.fields, choices: step.choices, button: step.button, heading: step.heading, candidates: step.candidates ?? [], text: step.text ?? "", sign_out: !!step.signOut };
 }
 
 // The whole page as a JPEG (to about 4000 CSS pixels down), its main button
