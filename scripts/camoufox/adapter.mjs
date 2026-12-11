@@ -1376,9 +1376,22 @@ async function signInWay(page) {
 async function toSignInForm(adapter, page, step) {
   const way = step.notYet && step.choices[0];
   adapter.signInWaysTried ??= new Set();
-  if (!way || adapter.signInWaysTried.has(page.url())) return step;
+  if (!way) return step;
+  if (adapter.signInWaysTried.has(page.url())) {
+    // The menu its Sign in opened, while it's still open.
+    const menu = adapter.signInMenu;
+    if (menu?.url !== page.url()) return step;
+    const open = await page
+      .evaluate((ids) => ids.some((id) => {
+        const el = document.querySelector(`[data-oxbot-field="${id.split(":")[1]}"]`);
+        return el && el.getBoundingClientRect().height > 4;
+      }), menu.choices.map((c) => c.id))
+      .catch(() => false);
+    return open ? { ...step, choices: menu.choices } : step;
+  }
   adapter.signInWaysTried.add(page.url());
   const pages = page.context().pages().length;
+  const before = await shownLinks(page);
   await pressField(page, way.id).catch(() => {});
   await page.waitForLoadState("domcontentloaded", { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(1200);
@@ -1389,7 +1402,42 @@ async function toSignInForm(adapter, page, step) {
     await next.waitForLoadState("domcontentloaded", { timeout: 8000 }).catch(() => {});
     if (!adapter.signInPages.includes(next)) adapter.signInPages.push(next);
   }
-  return signInStep(next);
+  const after = await signInStep(next);
+  // Its Sign in opened a menu (which account: "Online services", "Group
+  // benefits"), not a page: what appeared are the choices.
+  if (next === page && after.notYet) {
+    const appeared = await shownLinks(page, before);
+    if (appeared.length) {
+      adapter.signInMenu = { url: page.url(), choices: appeared };
+      return { ...after, choices: appeared };
+    }
+  }
+  return after;
+}
+
+// The page's visible links and buttons, by name; with `before`, only those
+// that weren't showing then (a menu just opened), as choices.
+async function shownLinks(page, before) {
+  return page
+    .evaluate((before) => {
+      const shown = (el) => {
+        const r = el.getBoundingClientRect();
+        const st = getComputedStyle(el);
+        return r.width > 4 && r.height > 4 && st.visibility !== "hidden" && st.display !== "none";
+      };
+      const name = (el) => (el.getAttribute("aria-label") || el.innerText || "").replace(/\s+/g, " ").trim();
+      const els = [...document.querySelectorAll('a, button, [role="button"], [role="link"], [role="menuitem"]')].filter((el) => shown(el) && name(el));
+      if (!before) return els.map(name);
+      const had = new Set(before);
+      return els
+        .filter((el) => !had.has(name(el)) && name(el).length <= 60)
+        .slice(0, 6)
+        .map((el, i) => {
+          el.dataset.oxbotField = String(9100 + i);
+          return { id: `0:${9100 + i}`, kind: "button", label: name(el), group: "", checked: false, loose: false };
+        });
+    }, before ?? null)
+    .catch(() => []);
 }
 
 // The sign-in boxes alone (see signInStep).

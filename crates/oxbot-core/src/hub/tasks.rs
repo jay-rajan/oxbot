@@ -981,6 +981,73 @@ impl Hub {
 mod tests {
     use super::*;
 
+    /// Plans for several tasks, as a model might write them: which the home
+    /// takes, and which it sends back saying why.
+    #[test]
+    fn plans_sign_in_on_their_own_and_lead_to_the_action() {
+        let plan = |steps: &[(&str, &str)]| {
+            let steps: Vec<_> = steps.iter().map(|(k, t)| serde_json::json!({"kind": k, "text": t})).collect();
+            plan_problem(&read_steps(&serde_json::json!({ "steps": steps }), 1).unwrap())
+        };
+        // A claim, as it should be: sign in, get there, fill in, submit, check.
+        assert_eq!(
+            plan(&[
+                ("do", "Sign in to RBC Insurance"),
+                ("do", "Open the health claim form"),
+                ("do", "Fill in the wrist brace claim for Divit"),
+                ("act", "Submit the claim"),
+                ("check", "See the confirmation number"),
+            ]),
+            None
+        );
+        // A cart: sign in, find it, add it, check the cart.
+        assert_eq!(
+            plan(&[
+                ("do", "Log in to walmart.ca"),
+                ("do", "Find the 2L milk"),
+                ("act", "Add it to the cart"),
+                ("check", "See it in the cart"),
+            ]),
+            None
+        );
+        // A lookup: no action, any length.
+        assert_eq!(plan(&[("do", "Find the library's opening hours")]), None);
+        // What happened today: one step that signs in and submits.
+        let said = plan(&[("act", "Sign in to RBC Insurance and submit the claim for Divit")]).unwrap();
+        assert!(said.contains("signing in its own step"), "{said}");
+        // Signing in joined to more, even with the action apart.
+        let said = plan(&[
+            ("do", "Log in, then open the claim form"),
+            ("do", "Fill it in"),
+            ("act", "Submit"),
+        ])
+        .unwrap();
+        assert!(said.contains("signing in its own step"), "{said}");
+        // An action with too little before it.
+        let said = plan(&[("do", "Sign in to the dentist's site"), ("act", "Book the cleaning")]).unwrap();
+        assert!(said.contains("needs its steps"), "{said}");
+        // Work left after the action: the plan leads to it instead.
+        let said = plan(&[
+            ("do", "Sign in to the bank"),
+            ("act", "Send the transfer"),
+            ("do", "Look up next month's bills"),
+            ("check", "See the transfer listed"),
+        ])
+        .unwrap();
+        assert!(said.contains("Plan toward the action"), "{said}");
+        // Checking after the action is fine, more than once.
+        assert_eq!(
+            plan(&[
+                ("do", "Sign in to the school portal"),
+                ("do", "Fill in the field trip form"),
+                ("act", "Send the form"),
+                ("check", "See it marked sent"),
+                ("check", "See the confirmation email"),
+            ]),
+            None
+        );
+    }
+
     #[test]
     fn steps_need_a_kind_and_are_numbered_from_the_first() {
         let args = serde_json::json!({"steps": [

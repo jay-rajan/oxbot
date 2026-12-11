@@ -851,6 +851,9 @@ test(
       "/home": `<!doctype html><title>Insurance</title><header><a href="/login">Sign In</a></header>
         <h1>Each moment insured</h1><select><option>Choose a product</option></select><button>Get a quote</button>
         <button>File a claim</button>`,
+      "/menu": `<!doctype html><title>Insurance</title><header><button onclick="document.getElementById('m').hidden=false">Sign In</button>
+        <nav id="m" hidden><a href="/login">Online Insurance Services</a><a href="/login">Group Benefits</a></nav></header>
+        <h1>Each moment insured</h1><button>Get a quote</button>`,
       "/login": `<!doctype html><title>Sign in</title><h1>Sign in</h1><form><label>Username <input name="username"></label>
         <label>Password <input type="password" name="password"></label><button>Sign in</button></form>`,
     };
@@ -900,6 +903,30 @@ test(
       ["username", "password"],
     );
     assert.ok(!step.choices.some((c) => /quote|claim|product/i.test(c.label)), "only what signs in");
+    await adapter.admin("close_window", {});
+
+    // A Sign in that opens a menu of accounts: the menu's entries are the
+    // choices, and pressing one goes on to its sign-in form.
+    await adapter.admin("open_window", { url: `${base}/menu` });
+    step = await adapter.admin("signin_frame", { full: true });
+    assert.deepEqual(
+      step.choices.map((c) => c.label),
+      ["Online Insurance Services", "Group Benefits"],
+    );
+    assert.deepEqual(step.fields, []);
+    // Looked at again (the card does every few seconds): the menu stays.
+    step = await adapter.admin("signin_state", {});
+    assert.deepEqual(
+      step.choices.map((c) => c.label),
+      ["Online Insurance Services", "Group Benefits"],
+    );
+    await adapter.admin("signin_input", { input: { kind: "press", field: step.choices[0].id } });
+    await adapter.signInPage().waitForURL(/\/login/);
+    step = await adapter.admin("signin_state", {});
+    assert.deepEqual(
+      step.fields.map((f) => f.kind),
+      ["username", "password"],
+    );
   },
 );
 
