@@ -1,5 +1,5 @@
 // A bot's page as data (its view.json): the shape the bot writes, read
-// leniently. The app draws it with one of six layouts (layouts.tsx); the
+// leniently. The app draws it with one of its layouts (layouts.tsx); the
 // bot only fills it in. FORMAT.md in the jay-rajan/oxbot-bots repo describes it for bot authors.
 
 import { weekFirstDay } from "../../state/calendar";
@@ -29,6 +29,10 @@ export interface Item {
   travel?: string;
   /** Trail: a meal stop (drawn in the meals color). */
   meal?: boolean;
+  /** As kept (`2026-12-17` or `2026-12-17T09:00`), beside `time` as people read it: the List page groups by it. */
+  due?: string;
+  /** A picture of it (a film's poster, https): the List page shows big cards. */
+  image?: string;
   /** Reader: an earlier story's pages; tapping the item opens it to read. */
   pages?: string[];
   actions?: Act[];
@@ -55,7 +59,7 @@ export interface Day {
   items?: Item[];
 }
 
-export const LAYOUTS = ["calendar", "plan", "trail", "checklist", "cards", "reader"] as const;
+export const LAYOUTS = ["calendar", "plan", "trail", "checklist", "cards", "list", "reader"] as const;
 export type Layout = (typeof LAYOUTS)[number];
 
 export interface Page {

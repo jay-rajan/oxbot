@@ -1,0 +1,34 @@
+name = "A list page: to-dos ticked off into Done, with progress"
+about = "A bot with a To-do page (the checklist layout, which the app draws as its one List page, as it does cards and plans). Two to-dos added by hand (the edit the Family Planner's bar sends) show as to-dos with tick boxes and a progress line. Ticking one moves it into the folded Done at the foot (the progress says 1 of 2 done); opening Done shows it ticked."
+covers = ["crates/oxbot-core/src/view.rs", "crates/oxbot-core/src/bot_pages.rs", "crates/oxbot/ui-src/src/screens/BotPage/**", "crates/oxbot/ui-src/src/screens/Sidebar/Dashboard.tsx"]
+
+[[step]]
+expect_js = "(send({ type: 'create_bot', name: 'Chores', instructions: 'You keep the family chores. Your To-do page uses the checklist layout (view.json).', private: false, engine: null, models: [], view: 'To-do', ready: null }), true)"
+note = "A bot with a To-do page"
+[[step]]
+wait_for = "Chores"
+timeout_ms = 10000
+[[step]]
+expect_js = "(send({ type: 'edit_bot_view', bot: 'chores', edit: { kind: 'add', title: 'Take out the bins' } }), send({ type: 'edit_bot_view', bot: 'chores', edit: { kind: 'add', title: 'Water the plants' } }), true)"
+note = "Two to-dos added by hand"
+[[step]]
+wait_for = "Water the plants"
+timeout_ms = 10000
+[[step]]
+expect_js = "!!document.querySelector('#botPage .vw-list') && document.querySelectorAll('#botPage .vw-box').length === 2 && document.body.innerText.includes('0 of 2 done')"
+note = "The List page: tick boxes and a progress line"
+shot = "two-to-dos"
+[[step]]
+expect_js = "(document.querySelector('#botPage [role=checkbox][aria-label=\"Water the plants\"]').click(), true)"
+[[step]]
+expect_js = "document.body.innerText.includes('1 of 2 done') && !document.body.innerText.includes('Water the plants') && !!document.querySelector('#botPage .vw-showdone')"
+timeout_ms = 10000
+note = "Ticked: it folds into Done at the foot"
+shot = "one-done"
+[[step]]
+expect_js = "(document.querySelector('#botPage .vw-showdone').click(), true)"
+[[step]]
+expect_js = "document.querySelector('#botPage [role=checkbox][aria-label=\"Water the plants\"]')?.getAttribute('aria-checked') === 'true'"
+timeout_ms = 5000
+note = "Opening Done shows it ticked"
+shot = "done-open"

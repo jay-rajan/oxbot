@@ -915,14 +915,14 @@ fn document_schemas() -> Vec<Value> {
         }),
         json!({
             "name": PAGE_STYLE_TOOL,
-            "description": "Change how your page shows, and everything on it moves over: checklist (to-dos to \
-                tick off), cards (things to choose from, each list a tab), plan (steps toward a goal), trail (a trip \
-                day by day), reader (documents), calendar (a log by day). Only when the person asks you to in so many \
-                words; then tell them in one line what changed.",
+            "description": "Change how your page shows, and everything on it moves over: list (to-dos, \
+                things to choose from or steps toward a goal: tick boxes, dates, progress and pictures show by \
+                themselves), trip (a trip day by day), tracker (a log by day, with totals), reader (documents). \
+                Only when the person asks you to in so many words; then tell them in one line what changed.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "layout": { "type": "string", "enum": crate::store::PAGE_LAYOUTS }
+                    "layout": { "type": "string", "enum": ["list", "trip", "tracker", "reader"] }
                 },
                 "required": ["layout"]
             }

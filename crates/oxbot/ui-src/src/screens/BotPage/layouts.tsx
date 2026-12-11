@@ -1,6 +1,7 @@
-// The six layouts a bot's data page (page.ts) is drawn with: Calendar,
-// Plan, Trail, Checklist, Cards and Reader. They share the pieces below
-// (a header, stats, sections of items, buttons). Ticks and clearing change
+// The pages a bot's data page (page.ts) is drawn as: List (the layouts
+// checklist, cards and plan, as one page that adapts to what's on it:
+// list.ts), Trail (a trip), Calendar (a tracker) and Reader. They share
+// the pieces below (a header, stats, items, buttons). Ticks and clearing change
 // the page on the home computer at once; a button says its words to the
 // bot in its chat, as the person, so anything that sends, submits or
 // spends still goes through oxbot's confirm card.
@@ -9,26 +10,22 @@ import { weekLetters } from "../../state/calendar";
 import { Button } from "../../components/ui";
 import { cx } from "../../components/ui/cx";
 import { pct, vars } from "../../components/ui/vars";
+import { type Group, isListLayout, listModel, type Row, shortWhen } from "./list";
 import {
   type Act,
   against,
-  checkItems,
   type Day,
   dayName,
   dayNum,
-  dayShort,
   fmt,
   type Item,
   monthName,
   monthOf,
   type Page,
   type Section,
-  shift,
   shiftMonth,
   startDay,
   type Tone,
-  weekLabel,
-  weekOf,
   words,
   ymd,
 } from "./page";
@@ -71,20 +68,17 @@ export function PageView({ page, ctx }: { page: Page; ctx: Ctx }) {
     switch (page.layout) {
       case "calendar":
         return <CalendarLayout page={page} ctx={ctx} />;
-      case "plan":
-        return <PlanLayout page={page} ctx={ctx} />;
       case "trail":
         return <TrailLayout page={page} ctx={ctx} />;
-      case "checklist":
-        return <ChecklistLayout page={page} ctx={ctx} />;
       case "reader":
         return <ReaderLayout page={page} ctx={ctx} />;
       default:
-        return <CardsLayout page={page} ctx={ctx} />;
+        // Checklist, cards, plan (and "list"): one List page.
+        return <ListLayout page={page} ctx={ctx} />;
     }
   })();
   return (
-    <div className={cx("vw", `vw-${page.layout}`)}>
+    <div className={cx("vw", `vw-${page.layout}`, isListLayout(page.layout) && "vw-list")}>
       {body}
       {page.actions?.length ? <Acts acts={page.actions} ctx={ctx} /> : null}
     </div>
@@ -148,24 +142,6 @@ function Marked({ text }: { text: string }) {
         ),
       )}
     </>
-  );
-}
-
-function Progress({ page }: { page: Page }) {
-  const p = page.progress;
-  if (!p) return null;
-  return (
-    <div className="vw-card">
-      <div className="vw-row vw-sub">
-        <span className="vw-grow">{p.label}</span>
-        <span>
-          {p.done} of {p.total} done
-        </span>
-      </div>
-      <div className="vw-track">
-        <div className="vw-fill vw-tone-ok" style={vars({ fill: pct(p.done, p.total) })} />
-      </div>
-    </div>
   );
 }
 
@@ -382,51 +358,6 @@ function CalendarLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   );
 }
 
-// ---------- Plan: a week of days, each with tick boxes
-
-function PlanLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
-  const [day, setDay] = useState(() => startDay(page.days, today()));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tell the page each time the day changes
-  useEffect(() => ctx.pickWhere?.({ day, label: `${dayName(day)} ${dayNum(day)}` }), [day]);
-  const week = weekOf(day);
-  const now = today();
-  return (
-    <>
-      <Head page={page} />
-      <div className="vw-row vw-nav">
-        <b className="vw-grow">{weekLabel(week)}</b>
-        <button type="button" className="vw-navbtn" aria-label="Last week" onClick={() => setDay(shift(day, -7))}>
-          ‹
-        </button>
-        <button type="button" className="vw-navbtn" aria-label="Next week" onClick={() => setDay(shift(day, 7))}>
-          ›
-        </button>
-      </div>
-      <div className="vw-week">
-        {week.map((d) => {
-          const items = page.days?.[d]?.items ?? [];
-          return (
-            <button key={d} type="button" className={cx("vw-wd", d === day && "sel", d === now && "today")} onClick={() => setDay(d)} aria-label={`${dayName(d)} ${dayNum(d)}`}>
-              <span>{dayShort(d)}</span>
-              <b>{dayNum(d)}</b>
-              <span className="vw-dots">
-                {items.slice(0, 4).map((it, j) => (
-                  <i key={it.id ?? j} className={it.done ? "d" : ""} />
-                ))}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-      <Progress page={page} />
-      <Stats page={page} />
-      <DayItems day={day} data={page.days?.[day]} ctx={ctx} />
-      <Note text={page.note} />
-      <Sections sections={page.sections} ctx={ctx} />
-    </>
-  );
-}
-
 // ---------- Trail: a breadcrumb of steps, a timeline of stops
 
 function TrailLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
@@ -511,34 +442,48 @@ function TrailLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   );
 }
 
-// ---------- Checklist: tick, add, clear done, clear all
+// ---------- List: checklists, cards and plans as one page (list.ts)
 
-function ChecklistLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
-  const all = useMemo(() => checkItems(page), [page]);
-  const done = all.filter((i) => i.done).length;
+function ListLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
+  const now = today();
+  const model = useMemo(() => listModel(page, now), [page, now]);
+  const [tab, setTab] = useState(0);
+  const at = Math.min(tab, Math.max(0, model.tabs.length - 1));
+  const open = model.tabs[at];
+  const where = open?.where ?? {};
+  // biome-ignore lint/correctness/useExhaustiveDependencies: tell the page each time the open tab changes
+  useEffect(() => ctx.pickWhere?.(where), [at, where.tab, where.day, where.label]);
   const [asking, setAsking] = useState(false);
   const [adding, setAdding] = useState("");
+  const p = model.progress;
+  const empty = !open?.groups.some((g) => g.buckets.length || g.done.length || g.text);
   return (
     <>
       <Head page={page} />
-      <div className="vw-row vw-nav">
-        <b>
-          {all.length} {all.length === 1 ? "task" : "tasks"}
-        </b>
-        <span className="vw-sub">· {done} done</span>
-        <span className="vw-grow" />
-        <Button kind="quiet" size="sm" disabled={!done} onClick={() => ctx.clear(false)}>
-          Clear done
-        </Button>
-        <Button kind="quiet" size="sm" disabled={!all.length} onClick={() => setAsking(true)}>
-          Clear all
-        </Button>
-      </div>
-      {asking ? (
+      {model.tabs.length > 1 ? (
+        <Chips label="Show" options={model.tabs.map((t, i) => ({ id: String(i), label: t.label }))} value={String(at)} onChange={(v) => setTab(Number(v))} />
+      ) : null}
+      {p ? (
+        <div className="vw-card vw-progress">
+          <div className="vw-row">
+            <b className="vw-grow">
+              {p.done} of {p.total} done
+            </b>
+            <Button kind="quiet" size="sm" disabled={!p.done} onClick={() => ctx.clear(false)}>
+              Clear done
+            </Button>
+            <Button kind="quiet" size="sm" disabled={!p.total} onClick={() => setAsking(true)}>
+              Clear all
+            </Button>
+          </div>
+          <div className="vw-track">
+            <div className="vw-fill vw-tone-ok" style={vars({ fill: pct(p.done, p.total) })} />
+          </div>
+        </div>
+      ) : null}
+      {asking && p ? (
         <div className="vw-card vw-row vw-confirm" role="alert">
-          <span className="vw-grow">
-            Clear all {all.length} {all.length === 1 ? "task" : "tasks"}?
-          </span>
+          <span className="vw-grow">Clear all {p.total} to-dos?</span>
           <Button size="sm" onClick={() => setAsking(false)}>
             Keep
           </Button>
@@ -547,42 +492,148 @@ function ChecklistLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
           </Button>
         </div>
       ) : null}
-      <form
-        className="vw-add"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const t = adding.trim();
-          if (!t) return;
-          ctx.add(t);
-          setAdding("");
-        }}
-      >
-        <input value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="＋ Add a task" aria-label="Add a task" />
-      </form>
       <Stats page={page} />
       <Note text={page.note} />
-      <Sections sections={page.sections} ctx={ctx} />
+      {model.tickable ? (
+        <form
+          className="vw-add"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const t = adding.trim();
+            if (!t) return;
+            ctx.add(t, where);
+            setAdding("");
+          }}
+        >
+          <input value={adding} onChange={(e) => setAdding(e.target.value)} placeholder="＋ Add a to-do" aria-label="Add a to-do" />
+        </form>
+      ) : null}
+      {open?.groups.map((g, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: groups in order; two may share a title
+        <ListGroup key={`${g.title ?? ""}${i}`} group={g} ctx={ctx} now={now} />
+      ))}
+      {empty ? <p className="vw-empty">Nothing here yet.</p> : null}
     </>
   );
 }
 
-// ---------- Cards: groups of cards, in tabs when there are several
-
-function CardsLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
-  const tabs = page.tabs ?? [];
-  const [tab, setTab] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: tell the page each time the tab changes
-  useEffect(() => ctx.pickWhere?.(tabs.length ? { tab, label: tabs[Math.min(tab, tabs.length - 1)]?.label ?? "" } : {}), [tab, tabs.length]);
+function ListGroup({ group, ctx, now }: { group: Group; ctx: Ctx; now: string }) {
+  const [showDone, setShowDone] = useState(false);
+  const rows = (list: Row[], dated: boolean) =>
+    group.cards ? (
+      <div className="vw-tiles">
+        {list.map((r, j) => (
+          <ListCard key={r.item.id ?? `${r.item.title}${j}`} row={r} dated={dated} ctx={ctx} now={now} />
+        ))}
+      </div>
+    ) : (
+      list.map((r, j) => <ListRow key={r.item.id ?? `${r.item.title}${j}`} row={r} dated={dated} ctx={ctx} now={now} />)
+    );
   return (
-    <>
-      {tabs.length > 1 ? <Chips label="Show" options={tabs.map((t, i) => ({ id: String(i), label: t.label }))} value={String(tab)} onChange={(v) => setTab(Number(v))} /> : null}
-      <Head page={page} />
-      <Stats page={page} />
-      <Progress page={page} />
-      <Note text={page.note} />
-      {tabs.length ? <Sections sections={tabs[Math.min(tab, tabs.length - 1)]?.sections} ctx={ctx} /> : null}
-      <Sections sections={page.sections} ctx={ctx} />
-    </>
+    <section className="vw-section vw-group">
+      {group.title ? <h3 className="vw-h">{group.title}</h3> : null}
+      {group.text ? <p className="vw-text">{group.text}</p> : null}
+      {group.buckets.map((b, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: headings in order
+        <div key={`${b.title ?? ""}${i}`} className="vw-bucket">
+          {b.title ? <h4 className={cx("vw-when-h", b.late && "late")}>{b.title}</h4> : null}
+          {rows(b.rows, b.dated)}
+        </div>
+      ))}
+      {group.done.length ? (
+        <div className="vw-bucket vw-donelist">
+          <button type="button" className="vw-showdone" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>
+            {showDone ? "▾" : "▸"} {group.done.length} done
+          </button>
+          {showDone ? rows(group.done, true) : null}
+        </div>
+      ) : null}
+      <Note text={group.note} />
+      {group.actions?.length ? <Acts acts={group.actions} ctx={ctx} /> : null}
+    </section>
+  );
+}
+
+/** When a row is, in words: its time of day under a day's heading; its
+ *  date too under a heading for several days; a home's own words else. */
+function rowWhen(row: Row, dated: boolean, now: string): string | undefined {
+  if (!row.day) return row.item.time;
+  return [dated ? shortWhen(row.day, now) : null, row.clock].filter(Boolean).join(" · ") || undefined;
+}
+
+function TickBox({ item, ctx }: { item: Item; ctx: Ctx }) {
+  return (
+    <button type="button" role="checkbox" aria-checked={!!item.done} aria-label={item.title} className="vw-box" disabled={!item.id} onClick={() => ctx.tick(item)}>
+      {item.done ? "✓" : ""}
+    </button>
+  );
+}
+
+function RemoveButton({ item, ctx }: { item: Item; ctx: Ctx }) {
+  return item.id ? (
+    <button type="button" className="vw-remove" aria-label={`Remove ${item.title}`} title="Remove" onClick={() => ctx.remove(item)}>
+      ✕
+    </button>
+  ) : null;
+}
+
+function ListRow({ row, dated, ctx, now }: { row: Row; dated: boolean; ctx: Ctx; now: string }) {
+  const { item } = row;
+  const when = rowWhen(row, dated, now);
+  const late = !!row.day && row.day < now && item.check && !item.done;
+  return (
+    <div className={cx("vw-card", "vw-item", item.done && "vw-done")}>
+      <div className="vw-row">
+        {item.check ? <TickBox item={item} ctx={ctx} /> : null}
+        {item.pages?.length && ctx.openWithPages ? (
+          <button type="button" className="vw-grow vw-main vw-open" onClick={() => ctx.openWithPages?.(item)}>
+            <div className="vw-title">{item.title}</div>
+            {item.sub ? <div className="vw-sub">{item.sub}</div> : null}
+          </button>
+        ) : (
+          <div className="vw-grow vw-main">
+            <div className="vw-title">
+              <Link href={item.link}>{item.title}</Link>
+            </div>
+            {when ? <div className={cx("vw-when", late && "late")}>{when}</div> : null}
+            {item.sub ? <div className="vw-sub">{item.sub}</div> : null}
+          </div>
+        )}
+        {item.value !== undefined ? <b className="vw-value">{fmt(item.value)}</b> : null}
+        {item.tag ? <Pill text={item.tag} tone={item.tone} /> : null}
+        <RemoveButton item={item} ctx={ctx} />
+      </div>
+      {item.actions?.length ? <Acts acts={item.actions} ctx={ctx} /> : null}
+    </div>
+  );
+}
+
+/** An item with a picture (a film's poster), big. */
+function ListCard({ row, dated, ctx, now }: { row: Row; dated: boolean; ctx: Ctx; now: string }) {
+  const { item } = row;
+  const [broken, setBroken] = useState(false);
+  const when = rowWhen(row, dated, now);
+  const pic = item.image && /^(https:\/\/|data:image\/)/.test(item.image) && !broken;
+  return (
+    <div className={cx("vw-card", "vw-item", "vw-tile", item.done && "vw-done")}>
+      {pic ? <img className="vw-pic" src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} /> : <div className="vw-pic vw-nopic" aria-hidden="true">{item.title.trim().charAt(0)}</div>}
+      <div className="vw-row vw-tile-top">
+        {item.check ? <TickBox item={item} ctx={ctx} /> : null}
+        <div className="vw-grow vw-title">
+          <Link href={item.link}>{item.title}</Link>
+        </div>
+        <RemoveButton item={item} ctx={ctx} />
+      </div>
+      {when ? <div className="vw-when">{when}</div> : null}
+      {item.sub ? <div className="vw-sub">{item.sub}</div> : null}
+      {item.tag || item.value !== undefined ? (
+        <div className="vw-row">
+          {item.value !== undefined ? <b className="vw-value">{fmt(item.value)}</b> : null}
+          {item.tag ? <Pill text={item.tag} tone={item.tone} /> : null}
+        </div>
+      ) : null}
+      {item.actions?.length ? <Acts acts={item.actions} ctx={ctx} /> : null}
+    </div>
   );
 }
 

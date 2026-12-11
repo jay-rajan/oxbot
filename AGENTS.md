@@ -162,9 +162,15 @@ shares four types in the home's database, each row tagged with its bot
 | Type | Table | Shown as | Bots |
 |---|---|---|---|
 | Documents | `documents` | reader | Bedtime Stories |
-| Lists | `list_items` | checklist, cards | Movie Finder, the checklists and cards bots |
-| Logs | `log_entries` | calendar (next: tracker, feed) | Calorie Tracker |
-| Plans | `plan_steps` | plan, trail | Trip and Study planners |
+| Lists | `list_items` | list (layouts checklist, cards) | Movie Finder, the checklists and cards bots |
+| Logs | `log_entries` | tracker (layout calendar; next: feed) | Calorie Tracker |
+| Plans | `plan_steps` | list (layout plan), trip (layout trail) | Study and Trip planners |
+
+The app draws checklist, cards and plan as **one List page** that adapts to
+what's on it (`ui-src/.../BotPage/list.ts`): progress when things tick,
+to-dos under date headings, big cards when items have pictures, tabs only
+for several lists. Homes keep sending those three layout names, so older
+apps draw them as before; nobody picks among them.
 
 `bot_pages` says which type a bot's page holds and how it shows (its
 layout). Storing is one part, showing another: the home builds the page the
@@ -174,8 +180,9 @@ these; `extra` (JSON) holds a field until it earns a column. Bots change
 rows through tools (`doc_add`, `list_add`, `page_set`, …), one item at a
 time, each checked as it's kept, so a page can't break. A bot may keep more than
 one type (a trip's plan, with stays to compare on a list beside it). A
-page's style can change (Bot settings → Page style, or the bot's
-`page_style` tool when the person asks): its rows move to the new layout's
+page's style can change (the bot's `page_style` tool when the person asks:
+list, trip, tracker or reader; a list asked for on a list or plan changes
+nothing): its rows move to the new layout's
 type in one transaction, through list items (`store/bot_data/page_style.rs`),
 and the bot's next message starts its session with the new tools. A log's
 totals, ring and bars are added up by the home, never the bot. An old

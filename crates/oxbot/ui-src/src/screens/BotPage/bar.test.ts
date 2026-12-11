@@ -5,6 +5,8 @@ describe("a page's bar, adding by hand", () => {
   it("adds to the open day of a plan, or today", () => {
     expect(barPlace("plan", {}, "2026-12-01")).toEqual({ day: "2026-12-01", label: "today" });
     expect(barPlace("calendar", { day: "2026-12-03", label: "Wed 3" }, "2026-12-01")).toEqual({ day: "2026-12-03", label: "Wed 3" });
+    // A list beside the plan, open on its tab: added to that list.
+    expect(barPlace("plan", { tab: 0, label: "Resources" }, "2026-12-01")).toEqual({ tab: 0, label: "Resources" });
   });
   it("adds to the open itinerary day, or tab, and says where", () => {
     const trip = barPlace("trail", { step: 1, label: "Day 2 · Kyoto" }, "2026-12-01");

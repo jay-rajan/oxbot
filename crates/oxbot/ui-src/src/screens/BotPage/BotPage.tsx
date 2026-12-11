@@ -176,8 +176,10 @@ export function BotPage() {
 }
 
 /** Where something added by hand from a page's bar goes: the open day,
- *  itinerary day or tab; a plan or calendar with none open: today. */
+ *  itinerary day or tab; a plan or calendar with none open: today (a
+ *  plan's list open on a tab: that list). */
 export function barPlace(layout: string | null, where: Where, today: string): Where {
+  if (layout === "plan" && where.tab !== undefined) return where;
   if (layout === "plan" || layout === "calendar") return { day: where.day ?? today, label: where.label ?? "today" };
   return where;
 }

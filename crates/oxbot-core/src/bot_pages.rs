@@ -62,6 +62,13 @@ fn list_item(item: &ListItem, today: &str) -> Value {
     }
     if let Some(due) = &item.due {
         out["time"] = json!(when(due, today));
+        // As kept (`2026-12-17T09:00`): the List page groups and sorts by
+        // it; older apps ignore it.
+        out["due"] = json!(due);
+    }
+    // A picture of it (a film's poster): the List page shows big cards.
+    if let Some(image) = item.extra.get("image").and_then(Value::as_str).filter(|u| u.starts_with("https://")) {
+        out["image"] = json!(image);
     }
     let tag = item.tags.split(',').map(str::trim).find(|t| !t.is_empty());
     match (tag, ticks || item.status.is_empty()) {
@@ -443,6 +450,8 @@ mod tests {
         let ids: Vec<&str> = v["sections"][0]["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap()).collect();
         assert_eq!(ids, ["dec", "feb", "ticked"]);
         assert_eq!(v["sections"][0]["items"][0]["time"], "Thu, Dec 17, 9:00 AM");
+        assert_eq!(v["sections"][0]["items"][0]["due"], "2026-12-17T09:00", "kept as is too, for the List page");
+        assert_eq!(v["sections"][1]["items"][0].get("due"), None);
         assert_eq!(v["sections"][0]["items"][1]["time"], "Fri, Feb 5");
         assert_eq!(when("2028-03-01", "2026-12-10"), "Wed, Mar 1, 2028");
         assert_eq!(when("next week", "2026-12-10"), "next week");
@@ -458,8 +467,12 @@ mod tests {
         assert_eq!(v["sections"][1]["items"][0].get("check"), None, "no status: no tick box");
         assert_eq!(v["progress"], json!({ "label": "Done", "done": 1, "total": 2 }));
         assert_eq!(v["note"], "Picked for Friday");
-        let (page, items) = films("cards");
+        let (page, mut items) = films("cards");
+        items[0].extra = json!({ "image": "https://img.example/paddington.jpg" });
+        items[1].extra = json!({ "image": "javascript:alert(1)" });
         let v = lists(&page, &items, "2026-12-10");
+        assert_eq!(v["tabs"][0]["sections"][0]["items"][0]["image"], "https://img.example/paddington.jpg");
+        assert_eq!(v["tabs"][0]["sections"][0]["items"][1].get("image"), None, "only an https picture");
         assert_eq!(v["tabs"][1]["label"], "Watched");
         assert_eq!(v["tabs"][0]["sections"][0]["items"][0]["link"], "https://www.imdb.com/title/tt1/");
     }

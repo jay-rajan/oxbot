@@ -17,7 +17,8 @@ import { HOME_LEADS, isUnread } from "../../state/sidebar";
 import { local } from "../../state/store";
 import { deviceBridge } from "../../web/address";
 import { useBackCloses } from "../../web/back";
-import { checkItems, type Page, readPage, ymd } from "../BotPage/page";
+import { isListLayout, listGlance } from "../BotPage/list";
+import { type Page, readPage, ymd } from "../BotPage/page";
 import { PREMIUM_BOTS, premiumNote } from "../Chat/actions";
 import { BrandMark } from "./BrandMark";
 import type { MenuFor } from "./BotMenu";
@@ -94,8 +95,9 @@ export function homeGlance(page: string, s: ReturnType<ReturnType<typeof useApp>
   }
 }
 
-/** A bot page's glance: its ring (a tracker's day against its target), its
- *  progress, its first number, what's left to tick, or its next step. */
+/** A bot page's glance: its ring (a tracker's day against its target); a
+ *  list's progress, next dated item or count (`listGlance`); its first
+ *  number; or its next step. */
 export function pageGlance(page: Page, now: Date): Glance {
   const today = ymd(now);
   const unit = page.unit ? ` ${page.unit}` : "";
@@ -103,6 +105,12 @@ export function pageGlance(page: Page, now: Date): Glance {
   if (page.layout === "calendar" && page.target) {
     const total = page.days?.[today]?.total ?? 0;
     return { ring: { value: total, max: page.target }, big: `${Math.round(total).toLocaleString()} of ${page.target.toLocaleString()}${unit}`, line: "today" };
+  }
+  // A list (checklist, cards, plan): one way, as its page: progress when
+  // things tick (and the next one), else the next dated item, else a count.
+  if (isListLayout(page.layout)) {
+    const g = listGlance(page, today);
+    if (g) return g;
   }
   if (page.progress && page.progress.total > 0) {
     // A short label reads with the numbers ("5 of 20 done"); a long one under them.
@@ -118,12 +126,7 @@ export function pageGlance(page: Page, now: Date): Glance {
   if (first && first.max > 0) return { bar: { done: first.value, total: first.max }, big: `${first.value} of ${first.max}${first.unit ? ` ${first.unit}` : ""}`, line: first.label };
   const stat = page.stats?.[0];
   if (stat) return { big: `${stat.value}`, line: stat.label };
-  if (page.layout === "checklist") {
-    const items = checkItems(page);
-    const left = items.filter((i) => !i.done);
-    return { bar: items.length ? { done: items.length - left.length, total: items.length } : undefined, big: left.length ? `${left.length} to do` : "All done", line: left[0]?.title };
-  }
-  if (page.layout === "plan" || page.layout === "calendar") {
+  if (page.layout === "calendar") {
     const items = page.days?.[today]?.items ?? [];
     return items.length ? { big: `${plural(items.length, "thing")} today`, line: items[0]?.title } : { big: "Nothing today" };
   }

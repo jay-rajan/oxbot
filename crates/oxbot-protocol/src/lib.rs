@@ -394,9 +394,11 @@ pub enum ClientMsg {
         /// The new instructions.
         instructions: String,
     },
-    /// Show a bot's page another way: `checklist` or `cards` (a list),
-    /// `plan` or `trail` (steps), `reader` (documents), `calendar` (a log
-    /// by day). Its rows move when the new layout shows another type; a
+    /// Show a bot's page another way: `list` (also `checklist`, `cards` or
+    /// `plan`, the older names: one List page in the app, so asking for
+    /// one on a list or plan page changes nothing and says so), `trail`
+    /// (a trip), `reader` (documents), `calendar` (a tracker, a log by
+    /// day). Its rows move when the new layout shows another type; a
     /// refusal (a list without dates can't be a calendar) comes back as
     /// [`ServerMsg::Error`], said plainly. Whoever may manage it. The bots come back
     /// with the new [`BotInfo::page_kind`].
