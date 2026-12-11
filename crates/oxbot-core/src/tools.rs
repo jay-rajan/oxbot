@@ -1068,12 +1068,13 @@ fn task_schemas() -> Vec<Value> {
     vec![
         json!({
             "name": START_TASK_TOOL,
-            "description": "Plan a task before you start it: before your first web visit in a task (one step is fine for a quick lookup), and for anything with several steps, a step that changes something outside (act) or waits (wait). The person sees the plan on a card, and you then work through it one step at a time: oxbot tells you the step you're on. Answers you know without the web need no plan. Only one task at a time.",
+            "description": "Plan a task before you start it: before your first web visit in a task (one step is fine for a quick lookup), and for anything with several steps, a step that changes something outside (act) or waits (wait). The person sees the plan on a card, and you then work through it one step at a time: oxbot tells you the step you're on. Answers you know without the web need no plan. Only one task at a time; when the person asks to start over or for something else, pass fresh: true.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "title": { "type": "string", "description": "What it's for, a few words, e.g. \"Dental claim for the March cleaning\"." },
-                    "steps": steps
+                    "steps": steps,
+                    "fresh": { "type": "boolean", "description": "The person asked to start over, or for a different task: the plan you're on stops and this one replaces it, from step 1." }
                 },
                 "required": ["title", "steps"]
             }

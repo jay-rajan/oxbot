@@ -314,7 +314,9 @@ impl Hub {
     pub(super) fn task_line(&self, bot: &BotId) -> Option<String> {
         let task = self.open_task_of(bot)?;
         Some(format!(
-            "[oxbot] You're on a task plan. Follow it, one step at a time; change it only with revise_plan.\n{}\n{}",
+            "[oxbot] You're on a task plan. Follow it, one step at a time; change it only with revise_plan. \
+             If the person's newest message asks to start over or for a different task, that comes first: \
+             start_task with fresh: true. If they ask you to stop, step_failed with why.\n{}\n{}",
             render(&task.view),
             next_line(&task.view)
         ))
@@ -329,18 +331,40 @@ impl Hub {
         if steps.len() > MAX_STEPS {
             return Err(format!("Plan at most {MAX_STEPS} steps; group small ones."));
         }
+        // The person asked to start over, or for something else: the open
+        // task stops and this one replaces it.
+        let fresh = args.get("fresh").and_then(Value::as_bool).unwrap_or(false);
+        let mut unchecked = None;
         if let Some(mut old) = self.open_task_of(bot) {
-            if old.view.status == TaskStatus::Running {
+            let running = old.view.status == TaskStatus::Running;
+            if running && !fresh {
                 return Err(format!(
-                    "You're already on the task \"{}\". Finish it, or change it with revise_plan.\n{}",
+                    "You're already on the task \"{}\". Finish it, or change it with revise_plan. \
+                     If the person asked to start over or for a different task, call start_task \
+                     again with fresh: true: this one stops and the new plan replaces it.\n{}",
                     old.view.title,
                     render(&old.view)
                 ));
             }
-            // A task left waiting gives way to the new one.
+            // An action that ran and isn't confirmed: the new plan should look.
+            unchecked = old
+                .view
+                .current_step()
+                .filter(|s| s.state == StepState::Attempted)
+                .map(|s| s.text.clone());
+            // A task left waiting, or one the person started over, gives
+            // way to the new one.
             old.view.status = TaskStatus::Stopped;
             old.view.current = None;
-            old.view.revised = Some(format!("Replaced by \"{title}\""));
+            old.view.revised = Some(if running {
+                format!("Started over: \"{title}\"")
+            } else {
+                format!("Replaced by \"{title}\"")
+            });
+            nudges()
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&old.view.id);
             self.put_task(&mut old);
         }
         let origin = self
@@ -385,9 +409,15 @@ impl Hub {
         ) {
             tracing::warn!(%err, "couldn't note the task");
         }
-        tracing::info!(bot = %bot, steps = count, "started a task plan");
+        tracing::info!(bot = %bot, steps = count, fresh, "started a task plan");
+        let check = unchecked.map_or_else(String::new, |step| {
+            format!(
+                "The last plan's action \"{step}\" ran but wasn't confirmed: look whether it \
+                 went through before doing it again.\n"
+            )
+        });
         Ok(format!(
-            "The person sees your plan. Go ahead now, one step at a time.\n{}\n{}",
+            "The person sees your plan. Go ahead now, one step at a time.\n{check}{}\n{}",
             render(&task.view),
             next_line(&task.view)
         ))

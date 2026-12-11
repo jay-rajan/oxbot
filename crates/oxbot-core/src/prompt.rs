@@ -271,7 +271,11 @@ const TASK_RULES: &str = "\n\
          step at a time. oxbot tells you the step you're on (▶ in <task>); finish it and call step_done \
          with what shows it before you go on. Don't skip ahead or do steps that aren't in the plan: \
          if the plan no longer fits, change it with revise_plan and say why. Answers you know \
-         without the web need no plan.\n";
+         without the web need no plan.\n\
+         - The person's newest message comes first. If they ask to start over (\"from scratch\", \
+         \"start again\") or for a different task, call start_task with fresh: true and a new plan \
+         from step 1, and begin at the start (the site's first page), not where the old plan was. \
+         If they ask you to stop, call step_failed with why and stop.\n";
 
 /// Planning before browsing, with task plans on.
 const TASK_FIRST: &str = "- Before your first web visit in a task, plan it with start_task: the person sees \

@@ -397,3 +397,47 @@ async fn a_submit_step_isnt_done_until_its_action_ran() {
     );
     hub.shutdown().await;
 }
+
+#[tokio::test]
+async fn starting_over_replaces_the_running_plan_from_step_one() {
+    if codex().await.is_none() {
+        return;
+    }
+    let tmp = tempfile::tempdir().unwrap();
+    let car = |fresh: bool| {
+        call(
+            "start_task",
+            json!({"title": "Car claim", "fresh": fresh, "steps": [
+                {"kind": "do", "text": "Open the insurer's sign-in page"},
+                {"kind": "check", "text": "See the claim listed"},
+            ]}),
+        )
+    };
+    // The dental plan starts; told to start over, the bot first tries a
+    // new plan without fresh (refused, told how), then with it.
+    let (hub, fake) = hub(tmp.path(), vec![start(), car(false), car(true)]).await;
+    let mut updates = hub.subscribe();
+    hub.send("claims", "file my dental claim", Some("Jay"))
+        .await
+        .unwrap();
+    let car_task = task_when(&mut updates, |t| t.title == "Car claim").await;
+    assert_eq!(car_task.status, TaskStatus::Running);
+    assert_eq!(car_task.current, Some(1), "from step 1");
+    let said = everything_said(&fake);
+    assert!(said.contains("fresh: true"), "the refusal says how to start over");
+    let store = Store::open(&tmp.path().join("oxbot.db")).unwrap();
+    let open = store.open_task("claims").unwrap().unwrap();
+    assert_eq!(open.view.title, "Car claim");
+    let dental: Vec<TaskRecord> = store
+        .shown_tasks(0)
+        .unwrap()
+        .into_iter()
+        .filter(|t| t.view.title == "Dental claim")
+        .collect();
+    assert_eq!(dental.len(), 1);
+    assert_eq!(dental[0].view.status, TaskStatus::Stopped);
+    assert_eq!(
+        dental[0].view.revised.as_deref(),
+        Some("Started over: \"Car claim\"")
+    );
+}
