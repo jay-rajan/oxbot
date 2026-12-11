@@ -86,3 +86,12 @@ describe("Download beside a file", () => {
     await expect(d.record?.(1, "x.pdf")()).rejects.toThrow("Not yours.");
   });
 });
+
+import { recordFileName } from "./download";
+describe("a record's download name", () => {
+  it("is its title with its file's extension", () => {
+    expect(recordFileName("Dog by the window", "74266.jpg")).toBe("Dog by the window.jpg");
+    expect(recordFileName("Form 15: property/document", "scan.pdf")).toBe("Form 15 property document.pdf");
+    expect(recordFileName("", "74266.jpg")).toBe("74266.jpg");
+  });
+});

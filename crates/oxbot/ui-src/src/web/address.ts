@@ -22,7 +22,7 @@ export interface DeviceBridge {
    *  iPhone's Save to Files. Says where it went: "downloads", "shared"
    *  (the share sheet, on an Android before 10) or "files". A phone app
    *  made before this has none. */
-  downloadRecord?(id: number): Promise<string>;
+  downloadRecord?(id: number, name?: string): Promise<string>;
   /** A file sent in bot `bot`'s chat (message `seq`, file `id`), whole, as
    *  base64: a photo to show full screen. A phone app made before this has
    *  none. */

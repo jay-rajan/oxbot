@@ -13,6 +13,7 @@ import { type MdNode, md } from "./md";
 import { Board } from "../../components/Board";
 import { PictureViewer } from "./PictureViewer";
 import { DownloadButton, FileChip, runDownload, useDownloads } from "./FileChip";
+import { recordFileName } from "../../web/download";
 import { deviceBridge } from "../../web/address";
 import { doneLine, foldSteps, statusLine } from "./steps";
 import { Button, vars } from "../../components/ui";
@@ -195,7 +196,7 @@ function PageShotCard({ e }: { e: Extract<BotEvent, { kind: "page_shot" }> }) {
 function NoteCard({ e, homeComputer }: { e: Extract<BotEvent, { kind: "home_note" }>; homeComputer: boolean }) {
   const { send, dispatch, toast } = useApp();
   const record = useDownloads().record;
-  const name = e.file.split("/").pop() || e.title;
+  const name = recordFileName(e.title, e.file.split("/").pop() || "");
   const day = new Date(`${e.day}T12:00`).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
   return (
     <div className="note-card">

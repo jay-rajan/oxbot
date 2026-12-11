@@ -18,6 +18,7 @@ import { longDay } from "../Calendar/CalendarView";
 import { HomeMode } from "../Calendar/HomeMode";
 import { addFiles, canAttach, NOTES_BOT, PHONE_FILES } from "../Chat/actions";
 import { DownloadButton, runDownload, useDownloads } from "../Chat/FileChip";
+import { recordFileName } from "../../web/download";
 import { HomeIcon } from "../Sidebar/HomeIcon";
 import { NoteDialog } from "./NoteDialog";
 import "../Calendar/calendar.css";
@@ -209,7 +210,7 @@ export function NotesView() {
                                 Open
                               </Button>
                             ) : null}
-                            {download ? <DownloadButton name={n.name} onClick={() => runDownload(download(n.id, n.name), toast)} /> : null}
+                            {download ? <DownloadButton name={n.name} onClick={() => runDownload(download(n.id, recordFileName(n.title, n.name)), toast)} /> : null}
                             {homeComputer ? (
                               <Button kind="quiet" size="sm" onClick={() => send({ type: "open_note", id: n.id, reveal: true })}>
                                 Finder

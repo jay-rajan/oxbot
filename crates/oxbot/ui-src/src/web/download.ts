@@ -39,7 +39,7 @@ export function downloads(device: DeviceBridge | undefined, home: HomePage): Dow
     const rec = device.downloadRecord?.bind(device);
     return {
       chatFile: chat ? (bot, seq, id, name) => () => chat(bot, seq, id, name).then(savedText) : null,
-      record: rec ? (id) => () => rec(id).then(savedText) : null,
+      record: rec ? (id, name) => () => rec(id, name).then(savedText) : null,
     };
   }
   const get = (path: string, name: string): Download => async () => {
@@ -74,4 +74,14 @@ export function saveBlob(blob: Blob, name: string): void {
   a.remove();
   // Long enough for the download to start.
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** The name a record is saved under: its title with its file's extension
+ *  ("Dog by the window.jpg"), or the file's own name when it has no title.
+ *  Characters a file name can't hold become spaces. */
+export function recordFileName(title: string, name: string): string {
+  const dot = name.lastIndexOf(".");
+  const ext = dot > 0 ? name.slice(dot) : "";
+  const base = title.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  return base ? `${base}${ext}` : name;
 }

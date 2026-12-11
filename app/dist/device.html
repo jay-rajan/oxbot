@@ -231,7 +231,7 @@ function installDevice(homeComputer, person) {
     openRecord: (id) => T.invoke("record_open", { id }),
     // The same record downloaded: Android's Downloads folder, an iPhone's
     // Save to Files. Says where: "downloads", "shared" or "files".
-    downloadRecord: (id) => T.invoke("record_download", { id }),
+    downloadRecord: (id, name) => T.invoke("record_download", { id, name: name ?? null }),
     // A file sent in a chat, whole: base64, for a photo full screen.
     chatFile: (bot, seq, id, name) => T.invoke("chat_file", { bot, seq, id, name }),
     // The same file in the phone's own viewer (save, share).

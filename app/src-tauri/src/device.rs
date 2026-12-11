@@ -333,7 +333,7 @@ async fn record_open(
 /// here yet): into the Downloads folder on Android, through Save to Files
 /// on an iPhone. Says where it went (`tauri_plugin_open_record::download`).
 #[tauri::command]
-async fn record_download(app: AppHandle, device: State<'_, Arc<Device>>, id: i64) -> Result<String, String> {
+async fn record_download(app: AppHandle, device: State<'_, Arc<Device>>, id: i64, name: Option<String>) -> Result<String, String> {
     let dir = data_path(&app, RECORDS_DIR).map_err(|e| format!("{e:#}"))?;
     let path = if let Some(path) = oxbot_device::records::copy_of(&dir, id) {
         path
@@ -344,8 +344,13 @@ async fn record_download(app: AppHandle, device: State<'_, Arc<Device>>, id: i64
         }
         oxbot_device::records::copy_of(&dir, id).ok_or("That record isn't one this phone keeps.")?
     };
-    // The copy is kept under the record's own name.
-    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("record").to_owned();
+    // Saved under the name the app shows ("Dog by the window.jpg"), made
+    // safe for a file name; else the copy's own name.
+    let kept = path.file_name().and_then(|n| n.to_str()).unwrap_or("record").to_owned();
+    let name = name
+        .map(|n| n.chars().map(|c| if c.is_control() || "/\\:*?\"<>|".contains(c) { ' ' } else { c }).collect::<String>().trim().to_owned())
+        .filter(|n| !n.is_empty() && n != "." && n != "..")
+        .unwrap_or(kept);
     tauri_plugin_open_record::download(&app, &path, &name)
 }
 
