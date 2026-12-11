@@ -753,3 +753,83 @@ test(
     assert.equal(await page.title(), "mail");
   },
 );
+
+test(
+  "a code box named some other way is still asked for: mfaCode, a split one, one in a web component, an unnamed one",
+  { skip: !bundle, timeout: 120000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-codes-"));
+    const head = `<!doctype html><title>Verify</title><h1>Enter the verification code we texted you</h1>`;
+    const resend = `<button type="button">Resend code</button>`;
+    const pages = {
+      // Named in camelCase, labelled from elsewhere.
+      "/named": `${head}<p id="hint">6-digit number</p><form onsubmit="event.preventDefault();document.title='got '+this.mfaCode.value"><input name="mfaCode" aria-labelledby="hint" inputmode="numeric">${resend}<button type="submit">Continue</button></form>`,
+      // One box per digit.
+      "/split": `${head}<form onsubmit="event.preventDefault();document.title='got '+[...this.querySelectorAll('input')].map(i=>i.value).join('')"><div>${[0, 1, 2, 3, 4, 5].map((i) => `<input maxlength="1" inputmode="numeric" name="d${i}" aria-label="Digit ${i + 1}">`).join("")}</div>${resend}<button type="submit">Verify</button></form>`,
+      // Inside a web component's shadow root.
+      "/shadow": `${head}<otp-box></otp-box><script>customElements.define('otp-box',class extends HTMLElement{connectedCallback(){const r=this.attachShadow({mode:'open'});r.innerHTML='<form><input name="answer" placeholder="Enter code"><button type="submit">Submit</button></form>';r.querySelector('form').onsubmit=e=>{e.preventDefault();document.title='got '+r.querySelector('input').value}}})</script>`,
+      // No name at all; the page talks of a code.
+      "/bare": `${head}<div><input class="x1"></div>${resend}<button onclick="document.title='got '+document.querySelector('.x1').value">Next</button>`,
+    };
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(pages[req.url] ?? "<!doctype html><title>?</title>");
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({ bundle, profile: resolve(root, "profile"), headless: true });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    const base = `http://127.0.0.1:${server.address().port}`;
+    for (const [path, label, button] of [
+      ["/named", "6-digit number", "Continue"],
+      ["/split", "Digit 1", "Verify"],
+      ["/shadow", "Enter code", "Submit"],
+      ["/bare", "Code", "Next"],
+    ]) {
+      await adapter.admin("open_window", { url: base + path });
+      const step = await adapter.admin("signin_frame", { full: true });
+      const codes = step.fields.filter((f) => f.kind === "code");
+      assert.equal(codes.length, 1, `${path}: one code box, got ${JSON.stringify(step.fields)}`);
+      assert.equal(codes[0].label, label, path);
+      assert.equal(step.button?.label, button, path);
+      assert.ok(step.choices.some((c) => c.label === "Resend code") || path === "/shadow", `${path}: Resend code stays a choice`);
+      await adapter.admin("signin_input", { input: { kind: "fill", field: codes[0].id, text: "123456" } });
+      await adapter.admin("signin_input", { input: { kind: "press", field: step.button.id } });
+      const page = adapter.signInPage();
+      for (let i = 0; i < 30 && (await page.title()) !== "got 123456"; i++) await new Promise((r) => setTimeout(r, 100));
+      assert.equal(await page.title(), "got 123456", path);
+      await adapter.admin("close_window", {});
+    }
+  },
+);
+
+test(
+  "an ordinary page's lone box isn't a code box when the page doesn't talk of one",
+  { skip: !bundle, timeout: 60000 },
+  async (t) => {
+    const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-plain-"));
+    const server = createServer((req, res) => {
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(`<!doctype html><title>Account</title><h1>Your policies</h1><input class="nick" placeholder="Nickname"><input type="search" placeholder="Search">`);
+    });
+    await new Promise((done) => server.listen(0, "127.0.0.1", done));
+    t.after(() => {
+      server.closeAllConnections();
+      server.close();
+    });
+    const adapter = await Adapter.start({ bundle, profile: resolve(root, "profile"), headless: true });
+    t.after(async () => {
+      await adapter.runtime.close();
+      await rm(root, { recursive: true, force: true });
+    });
+    await adapter.admin("open_window", { url: `http://127.0.0.1:${server.address().port}/` });
+    const step = await adapter.admin("signin_state", {});
+    assert.deepEqual(step.fields, []);
+  },
+);

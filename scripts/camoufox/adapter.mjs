@@ -1121,12 +1121,26 @@ export async function signInStep(page) {
           return r.width > 4 && r.height > 4 && st.visibility !== "hidden" && st.display !== "none" && !el.disabled;
         };
         const tidy = (t, n = 60) => String(t || "").replace(/\s+/g, " ").trim().slice(0, n);
+        // Inputs, also inside web components' open shadow roots.
+        const deepAll = (sel, root = document, out = []) => {
+          for (const el of root.querySelectorAll(sel)) out.push(el);
+          for (const host of root.querySelectorAll("*")) if (host.shadowRoot) deepAll(sel, host.shadowRoot, out);
+          return out;
+        };
+        const labelledBy = (el) =>
+          (el.getAttribute("aria-labelledby") || "")
+            .split(/\s+/)
+            .map((id) => id && el.getRootNode().getElementById?.(id)?.innerText)
+            .filter(Boolean)
+            .join(" ");
+        // "mfaCode", "sms_code", "auth-code" read as words.
+        const split = (t) => String(t || "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_\-.]+/g, " ");
         const words = (el) =>
-          [el.labels?.[0]?.innerText, el.getAttribute("aria-label"), el.placeholder, el.getAttribute("autocomplete"), el.name, el.id]
+          [el.labels?.[0]?.innerText, labelledBy(el), el.getAttribute("aria-label"), el.placeholder, el.title, el.getAttribute("autocomplete"), split(el.name), split(el.id)]
             .filter(Boolean)
             .join(" ")
             .toLowerCase();
-        const label = (el) => tidy(el.labels?.[0]?.innerText || el.getAttribute("aria-label") || el.placeholder);
+        const label = (el) => tidy(el.labels?.[0]?.innerText || labelledBy(el) || el.getAttribute("aria-label") || el.placeholder || el.title);
         const chrome = (el) => !!el.closest('header, nav, footer, [role="banner"], [role="navigation"], [role="contentinfo"], [aria-hidden="true"]');
         const TEXT = ["text", "email", "tel", "number", ""];
         const kindOf = (el) => {
@@ -1135,7 +1149,9 @@ export async function signInStep(page) {
           if (type === "password") return "password";
           if (type === "checkbox") return /remember|keep me|stay signed|signed in|trust this|don.t ask again/.test(w + " " + (el.closest("label")?.innerText || "").toLowerCase()) ? "remember" : null;
           if (!TEXT.includes(type)) return null;
-          if (/one-time-code|otp|verification|captcha|security code|pin\b|passcode|\bcode\b/.test(w)) return "code";
+          if (/postal|zip|promo|coupon|discount|gift|area code|country code/.test(w)) return null;
+          if (/one-time-code|one time|otp|verification|verify|captcha|security code|\bpin\b|passcode|\bcode\b|\btoken\b|\bmfa\b|2fa|authenticat/.test(w)) return "code";
+          if (el.getAttribute("autocomplete") === "one-time-code") return "code";
           if (type === "email" || /user|email|e-mail|login|phone|mobile|account|identifier/.test(w)) return "username";
           return null;
         };
@@ -1146,8 +1162,28 @@ export async function signInStep(page) {
         };
         const fields = [];
         const forms = new Set();
-        const inputs = [...document.querySelectorAll("input")];
+        const inputs = deepAll("input");
+        const typeOf = (el) => (el.getAttribute("type") || "text").toLowerCase();
+        const textBox = (el) => TEXT.includes(typeOf(el)) && shown(el) && !el.readOnly;
+        // A code split into one box per digit: one field, the first box,
+        // its boxes marked in order (fillField types a digit into each).
+        const parts = new Set();
+        const singles = inputs.filter((el) => textBox(el) && el.maxLength === 1);
+        for (const first of singles) {
+          if (parts.has(first)) continue;
+          const group = singles.filter((el) => el.parentElement?.parentElement === first.parentElement?.parentElement || el.parentElement === first.parentElement);
+          if (group.length < 4 || group.length > 8) continue;
+          const id = mark(first);
+          group.forEach((el, i) => {
+            parts.add(el);
+            el.dataset.oxbotPart = `${id}-${i}`;
+          });
+          first.dataset.oxbotSplit = String(group.length);
+          fields.push({ el: first, mark: id, kind: "code", label: label(first) || `Code (${group.length} digits)`, filled: false, checked: false });
+          forms.add(first.form || first.closest("form") || null);
+        }
         for (const el of inputs) {
+          if (parts.has(el)) continue;
           if (!shown(el) && (el.getAttribute("type") || "").toLowerCase() !== "checkbox") continue;
           const kind = kindOf(el);
           if (!kind) continue;
@@ -1165,6 +1201,22 @@ export async function signInStep(page) {
             if (fields.some((x) => x.el === el) || !signInForm(el)) continue;
             fields.push({ el, mark: mark(el), kind: "text", label: label(el), filled: el.value.length > 0, checked: false });
           }
+        // No box oxbot knows, but the page talks of a code and has one box
+        // to type in (a code box named some other way, after "Send code"):
+        // that's the code. Never a search box.
+        if (!fields.some((x) => x.kind !== "remember")) {
+          const SEARCH = /search|find|query|filter/;
+          const page = tidy(document.body?.innerText, 3000).toLowerCase();
+          const asCode = /\bcode\b|verif|one.?time|passcode|\bpin\b|security number/.test(page);
+          const loose = inputs.filter(
+            (el) => textBox(el) && !chrome(el) && typeOf(el) !== "search" && el.getAttribute("role") !== "searchbox" && el.getAttribute("role") !== "combobox" && !SEARCH.test(words(el)),
+          );
+          if (asCode && loose.length === 1) {
+            const el = loose[0];
+            fields.push({ el, mark: mark(el), kind: "code", label: label(el) || "Code", filled: el.value.length > 0, checked: false });
+            forms.add(el.form || el.closest("form") || null);
+          }
+        }
         // Page order, so the device asks in the page's order.
         fields.sort((a, b) => (a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
         const boxes = fields.filter((x) => x.kind !== "remember");
@@ -1172,19 +1224,21 @@ export async function signInStep(page) {
         const GO = /sign ?in|log ?in|next|continue|submit|verify|confirm|send|done|go\b|proceed/i;
         const SKIP = /forgot|create|register|sign ?up|enrol|help|privacy|terms|cookie|language|français|english|^show|^hide|learn more|contact|feedback|^back$|^cancel$|^close$|^×$/i;
         const BUTTONS = 'button, [role="button"], input[type="submit"], input[type="button"]';
+        // Never the main button: asking for the code again is a choice.
+        const AGAIN = /resend|send (it |me )?again|new code|another code|didn.t (get|receive)/i;
         // The main button: the sign-in form's own (the one that sends it),
         // else the first "Next"-like button on the page after the boxes.
         let main = null;
         const firstForm = boxes[0] ? boxes[0].el.form || boxes[0].el.closest("form") : null;
         if (firstForm) {
           const own = [...firstForm.querySelectorAll('button[type="submit"], input[type="submit"], button:not([type])')].filter(shown);
-          main = own.find((b) => GO.test(nameOf(b))) || own[0] || null;
+          main = own.find((b) => GO.test(nameOf(b)) && !AGAIN.test(nameOf(b))) || own.find((b) => !AGAIN.test(nameOf(b))) || null;
         }
         const radios = inputs.filter((el) => (el.getAttribute("type") || "").toLowerCase() === "radio" && !chrome(el) && (shown(el) || (el.labels?.[0] && shown(el.labels[0]))));
         if (!main && (boxes.length || radios.length)) {
           const after = boxes.at(-1)?.el || radios.at(-1);
-          main = [...document.querySelectorAll(BUTTONS)].find(
-            (b) => shown(b) && !chrome(b) && GO.test(nameOf(b)) && !SKIP.test(nameOf(b)) && (!after || after.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING),
+          main = deepAll(BUTTONS).find(
+            (b) => shown(b) && !chrome(b) && GO.test(nameOf(b)) && !SKIP.test(nameOf(b)) && !AGAIN.test(nameOf(b)) && (!after || after.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING),
           ) || null;
         }
         const choices = [];
@@ -1197,7 +1251,7 @@ export async function signInStep(page) {
         // in the page's main part, and 2-step links ("Try another way").
         const inForms = (el) => !boxes.length || forms.has(el.form || el.closest("form") || null);
         const TWO_STEP = /text|sms|email|call|phone|voice|code|authenticator|app\b|another way|different|other (way|method|option)/i;
-        const candidates = [...document.querySelectorAll(BUTTONS + ", a[href]")];
+        const candidates = deepAll(BUTTONS + ", a[href]");
         for (const el of candidates) {
           if (el === main || !shown(el) || chrome(el)) continue;
           const text = nameOf(el);
@@ -1287,6 +1341,21 @@ async function fillField(page, field, text) {
   const box = fieldLocator(page, field);
   // What the person typed is theirs: the bot's page reads show it hidden.
   await box.evaluate((el) => (el.dataset.oxbotSecret = "1")).catch(() => {});
+  // A code in one box per digit: a digit into each.
+  const split = Number(await box.getAttribute("data-oxbot-split", { timeout: 2000 }).catch(() => null)) || 0;
+  if (split > 1) {
+    const [f, mark] = String(field).split(":");
+    const frame = page.frames()[Number(f)];
+    const digits = [...String(text).replace(/\s+/g, "")].slice(0, split);
+    for (let i = 0; i < digits.length; i++) {
+      const part = frame.locator(`[data-oxbot-part="${mark}-${i}"]`).first();
+      await part.evaluate((el) => (el.dataset.oxbotSecret = "1")).catch(() => {});
+      await part.click({ timeout: 3000 }).catch(() => {});
+      await part.fill("", { timeout: 3000 }).catch(() => {});
+      await part.pressSequentially(digits[i], { delay: 15, timeout: 3000 }).catch(() => part.fill(digits[i], { timeout: 3000 }));
+    }
+    return;
+  }
   await box.click({ timeout: 5000 }).catch(() => {});
   try {
     await box.fill("", { timeout: 5000 });

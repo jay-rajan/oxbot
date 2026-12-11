@@ -75,6 +75,25 @@ pub(super) struct Steps {
     /// The person has answered a step (sent a form, pressed a choice, or
     /// tapped or pressed Enter on the page).
     answered: bool,
+    /// The last step's shape, as logged (see [`step_shape`]).
+    shape: String,
+}
+
+/// A step's shape for the log: its host, its boxes' kinds, how many
+/// choices, whether it has a main button. Never labels or values.
+fn step_shape(step: &oxbot_browser::SignInStep) -> String {
+    let kinds: Vec<&str> = step
+        .fields
+        .iter()
+        .filter_map(|f| f["kind"].as_str())
+        .collect();
+    format!(
+        "{} boxes=[{}] choices={} button={}",
+        web_host(&step.url).unwrap_or_default(),
+        kinds.join(","),
+        step.choices.len(),
+        step.button.is_some()
+    )
 }
 
 /// How often an open sign-in's page is looked at: whether it still asks
@@ -705,6 +724,7 @@ impl Hub {
             Steps {
                 here,
                 answered: false,
+                shape: String::new(),
             },
         );
         let _ = self.updates.send(ServerMsg::SignInNeeded(request));
@@ -818,6 +838,13 @@ impl Hub {
             .ok()?;
         if baseline.is_none() {
             *baseline = shared.browser.cookie_marks().await.ok();
+        }
+        let shape = step_shape(&step);
+        if let Some(steps) = lock(&self.sign_in_steps).get_mut(&id)
+            && steps.shape != shape
+        {
+            tracing::info!(%bot, step = %shape, answered = steps.answered, "a sign-in step");
+            steps.shape = shape;
         }
         if step.asks() {
             *idle = 0;
