@@ -18,12 +18,20 @@ export interface DeviceBridge {
   onRecordsSync?(fn: (done: number, total: number) => void): () => void;
   /** Opens record `id`, from the phone's copy, in the phone's own app. */
   openRecord?(id: number): Promise<void>;
+  /** Downloads record `id`: into Android's Downloads folder, or an
+   *  iPhone's Save to Files. Says where it went: "downloads", "shared"
+   *  (the share sheet, on an Android before 10) or "files". A phone app
+   *  made before this has none. */
+  downloadRecord?(id: number): Promise<string>;
   /** A file sent in bot `bot`'s chat (message `seq`, file `id`), whole, as
    *  base64: a photo to show full screen. A phone app made before this has
    *  none. */
   chatFile?(bot: string, seq: number, id: string, name: string): Promise<string>;
   /** The same file in the phone's own viewer, which saves or shares it. */
   openChatFile?(bot: string, seq: number, id: string, name: string): Promise<void>;
+  /** The same file downloaded, as `downloadRecord`. A phone app made
+   *  before this has none. */
+  downloadChatFile?(bot: string, seq: number, id: string, name: string): Promise<string>;
   /** Sends a file for the next message to `bot` over the phone's link: the
    *  home computer's answer (the attachment, JSON), or a refusal in plain
    *  words. A phone app made before this has none. */

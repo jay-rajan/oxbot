@@ -549,6 +549,9 @@ pub fn router(state: AppState) -> Router {
             post(upload).layer(axum::extract::DefaultBodyLimit::disable()),
         )
         .route(crate::secret::HELLO_PATH, get(hello))
+        // A file to download on this Mac (the page's Download button).
+        .route("/download/files/{bot}/{seq}/{id}", get(download_chat_file))
+        .route("/download/records/{id}", get(download_record))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             require_own_host,
@@ -716,6 +719,69 @@ async fn chat_file(
         Ok(bytes) => ([(header::CONTENT_TYPE, media_type(&file.name))], bytes).into_response(),
         Err(err) => {
             tracing::warn!(%err, "couldn't read a chat file for a phone");
+            (StatusCode::NOT_FOUND, "That file isn't there any more.").into_response()
+        }
+    }
+}
+
+/// `GET /download/files/{bot}/{seq}/{id}` on this Mac, with the home
+/// computer secret in `X-Oxbot-Key` (as `POST /upload`): a file sent in a
+/// chat or handed over by a bot, whole, for the page to download. Only to
+/// someone who sees that bot, as the home computer opens it (`open_file`).
+async fn download_chat_file(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    axum::extract::Path((bot, seq, id)): axum::extract::Path<(String, u64, String)>,
+) -> Response {
+    let key = headers.get("x-oxbot-key").and_then(|v| v.to_str().ok());
+    let viewer = match local_viewer(&state, &headers, key, query.get("as").map(String::as_str)) {
+        Ok(viewer) => viewer,
+        Err(refused) => return refused,
+    };
+    let (file, path) = match state.hub.attachment_file(&bot, seq, &id, &viewer) {
+        Ok(found) => found,
+        Err(e) => return (StatusCode::FORBIDDEN, e.to_string()).into_response(),
+    };
+    download_response(&path, media_type(&file.name)).await
+}
+
+/// `GET /download/records/{id}` on this Mac, with the home computer secret
+/// in `X-Oxbot-Key`: a Records file, whole, for the page to download. Only
+/// as the home computer opens it (`open_note`).
+async fn download_record(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<HashMap<String, String>>,
+    axum::extract::Path(id): axum::extract::Path<i64>,
+) -> Response {
+    let key = headers.get("x-oxbot-key").and_then(|v| v.to_str().ok());
+    let viewer = match local_viewer(&state, &headers, key, query.get("as").map(String::as_str)) {
+        Ok(viewer) => viewer,
+        Err(refused) => return refused,
+    };
+    let (note, path) = match state.hub.note_file(&viewer, id) {
+        Ok(found) => found,
+        Err(e) => return (StatusCode::FORBIDDEN, e.to_string()).into_response(),
+    };
+    download_response(&path, media_type(&note.name)).await
+}
+
+/// A file's bytes to download: never shown in place, never cached.
+async fn download_response(path: &std::path::Path, content_type: &'static str) -> Response {
+    match tokio::fs::read(path).await {
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, content_type),
+                (header::CONTENT_DISPOSITION, "attachment"),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(err) => {
+            tracing::warn!(%err, "couldn't read a file to download");
             (StatusCode::NOT_FOUND, "That file isn't there any more.").into_response()
         }
     }
@@ -4001,6 +4067,95 @@ mod tests {
                 "Host: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{}\r\nX-Oxbot-Key: {key}\r\nContent-Length: 1\r\n",
                 port + 1
             ),
+        )
+        .await;
+        assert!(reply.starts_with("HTTP/1.1 403"), "{reply}");
+    }
+
+    #[tokio::test]
+    async fn the_page_downloads_a_record_only_with_the_key() {
+        use oxbot_core::store::{Actor, DayFrom, NewNote, NoteFields};
+        let tmp = tempfile::tempdir().unwrap();
+        let db = tmp.path().join("oxbot.db");
+        let hub = Hub::new(
+            vec![],
+            oxbot_core::Store::open(&db).unwrap(),
+            oxbot_core::HubConfig {
+                enrol_named_viewers: false,
+                ..oxbot_core::HubConfig::new(tmp.path())
+            },
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let state = AppState {
+            port: addr.port(),
+            ..AppState::new(hub, "test-mac")
+        };
+        let jay = state.hub.owner_person_from("Jay", true).unwrap();
+        tokio::spawn(serve(listener, state.clone(), std::future::pending()));
+        // A record, as Records files one.
+        let root = state.hub.notes_root();
+        std::fs::create_dir_all(root.join("2026/Bills")).unwrap();
+        std::fs::write(root.join("2026/Bills/Hydro.pdf"), b"%PDF hydro").unwrap();
+        let id = oxbot_core::Store::open(&db)
+            .unwrap()
+            .add_note(
+                NewNote {
+                    fields: NoteFields {
+                        title: "Hydro".into(),
+                        day: "2026-12-01".into(),
+                        day_from: DayFrom::Upload,
+                        topic: "Bills".into(),
+                        tags: vec![],
+                        people: vec![],
+                        summary: String::new(),
+                    },
+                    file: "2026/Bills/Hydro.pdf".into(),
+                    name: "Hydro.pdf".into(),
+                    kind: "pdf".into(),
+                    size: 10,
+                    private: true,
+                },
+                &Actor::Person(jay.id),
+            )
+            .unwrap()
+            .id;
+        let port = addr.port();
+        let key = state.home_computer_key.clone();
+        let line = format!("GET /download/records/{id}");
+        // With the key: the file, to download.
+        let reply = raw(
+            addr,
+            &line,
+            &format!("Host: 127.0.0.1:{port}\r\nX-Oxbot-Key: {key}\r\n"),
+        )
+        .await;
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+        assert!(
+            reply
+                .to_ascii_lowercase()
+                .contains("content-disposition: attachment"),
+            "{reply}"
+        );
+        assert!(reply.ends_with("%PDF hydro"), "{reply}");
+        // Without it, or from another page: nothing.
+        let reply = raw(addr, &line, &format!("Host: 127.0.0.1:{port}\r\n")).await;
+        assert!(reply.starts_with("HTTP/1.1 401"), "{reply}");
+        let reply = raw(
+            addr,
+            &line,
+            &format!(
+                "Host: 127.0.0.1:{port}\r\nOrigin: http://127.0.0.1:{}\r\nX-Oxbot-Key: {key}\r\n",
+                port + 1
+            ),
+        )
+        .await;
+        assert!(reply.starts_with("HTTP/1.1 403"), "{reply}");
+        // A chat file that isn't there: refused, not found.
+        let reply = raw(
+            addr,
+            "GET /download/files/assistant/1/nope",
+            &format!("Host: 127.0.0.1:{port}\r\nX-Oxbot-Key: {key}\r\n"),
         )
         .await;
         assert!(reply.starts_with("HTTP/1.1 403"), "{reply}");

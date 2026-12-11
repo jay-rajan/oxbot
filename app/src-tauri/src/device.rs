@@ -329,6 +329,26 @@ async fn record_open(
     tauri_plugin_open_record::open(&app, &path)
 }
 
+/// Downloads record `id` from the phone's copy (fetched now if it isn't
+/// here yet): into the Downloads folder on Android, through Save to Files
+/// on an iPhone. Says where it went (`tauri_plugin_open_record::download`).
+#[tauri::command]
+async fn record_download(app: AppHandle, device: State<'_, Arc<Device>>, id: i64) -> Result<String, String> {
+    let dir = data_path(&app, RECORDS_DIR).map_err(|e| format!("{e:#}"))?;
+    let path = if let Some(path) = oxbot_device::records::copy_of(&dir, id) {
+        path
+    } else {
+        let done = sync_records(&app, &device, |_, _| {}).await?;
+        if let Some((_, why)) = done.failed.iter().find(|(f, _)| *f == id) {
+            return Err(format!("That record couldn't be fetched: {why}"));
+        }
+        oxbot_device::records::copy_of(&dir, id).ok_or("That record isn't one this phone keeps.")?
+    };
+    // The copy is kept under the record's own name.
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("record").to_owned();
+    tauri_plugin_open_record::download(&app, &path, &name)
+}
+
 /// The folder chat files fetched whole are kept in: the app's own cache,
 /// which the phone may clear.
 const CHAT_FILES_DIR: &str = "chat-files";
@@ -373,6 +393,15 @@ async fn chat_file(app: AppHandle, device: State<'_, Arc<Device>>, bot: String, 
 async fn chat_file_open(app: AppHandle, device: State<'_, Arc<Device>>, bot: String, seq: u64, id: String, name: String) -> Result<(), String> {
     let path = chat_file_copy(&app, &device, &bot, seq, &id, &name).await?;
     tauri_plugin_open_record::open(&app, &path)
+}
+
+/// Downloads a chat file under its own name `name`: into the Downloads
+/// folder on Android, through Save to Files on an iPhone. Says where it
+/// went (`tauri_plugin_open_record::download`).
+#[tauri::command]
+async fn chat_file_download(app: AppHandle, device: State<'_, Arc<Device>>, bot: String, seq: u64, id: String, name: String) -> Result<String, String> {
+    let path = chat_file_copy(&app, &device, &bot, seq, &id, &name).await?;
+    tauri_plugin_open_record::download(&app, &path, &name)
 }
 
 /// A file the page attached, sent to the home computer over the phone's
@@ -1109,8 +1138,10 @@ pub fn run() -> anyhow::Result<()> {
             device_close,
             records_sync,
             record_open,
+            record_download,
             chat_file,
             chat_file_open,
+            chat_file_download,
             device_upload,
             cloud_offered,
             cloud_send_code,

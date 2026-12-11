@@ -8,7 +8,7 @@ export { cx } from "./cx";
 export { Dialog, DialogForm, DialogFrame } from "./Dialog";
 export { Fab } from "./Fab";
 export { ErrorText, Field, Hint, Input, Select, TextArea } from "./Field";
-export { BackIcon, CheckIcon, ChevronIcon, CloseIcon, MenuIcon, MoreIcon, PlusIcon } from "./icons";
+export { BackIcon, CheckIcon, ChevronIcon, CloseIcon, DownloadIcon, MenuIcon, MoreIcon, PlusIcon } from "./icons";
 export { List, ListRow, Note, Section } from "./List";
 export { Tabs } from "./Tabs";
 export { Toast } from "./Toast";

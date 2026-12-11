@@ -215,6 +215,14 @@ pub fn run() -> anyhow::Result<()> {
                     }
                     tauri::webview::NewWindowResponse::Deny
                 })
+                // The page's Download button saves a file it fetched (a
+                // `blob:` of its own) into Downloads, named as the page
+                // says ("name (1).pdf" beside one already there). Nothing
+                // else downloads.
+                .on_download(|_, event| match event {
+                    tauri::webview::DownloadEvent::Requested { url, .. } => url.scheme() == "blob",
+                    _ => true,
+                })
                 .title("oxbot")
                 .inner_size(1100.0, 760.0)
                 .min_inner_size(420.0, 480.0)

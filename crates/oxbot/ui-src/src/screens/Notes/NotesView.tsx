@@ -2,7 +2,8 @@
 // first, with a search box (title, topic, tags, people, summary, month).
 // One short row each: what it is, its day and who it's about. Open shows
 // it in the device's own app (a phone keeps copies of its records; the
-// home computer opens its own file, or shows it in Finder); tapping the
+// home computer opens its own file, or shows it in Finder); the arrow
+// beside it downloads a copy (Downloads; Save to Files on an iPhone); tapping the
 // row shows and changes what it's filed by. New files come in through the
 // Records chat beside it.
 import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -16,6 +17,7 @@ import { deviceBridge } from "../../web/address";
 import { longDay } from "../Calendar/CalendarView";
 import { HomeMode } from "../Calendar/HomeMode";
 import { addFiles, canAttach, NOTES_BOT, PHONE_FILES } from "../Chat/actions";
+import { DownloadButton, runDownload, useDownloads } from "../Chat/FileChip";
 import { HomeIcon } from "../Sidebar/HomeIcon";
 import { NoteDialog } from "./NoteDialog";
 import "../Calendar/calendar.css";
@@ -92,6 +94,8 @@ export function NotesView() {
     else send({ type: "open_note", id: n.id, reveal: false });
   };
   const canOpen = homeComputer || !!device?.openRecord;
+  // Download beside Open: a phone app made with it, or the home computer.
+  const download = useDownloads().record;
 
   const topics = useMemo(() => topicsOf(notes), [notes]);
   const found = useMemo(() => search(notes, query, topic), [notes, query, topic]);
@@ -198,11 +202,14 @@ export function NotesView() {
                             </span>
                           </span>
                         </button>
-                        {canOpen ? (
+                        {canOpen || download ? (
                           <span className="note-actions">
-                            <Button kind="quiet" size="sm" onClick={() => open(n)}>
-                              Open
-                            </Button>
+                            {canOpen ? (
+                              <Button kind="quiet" size="sm" onClick={() => open(n)}>
+                                Open
+                              </Button>
+                            ) : null}
+                            {download ? <DownloadButton name={n.name} onClick={() => runDownload(download(n.id, n.name), toast)} /> : null}
                             {homeComputer ? (
                               <Button kind="quiet" size="sm" onClick={() => send({ type: "open_note", id: n.id, reveal: true })}>
                                 Finder

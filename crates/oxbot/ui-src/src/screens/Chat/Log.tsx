@@ -12,9 +12,10 @@ import { isLocked, maybeLoadOlder, openReport, sizeText } from "./actions";
 import { type MdNode, md } from "./md";
 import { Board } from "../../components/Board";
 import { PictureViewer } from "./PictureViewer";
+import { DownloadButton, FileChip, runDownload, useDownloads } from "./FileChip";
 import { deviceBridge } from "../../web/address";
 import { doneLine, foldSteps, statusLine } from "./steps";
-import { Button, Chip, vars } from "../../components/ui";
+import { Button, vars } from "../../components/ui";
 
 const LOCK = (
   <svg className="lock" viewBox="0 0 12 12" aria-label="Private" role="img">
@@ -192,7 +193,9 @@ function PageShotCard({ e }: { e: Extract<BotEvent, { kind: "page_shot" }> }) {
 /** A note in Records, as kept then: opens on the home computer, or
  *  shows in Records. */
 function NoteCard({ e, homeComputer }: { e: Extract<BotEvent, { kind: "home_note" }>; homeComputer: boolean }) {
-  const { send, dispatch } = useApp();
+  const { send, dispatch, toast } = useApp();
+  const record = useDownloads().record;
+  const name = e.file.split("/").pop() || e.title;
   const day = new Date(`${e.day}T12:00`).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
   return (
     <div className="note-card">
@@ -204,6 +207,7 @@ function NoteCard({ e, homeComputer }: { e: Extract<BotEvent, { kind: "home_note
       {homeComputer ? (
         <Button kind="quiet" size="sm" onClick={() => send({ type: "open_note", id: e.id, reveal: false })}>Open</Button>
       ) : null}
+      {record ? <DownloadButton name={name} onClick={() => runDownload(record(e.id, name), toast)} /> : null}
       <Button kind="quiet" size="sm" onClick={() => dispatch(local("ui/page", { page: "notes" }))}>All records</Button>
     </div>
   );
@@ -215,9 +219,12 @@ function pictureType(name: string): string {
   return { png: "image/png", gif: "image/gif", webp: "image/webp", heic: "image/heic", heif: "image/heif" }[ext] ?? "image/jpeg";
 }
 
-/** The files sent with a message. On the home computer a click opens one there. */
+/** The files sent with a message. A click opens one (on the home computer,
+ *  or in the phone's own viewer); the arrow beside it downloads a copy. */
 function SentFiles({ e, homeComputer }: { e: Extract<BotEvent, { kind: "user_message" }>; homeComputer: boolean }) {
   const { send, toast } = useApp();
+  const chatFile = useDownloads().chatFile;
+  const download = chatFile ? (f: { id: string; name: string }) => () => runDownload(chatFile(e.bot, e.seq, f.id, f.name), toast) : undefined;
   const photos = e.files.filter((f) => f.thumb);
   // A phone shows a photo full screen: its small picture at once, then the
   // original from the home computer; Save or share hands it to the phone.
@@ -242,15 +249,17 @@ function SentFiles({ e, homeComputer }: { e: Extract<BotEvent, { kind: "user_mes
   return (
     <div className="msg-files">
       {photos.map((f) => (
-        <button
-          key={f.id}
-          type="button"
-          className="msg-photo"
-          title={homeComputer ? `Open ${f.name} on the home computer` : f.name}
-          onClick={homeComputer ? () => send({ type: "open_file", bot: e.bot, seq: e.seq, id: f.id }) : device?.chatFile ? () => showBig(f) : undefined}
-        >
-          <img src={f.thumb} alt={f.name} loading="lazy" />
-        </button>
+        <span key={f.id} className="msg-photo-wrap">
+          <button
+            type="button"
+            className="msg-photo"
+            title={homeComputer ? `Open ${f.name} on the home computer` : f.name}
+            onClick={homeComputer ? () => send({ type: "open_file", bot: e.bot, seq: e.seq, id: f.id }) : device?.chatFile ? () => showBig(f) : undefined}
+          >
+            <img src={f.thumb} alt={f.name} loading="lazy" />
+          </button>
+          {download ? <DownloadButton name={f.name} className="file-dl on-photo" onClick={download(f)} /> : null}
+        </span>
       ))}
       {big ? (
         <PictureViewer
@@ -274,21 +283,27 @@ function SentFiles({ e, homeComputer }: { e: Extract<BotEvent, { kind: "user_mes
           : f.kind === "video"
             ? `Bots can't watch video: ${f.note || "still frames"} sent`
             : f.note || sizeText(f.size);
-        return homeComputer ? (
-          <Chip key={f.id} sub={sub} title="Open it on the home computer" onClick={() => send({ type: "open_file", bot: e.bot, seq: e.seq, id: f.id })}>{f.name}</Chip>
-        ) : (
-          <Chip key={f.id} sub={sub} title="Files open on the home computer">{f.name}</Chip>
-        );
+        // A tap opens it (on the home computer, or in the phone's own
+        // viewer); Download beside it saves a copy.
+        const open = homeComputer
+          ? () => { send({ type: "open_file", bot: e.bot, seq: e.seq, id: f.id }); }
+          : device?.openChatFile
+            ? () => { device.openChatFile?.(e.bot, e.seq, f.id, f.name).catch((err) => toast(String(err), true)); }
+            : undefined;
+        const title = homeComputer ? "Open it on the home computer" : open ? `Open ${f.name}` : "Files open on the home computer";
+        return <FileChip key={f.id} name={f.name} sub={sub} title={title} onOpen={open} onDownload={download?.(f)} />;
       })}
     </div>
   );
 }
 
 /** Files the bot handed over under its reply: a tap opens one in the
- *  phone's own viewer (to save or share), or on the home computer. */
+ *  phone's own viewer (to save or share), or on the home computer; the
+ *  arrow beside it downloads a copy (see `useDownloads`). */
 function BotFiles({ e, homeComputer }: { e: Extract<BotEvent, { kind: "bot_files" }>; homeComputer: boolean }) {
   const { send, toast } = useApp();
   const device = deviceBridge(window);
+  const chatFile = useDownloads().chatFile;
   return (
     <div className="msg-files bot-files">
       {e.files.map((f) => {
@@ -298,14 +313,9 @@ function BotFiles({ e, homeComputer }: { e: Extract<BotEvent, { kind: "bot_files
           : homeComputer
             ? () => { send({ type: "open_file", bot: e.bot, seq: e.seq, id: f.id }); }
             : undefined;
-        const sub = open ? `${sizeText(f.size)} · ${device?.openChatFile ? "Open or save" : "Open"}` : `${sizeText(f.size)} · open it in the Oxbot app`;
-        return (
-          open ? (
-            <Chip key={f.id} sub={sub} title={`Open ${f.name}`} onClick={open}>{f.name}</Chip>
-          ) : (
-            <Chip key={f.id} sub={sub} title={f.name}>{f.name}</Chip>
-          )
-        );
+        const download = chatFile ? () => runDownload(chatFile(e.bot, e.seq, f.id, f.name), toast) : undefined;
+        const sub = open || download ? sizeText(f.size) : `${sizeText(f.size)} · open it in the Oxbot app`;
+        return <FileChip key={f.id} name={f.name} sub={sub} title={open ? `Open ${f.name}` : f.name} onOpen={open} onDownload={download} />;
       })}
     </div>
   );

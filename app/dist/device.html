@@ -229,10 +229,15 @@ function installDevice(homeComputer, person) {
     // fn(done, total) while Records are copied to this phone; returns a stop.
     onRecordsSync: (fn) => { recordsFns.add(fn); return () => recordsFns.delete(fn); },
     openRecord: (id) => T.invoke("record_open", { id }),
+    // The same record downloaded: Android's Downloads folder, an iPhone's
+    // Save to Files. Says where: "downloads", "shared" or "files".
+    downloadRecord: (id) => T.invoke("record_download", { id }),
     // A file sent in a chat, whole: base64, for a photo full screen.
     chatFile: (bot, seq, id, name) => T.invoke("chat_file", { bot, seq, id, name }),
     // The same file in the phone's own viewer (save, share).
     openChatFile: (bot, seq, id, name) => T.invoke("chat_file_open", { bot, seq, id, name }),
+    // The same file downloaded, as downloadRecord.
+    downloadChatFile: (bot, seq, id, name) => T.invoke("chat_file_download", { bot, seq, id, name }),
     // A file attached on the phone, sent over its link; the answer is the
     // home computer's (the attachment, JSON text).
     upload: async (bot, name, file) => {
