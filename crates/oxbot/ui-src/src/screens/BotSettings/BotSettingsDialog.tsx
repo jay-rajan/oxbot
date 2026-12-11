@@ -415,12 +415,12 @@ export const PAGE_STYLES = [
   ["calendar", "Calendar"],
 ] as const;
 const PAGE_STYLE_HINTS: Record<string, string> = {
-  checklist: "A list of things to tick off.",
-  cards: "A list of things, as cards.",
-  plan: "Steps toward a goal, by date.",
-  trail: "Steps toward a goal, day by day.",
-  reader: "Documents to read.",
-  calendar: "A log by day: everything on the page needs a date.",
+  checklist: "Everything on one page with tick boxes: best for to-dos. The bot redoes its page to fit.",
+  cards: "Each list on its own tab, pictures shown big: best for things to choose from. The bot redoes its page to fit.",
+  plan: "Steps toward a goal, with progress and dates. The bot redoes its page to fit.",
+  trail: "Day by day, stops in order: best for trips. The bot redoes its page to fit.",
+  reader: "Pages to read, like stories or notes. The bot redoes its page to fit.",
+  calendar: "A log by day with each day's totals. The bot redoes its page to fit.",
 };
 
 /** How a bot's page shows (`plan` from `plan · plan`); "" when it isn't

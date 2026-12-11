@@ -29,6 +29,40 @@ fn named(layout: &str) -> String {
     if layout == "cards" { "cards".to_owned() } else { format!("a {layout}") }
 }
 
+/// The page's tab name for each style ("Plan" becomes "Checklist").
+fn tab_name(layout: &str) -> &'static str {
+    match layout {
+        "checklist" => "Checklist",
+        "cards" => "Cards",
+        "trail" => "Trail",
+        "reader" => "Reader",
+        "calendar" => "Calendar",
+        _ => "Plan",
+    }
+}
+
+/// Whether a page's name is a generic one oxbot may rename with its style
+/// (a name the person chose, like "Itinerary", is kept).
+fn generic_name(view: Option<&str>) -> bool {
+    view.is_none_or(|v| {
+        ["plan", "list", "checklist", "cards", "trail", "reader", "calendar", "log", "page", "documents"]
+            .contains(&v.trim().to_lowercase().as_str())
+    })
+}
+
+/// What a style looks like, in a few words, for the person and the bot.
+fn looks(layout: &str) -> &'static str {
+    match layout {
+        "checklist" => "everything on one page with tick boxes, open things and the soonest dates first",
+        "cards" => "each list on its own tab, pictures shown big",
+        "plan" => "steps toward a goal, with progress and dates",
+        "trail" => "day by day, stops in order",
+        "reader" => "pages to read",
+        "calendar" => "a log by day, with each day's totals",
+        _ => "",
+    }
+}
+
 /// What the type's tools are, for the bot's note.
 fn tools_of(kind: &str) -> &'static str {
     match kind {
@@ -56,6 +90,34 @@ impl Hub {
         Ok(())
     }
 
+    /// The Page style setting: with AI on, what `viewer` asks the bot, so
+    /// it changes its page and rewrites what's on it to fit the style
+    /// (sent as their message by the caller); without AI (the Family
+    /// Planner), the rows move as they are, and `None`.
+    ///
+    /// # Errors
+    /// As [`Hub::set_page_style`]: not theirs to change, no page, a style
+    /// that doesn't exist, or rows that can't move.
+    pub async fn page_style_request(&self, id: &str, layout: &str, viewer: &Viewer) -> Result<Option<String>, HubError> {
+        let resolved = self.resolve(viewer).into_owned();
+        let bot = self.bot_to_manage(id, &resolved)?;
+        if kind_of_layout(layout).is_none() {
+            return Err(HubError::NotAllowed(format!("There's no page style called {layout}.")));
+        }
+        if bot.view.is_none() && self.page_kind(&bot.id).is_none() {
+            return Err(HubError::NotAllowed(format!("{} has no page.", bot.name)));
+        }
+        if self.ai_off() {
+            self.set_page_style(id, layout, viewer).await?;
+            return Ok(None);
+        }
+        Ok(Some(format!(
+            "Please change your page to {} ({}), and rewrite what's on it so it fits that style.",
+            named(layout),
+            looks(layout)
+        )))
+    }
+
     /// The `page_style` tool, called by `bot` for whoever it's answering
     /// (`asker`): only someone who may manage the bot changes its page.
     pub(super) async fn page_style_tool(&self, bot: &BotId, asker: Option<&crate::id::PersonId>, args: &Value) -> (bool, String) {
@@ -78,9 +140,10 @@ impl Hub {
                 (
                     true,
                     format!(
-                        "Your page is now {}: everything on it moved over. Your {} tools ({}) are yours from the person's next message; \
-                         don't change the page again in this reply.",
+                        "Your page is now {} ({}): everything on it moved over. Tell the person in a few words what it looks like now. \
+                         Your {} tools ({}) are yours from the person's next message; don't change the page again in this reply.",
                         named(&layout),
+                        looks(&layout),
                         if kind == "documents" { "document" } else { kind },
                         tools_of(kind)
                     ),
@@ -103,8 +166,12 @@ impl Hub {
         }
         let done = self.store.restyle_page(bot.id.as_str(), layout).map_err(|e| e.to_string())?;
         tracing::info!(bot = %bot.id, from = %done.from, to = layout, moved = done.moved, "page style changed");
-        let line = format!("Page is now {}.", named(layout));
+        let line = format!("Page is now {}: {}.", named(layout), looks(layout));
         let _ = self.record(&bot.id, EventKind::Note { text: line.clone() });
+        // Its tab follows the style, unless the person named the page.
+        if generic_name(bot.view.as_deref()) {
+            let _ = self.update_bot(&bot.id, |b| b.view = Some(tab_name(layout).to_owned()));
+        }
         self.page_rows_changed(&bot.id);
         if done.kind != done.from_kind {
             let note = format!(
@@ -194,6 +261,25 @@ mod tests {
     }
 
     #[tokio::test]
+        async fn a_named_page_keeps_its_name_and_the_setting_asks_the_bot() {
+        let (_tmp, hub, id, [jay, _, ann]) = study("study-named");
+        hub.update_bot(&id, |b| b.view = Some("Goals".into())).unwrap();
+        let jay = Viewer::person(jay, "Jay", false);
+        hub.set_page_style(id.as_str(), "checklist", &jay).await.unwrap();
+        assert_eq!(hub.bot(id.as_str()).unwrap().view.as_deref(), Some("Goals"), "a name they chose stays");
+
+        // With AI, the setting becomes their request to the bot, which
+        // changes the page and rewrites it to fit; nothing moves yet.
+        let ask = hub.page_style_request(id.as_str(), "plan", &jay).await.unwrap().unwrap();
+        assert!(ask.contains("change your page to a plan") && ask.contains("rewrite"), "{ask}");
+        assert_eq!(hub.page_kind(&id).as_deref(), Some("list"));
+        // Still only for whoever may manage the bot, and only real styles.
+        let ann = Viewer::person(ann, "Ann", false);
+        assert!(hub.page_style_request(id.as_str(), "plan", &ann).await.is_err());
+        assert!(hub.page_style_request(id.as_str(), "poster", &jay).await.is_err());
+    }
+
+#[tokio::test]
     async fn whoever_may_manage_the_bot_changes_its_page_style() {
         let (_tmp, hub, id, [jay, sam, ann]) = study("study-settings");
         let ann = Viewer::person(ann, "Ann", false);
@@ -209,7 +295,11 @@ mod tests {
             items.iter().map(|i| (i.title.as_str(), i.status.as_str())).collect::<Vec<_>>(),
             [("Fractions", "done"), ("Decimals", "todo")]
         );
-        assert_eq!(notes(&hub, &id), ["Page is now a checklist."]);
+        assert_eq!(
+            notes(&hub, &id),
+            ["Page is now a checklist: everything on one page with tick boxes, open things and the soonest dates first."]
+        );
+        assert_eq!(hub.bot(id.as_str()).unwrap().view.as_deref(), Some("Checklist"), "its tab follows the style");
         let mut changed = false;
         while let Ok(msg) = updates.try_recv() {
             changed |= matches!(msg, ServerMsg::BotViewChanged { ref bot } if bot == id.as_str());
@@ -226,7 +316,10 @@ mod tests {
         assert_eq!(notes(&hub, &id).len(), 1);
         hub.set_page_style(id.as_str(), "cards", &jay).await.unwrap();
         assert!(!Hub::page_style_pending(&id), "the same type: the tools stay");
-        assert_eq!(notes(&hub, &id).last().map(String::as_str), Some("Page is now cards."));
+        assert_eq!(
+            notes(&hub, &id).last().map(String::as_str),
+            Some("Page is now cards: each list on its own tab, pictures shown big.")
+        );
         let err = hub.set_page_style(id.as_str(), "poster", &jay).await.unwrap_err();
         assert!(err.shown().contains("checklist, cards"), "{}", err.shown());
     }

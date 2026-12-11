@@ -1799,7 +1799,21 @@ async fn handle_bot_settings(msg: ClientMsg, state: &AppState, viewer: &Viewer) 
         ClientMsg::SetBotInstructions { bot, instructions } => {
             hub.set_instructions(&bot, &instructions, viewer).await
         }
-        ClientMsg::SetPageStyle { bot, layout } => hub.set_page_style(&bot, &layout, viewer).await,
+        // The bot does it (and rewrites its page to fit), as the person's
+        // message; without AI the rows just move.
+        ClientMsg::SetPageStyle { bot, layout } => match hub.page_style_request(&bot, &layout, viewer).await {
+            Ok(Some(text)) => {
+                let (hub, viewer) = (Arc::clone(hub), viewer.clone());
+                tokio::spawn(async move {
+                    if let Err(err) = hub.send_with_notes(&bot, &text, &[], &[], &[], &viewer).await {
+                        tracing::warn!(%err, "couldn't ask the bot to change its page style");
+                    }
+                });
+                Ok(())
+            }
+            Ok(None) => Ok(()),
+            Err(e) => Err(e),
+        },
         ClientMsg::DeleteBot { bot } => hub.delete_bot(&bot, viewer).await,
         _ => Ok(()),
     })
