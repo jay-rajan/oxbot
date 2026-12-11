@@ -786,6 +786,7 @@ export class Adapter {
       this.refs.clear();
       if (here && !here.isClosed()) {
         this.signInPages = [here];
+        this.signInWaysTried = new Set();
         this.signInUrl = here.url();
         this.signInStart = params.url;
         if (!here.oxbotSignInWatch) {
@@ -799,6 +800,7 @@ export class Adapter {
         return true;
       }
       const page = await this.runtime.newPage();
+      this.signInWaysTried = new Set();
       // (track counts it as a sign-in page already, as paused.)
       this.track(page);
       if (!this.signInPages.includes(page)) this.signInPages.push(page);
@@ -822,8 +824,8 @@ export class Adapter {
     // on it to answer: its boxes, choices, main button and heading. Else
     // the screen as it is, to tap on.
     if (method === "signin_frame") {
+      const step = await toSignInForm(this, this.signInPage(), await signInStep(this.signInPage()));
       const page = this.signInPage();
-      const step = await signInStep(page);
       if (params.full) {
         const shot = await fullShot(page, step.button?.id);
         return { ...shot, url: page.url(), full: true, ...stepOut(step) };
@@ -845,8 +847,8 @@ export class Adapter {
       const page = this.signInPage();
       const settle = Number(params.settle_ms) || 0;
       if (settle > 0) await page.waitForLoadState("networkidle", { timeout: settle }).catch(() => {});
-      const step = await signInStep(page);
-      return { url: page.url(), ...stepOut(step) };
+      const step = await toSignInForm(this, page, await signInStep(page));
+      return { url: this.signInPage().url(), ...stepOut(step) };
     }
     if (method === "signin_last_url") return this.signInUrl ?? null;
     if (method === "signin_input") {
@@ -1329,9 +1331,65 @@ export async function signInStep(page) {
     // The frame with the form names it; else the page's own.
     if (found.heading && (!heading || (f > 0 && found.fields.length))) heading = found.heading;
   }
+  // Not a sign-in page yet (a site's home page): none of its boxes or
+  // buttons are asked for ("Choose a product" isn't signing in). Only its
+  // way to the sign-in form, its own Sign in link, is offered.
+  const asks = fields.some((x) => !x.loose && x.kind !== "remember") || choices.some((x) => !x.loose);
+  if (!asks) {
+    const way = await signInWay(page);
+    return { fields: [], choices: way ? [way] : [], button: null, heading, notYet: true };
+  }
   // Known boxes first when there are too many; then page order again.
   const kept = new Set([...fields.filter((x) => !x.loose), ...fields.filter((x) => x.loose)].slice(0, 8));
-  return { fields: fields.filter((x) => kept.has(x)), choices: choices.slice(0, 8), button, heading };
+  // Only the buttons that get the sign-in done (Send code, Text me, Next),
+  // never the page's others.
+  return { fields: fields.filter((x) => kept.has(x)), choices: choices.filter((x) => !x.loose).slice(0, 8), button, heading };
+}
+
+// The page's own way to its sign-in form: a visible link or button named
+// Sign in, Log in or the like (an exact name first), as a choice.
+const SIGN_IN_WAY = /^(client |member |customer )?(sign[\s-]?in|log[\s-]?in|login|sign in \/ register|sign in or register|my account)$/i;
+async function signInWay(page) {
+  const found = await page
+    .evaluate((source) => {
+      const way = new RegExp(source, "i");
+      const shown = (el) => {
+        const r = el.getBoundingClientRect();
+        const st = getComputedStyle(el);
+        return r.width > 4 && r.height > 4 && st.visibility !== "hidden" && st.display !== "none";
+      };
+      const name = (el) => (el.getAttribute("aria-label") || el.innerText || el.value || "").replace(/\s+/g, " ").trim();
+      const all = [...document.querySelectorAll('a, button, [role="button"], [role="link"], input[type="button"], input[type="submit"]')]
+        .filter((el) => shown(el) && way.test(name(el)));
+      const el = all.find((x) => /^(sign[\s-]?in|log[\s-]?in|login)$/i.test(name(x))) || all[0];
+      if (!el) return null;
+      el.dataset.oxbotField = "9001";
+      return name(el);
+    }, SIGN_IN_WAY.source)
+    .catch(() => null);
+  return found ? { id: "0:9001", kind: "button", label: found, group: "", checked: false, loose: false } : null;
+}
+
+// A page that isn't the sign-in form yet: its Sign in link pressed once (a
+// page is tried once, so a menu it opens stays for the person), and what
+// it then shows.
+async function toSignInForm(adapter, page, step) {
+  const way = step.notYet && step.choices[0];
+  adapter.signInWaysTried ??= new Set();
+  if (!way || adapter.signInWaysTried.has(page.url())) return step;
+  adapter.signInWaysTried.add(page.url());
+  const pages = page.context().pages().length;
+  await pressField(page, way.id).catch(() => {});
+  await page.waitForLoadState("domcontentloaded", { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+  // A sign-in that opened in a new tab: that one is the sign-in page now.
+  const now = page.context().pages();
+  const next = now.length > pages ? now.at(-1) : page;
+  if (next !== page) {
+    await next.waitForLoadState("domcontentloaded", { timeout: 8000 }).catch(() => {});
+    if (!adapter.signInPages.includes(next)) adapter.signInPages.push(next);
+  }
+  return signInStep(next);
 }
 
 // The sign-in boxes alone (see signInStep).

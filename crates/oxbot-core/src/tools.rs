@@ -1051,7 +1051,7 @@ fn plan_schemas() -> Vec<Value> {
 fn task_schemas() -> Vec<Value> {
     let steps = json!({
         "type": "array",
-        "description": "The steps in order, 3 to 9.",
+        "description": "The steps in order, 3 to 9, one thing each, leading to the outcome: for a task done for the person, the action (act) near the end and a check after it. Signing in is a step of its own.",
         "items": {
             "type": "object",
             "properties": {

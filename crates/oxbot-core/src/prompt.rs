@@ -276,9 +276,11 @@ const TASK_RULES: &str = "\n\
          \"start again\") or for a different task, call start_task with fresh: true and a new plan \
          from step 1, and begin at the start (the site's first page), not where the old plan was. \
          If they ask you to stop, call step_failed with why and stop.\n\
-         - A task in someone's account on a site (a claim, an order, a booking): make the plan's \
-         first step signing in, and call request_sign_in for the site there even if it was signed \
-         in before. oxbot checks the site itself and asks the person only if it's needed.\n";
+         - A task in someone's account on a site (a claim, an order, a booking): plan it toward \
+         doing it for them. Step 1 signs in (call request_sign_in for the site there, even if it \
+         was signed in before: oxbot checks the site and asks the person only if needed); the \
+         steps after it get to the form and fill it in; then the action itself (act: submit, \
+         send, book, buy), which asks the person first; last, check it went through.\n";
 
 /// Planning before browsing, with task plans on.
 const TASK_FIRST: &str = "- Before your first web visit in a task, plan it with start_task: the person sees \

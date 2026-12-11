@@ -811,7 +811,7 @@ test(
 );
 
 test(
-  "an ordinary page's lone box isn't a code box when the page doesn't talk of one: it's a loose box",
+  "an ordinary page's lone box isn't a code box when the page doesn't talk of one: nothing is asked",
   { skip: !bundle, timeout: 60000 },
   async (t) => {
     const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-plain-"));
@@ -831,15 +831,13 @@ test(
     });
     await adapter.admin("open_window", { url: `http://127.0.0.1:${server.address().port}/` });
     const step = await adapter.admin("signin_state", {});
-    assert.deepEqual(
-      step.fields.map((f) => [f.kind, f.label, f.loose]),
-      [["text", "Nickname", true]],
-    );
+    assert.deepEqual(step.fields, []);
+    assert.deepEqual(step.choices, []);
   },
 );
 
 test(
-  "every box is offered, known ones apart from loose ones; a box tapped in the picture joins the form",
+  "a sign-in built from divs is found; a page that isn't a sign-in asks for nothing but its Sign in link, pressed once",
   { skip: !bundle, timeout: 90000 },
   async (t) => {
     const root = await mkdtemp(resolve(tmpdir(), "oxbot-signin-every-"));
@@ -849,10 +847,12 @@ test(
         <div role="textbox" contenteditable="true" aria-label="Email address" style="border:1px solid;min-height:24px"></div>
         <div role="radiogroup" aria-label="Send my code by"><div role="radio" aria-checked="false" tabindex="0">Text me</div><div role="radio" aria-checked="false" tabindex="0">Call me</div></div>
         <button onclick="document.title='sent'">Continue</button>`,
-      // An account page: a box and buttons oxbot can't name, a chat box, a search.
-      "/account": `<!doctype html><title>Account</title><header><input placeholder="Policy lookup" style="width:200px;height:30px"></header>
-        <h1>Your policies</h1><label>Nickname <input class="nick"></label><button>View policy</button>
-        <input type="search" placeholder="Search"><textarea placeholder="Type a message to chat"></textarea>`,
+      // A site's home page: a product picker and buttons that aren't signing in.
+      "/home": `<!doctype html><title>Insurance</title><header><a href="/login">Sign In</a></header>
+        <h1>Each moment insured</h1><select><option>Choose a product</option></select><button>Get a quote</button>
+        <button>File a claim</button>`,
+      "/login": `<!doctype html><title>Sign in</title><h1>Sign in</h1><form><label>Username <input name="username"></label>
+        <label>Password <input type="password" name="password"></label><button>Sign in</button></form>`,
     };
     const server = createServer((req, res) => {
       res.setHeader("Content-Type", "text/html; charset=utf-8");
@@ -890,25 +890,16 @@ test(
     assert.equal(await page.locator('[role="textbox"]').innerText(), "me@example.com");
     await adapter.admin("close_window", {});
 
-    await adapter.admin("open_window", { url: `${base}/account` });
+    // Not a sign-in page: none of its boxes or buttons; its Sign in link is
+    // pressed once, and the sign-in form is the step.
+    await adapter.admin("open_window", { url: `${base}/home` });
     step = await adapter.admin("signin_frame", { full: true });
-    // The nickname box is offered, but loose; no search, chat or header box.
+    assert.equal(new URL(step.url).pathname, "/login");
     assert.deepEqual(
-      step.fields.map((f) => [f.kind, f.label, f.loose]),
-      [["text", "Nickname", true]],
+      step.fields.map((f) => f.kind),
+      ["username", "password"],
     );
-    assert.ok(step.choices.every((c) => c.loose), "an account page's buttons are loose");
-    // A tap on the header box in the picture: it has focus, so it joins.
-    const at = await adapter.signInPage().locator("header input").boundingBox();
-    await adapter.admin("signin_input", { input: { kind: "tap_page", x: Math.round(at.x + 20), y: Math.round(at.y + 10) } });
-    step = await adapter.admin("signin_state", {});
-    assert.deepEqual(
-      step.fields.map((f) => [f.label, f.loose]),
-      [
-        ["Policy lookup", true],
-        ["Nickname", true],
-      ],
-    );
+    assert.ok(!step.choices.some((c) => /quote|claim|product/i.test(c.label)), "only what signs in");
   },
 );
 

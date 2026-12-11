@@ -70,6 +70,45 @@ fn clip(text: &str, max: usize) -> String {
     one_line.chars().take(max).collect()
 }
 
+/// What's wrong with a plan's shape, if anything: signing in is a step of
+/// its own, and a task that changes something outside is more than that
+/// one step (the person follows it on the card, and each step is checked).
+fn plan_problem(steps: &[TaskStep]) -> Option<String> {
+    const EXAMPLE: &str = "For example: 1 do \"Sign in to the insurer's site\", 2 do \"Open the claim \
+        form\", 3 do \"Fill in the claim\", 4 act \"Submit the claim\", 5 check \"See the confirmation\".";
+    let signs_in = |t: &str| {
+        let t = t.to_ascii_lowercase();
+        ["sign in", "sign-in", "signin", "log in", "login", "log-in"].iter().any(|w| t.contains(w))
+    };
+    let joined = |t: &str| {
+        let t = t.to_ascii_lowercase();
+        [" and ", ", then ", " then "].iter().any(|w| t.contains(w))
+    };
+    if let Some(step) = steps.iter().find(|s| signs_in(&s.text) && joined(&s.text)) {
+        return Some(format!(
+            "Make signing in its own step: \"{}\" does more than that. {EXAMPLE}",
+            step.text
+        ));
+    }
+    let acts = steps.iter().any(|s| s.kind == StepKind::Act);
+    // The plan leads to the action: after the last act, only checking it.
+    if let Some(last) = steps.iter().rposition(|s| s.kind == StepKind::Act)
+        && steps[last + 1..].iter().any(|s| s.kind != StepKind::Check)
+    {
+        return Some(format!(
+            "Plan toward the action you take for the person (act): every step gets there, and \
+             after it comes only checking it went through (check). {EXAMPLE}"
+        ));
+    }
+    if acts && steps.len() < 3 {
+        return Some(format!(
+            "A task that submits, sends, books or buys needs its steps, one thing each: getting \
+             there, filling it in, the action, and checking it went through. {EXAMPLE}"
+        ));
+    }
+    None
+}
+
 fn kind_of(text: &str) -> Option<StepKind> {
     match text.trim().to_ascii_lowercase().as_str() {
         "do" => Some(StepKind::Do),
@@ -330,6 +369,9 @@ impl Hub {
         let mut steps = read_steps(args, 1)?;
         if steps.len() > MAX_STEPS {
             return Err(format!("Plan at most {MAX_STEPS} steps; group small ones."));
+        }
+        if let Some(problem) = plan_problem(&steps) {
+            return Err(problem);
         }
         // The person asked to start over, or for something else: the open
         // task stops and this one replaces it.
