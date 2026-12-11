@@ -125,7 +125,7 @@ impl Hub {
             return (false, "unknown bot".to_owned());
         };
         let Some(asker) = asker else {
-            return (false, "Only when a person asks you to in the chat; nothing was changed.".to_owned());
+            return (false, "Only while you answer a person in the chat; nothing was changed.".to_owned());
         };
         let viewer = self.person_viewer(Some(asker));
         if !b.manageable_by(&self.resolve(&viewer)) {
