@@ -1,9 +1,9 @@
 // The List page: one way to draw every list-like page, whatever layout the
 // home names it (checklist, cards or plan, from a home old or new). It
 // adapts to what's on it, so nobody picks a style: a progress line when
-// things can be ticked, to-dos grouped under their dates (Today, Mon,
-// Dec 14, Next week, Undated last) with what's done folded away at the
-// foot of each group, big cards when items have pictures, and tabs only
+// things can be ticked, to-dos in date order (each row with its date,
+// undated last) with what's done folded away at the foot, big cards when
+// items have pictures, and tabs only
 // when the home gives several lists. A trip (trail), a tracker
 // (calendar) and a reader keep their own pages.
 
@@ -103,35 +103,20 @@ function rowOf(item: Item, day?: string): Row {
   return { item };
 }
 
-/** The heading a dated open row goes under, and whether it's late. */
-function headingOf(day: string, today: string, late: boolean): { key: string; title: string; dated: boolean; late?: boolean } {
-  const n = daysBetween(today, day);
-  if (n < 0) return late ? { key: "0late", title: "Overdue", dated: true, late: true } : { key: "0earlier", title: "Earlier", dated: true };
-  if (n <= 6) return { key: `1${day}`, title: shortWhen(day, today), dated: false };
-  if (n <= 13) return { key: "2next", title: "Next week", dated: true };
-  const d = fromYmd(day);
-  const month = MONTHS[d.getMonth()] ?? "";
-  return { key: `3${day.slice(0, 7)}`, title: day.slice(0, 4) === today.slice(0, 4) ? month : `${month} ${d.getFullYear()}`, dated: true };
-}
-
 const byDate = (a: Row, b: Row) => (a.day ?? "").localeCompare(b.day ?? "") || (a.clock ?? "").localeCompare(b.clock ?? "");
 
-/** Rows as a group: open ones under their dates (soonest first, undated
- *  last, in the order given), ticked ones apart. */
+/** Rows as a group: one chronological list of what's open (soonest first,
+ *  each row with its date; undated last, in the order given), ticked ones
+ *  apart. No date headings (Dec 11: the owner wants a plain list). */
 export function groupOf(rows: Row[], today: string, head: Omit<Group, "buckets" | "done" | "cards"> = {}): Group {
   const done = rows.filter((r) => r.item.check && r.item.done);
   const open = rows.filter((r) => !(r.item.check && r.item.done));
   const dated = open.filter((r) => r.day).sort(byDate);
   const undated = open.filter((r) => !r.day);
-  const buckets: (Bucket & { key: string })[] = [];
-  for (const r of dated) {
-    const h = headingOf(r.day as string, today, !!r.item.check);
-    const b = buckets.find((x) => x.key === h.key);
-    if (b) b.rows.push(r);
-    else buckets.push({ key: h.key, title: h.title, dated: h.dated, ...(h.late ? { late: true } : {}), rows: [r] });
-  }
-  buckets.sort((a, b) => a.key.localeCompare(b.key));
-  if (undated.length) buckets.push({ key: "9", ...(buckets.length ? { title: "Undated" } : {}), dated: false, rows: undated });
+  const late = dated.some((r) => !!r.item.check && daysBetween(today, r.day as string) < 0);
+  const buckets: (Bucket & { key: string })[] = open.length
+    ? [{ key: "all", dated: true, ...(late ? { late: true } : {}), rows: [...dated, ...undated] }]
+    : [];
   return {
     ...head,
     buckets: buckets.map(({ key: _, ...b }) => b),

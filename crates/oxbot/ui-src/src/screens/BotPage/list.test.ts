@@ -13,19 +13,17 @@ describe("the List page", () => {
     expect(readPage('{"layout":"list","sections":[]}')?.layout).toBe("list");
   });
 
-  it("merges a study plan's dates into one to-do list under date headings, done ones apart", () => {
+  it("makes a study plan one chronological to-do list, each row with its date, done ones apart", () => {
     const m = listModel(mathStudy, TODAY);
     expect(m.tabs.map((t) => t.label)).toEqual(["Plan", "Resources"]);
     expect(m.tabs[0]?.groups).toHaveLength(1);
-    expect(titles(m)).toEqual(["Overdue", "Today", "Tomorrow", "Mon, Dec 14", "Next week", "January 2027"]);
-    expect(ids(m)).toEqual([["s2"], ["s3"], ["s4"], ["s5"], ["s6"], ["s7"]]);
-    const buckets = m.tabs[0]?.groups[0]?.buckets ?? [];
-    expect(buckets[0]?.late).toBe(true);
-    // A day's heading says the day; the row says its time. A heading for
-    // several days has each row say its date.
-    expect(buckets[1]?.dated).toBe(false);
-    expect(buckets[1]?.rows[0]?.clock).toBe("4:00 PM");
-    expect(buckets[4]?.dated).toBe(true);
+    // No date headings: one list, soonest first.
+    expect(titles(m)).toEqual([undefined]);
+    expect(ids(m)).toEqual([["s2", "s3", "s4", "s5", "s6", "s7"]]);
+    const bucket = m.tabs[0]?.groups[0]?.buckets[0];
+    expect(bucket?.dated).toBe(true);
+    expect(bucket?.late).toBe(true);
+    expect(bucket?.rows[1]?.clock).toBe("4:00 PM");
     expect(m.tabs[0]?.groups[0]?.done.map((r) => r.item.id)).toEqual(["s1"]);
     expect(m.progress).toEqual({ done: 1, total: 7 });
     // Added by hand on the plan: today; on its list: that list.
@@ -34,12 +32,12 @@ describe("the List page", () => {
     expect(m.tabs[1]?.groups[0]?.buckets[0]?.rows).toHaveLength(2);
   });
 
-  it("files claims as to-dos by date, undated last", () => {
+  it("files claims as to-dos in date order, undated last", () => {
     const m = listModel(claims, TODAY);
     expect(m.tabs.map((t) => t.label)).toEqual(["List"]);
-    expect(titles(m)).toEqual(["Overdue", "Today", "Thu, Dec 17", "Undated"]);
-    expect(ids(m)).toEqual([["c1"], ["c2"], ["c3"], ["c5"]]);
-    expect(m.tabs[0]?.groups[0]?.buckets[2]?.rows[0]?.clock).toBe("9:00 AM");
+    expect(titles(m)).toEqual([undefined]);
+    expect(ids(m)).toEqual([["c1", "c2", "c3", "c5"]]);
+    expect(m.tabs[0]?.groups[0]?.buckets[0]?.rows[2]?.clock).toBe("9:00 AM");
     expect(m.tabs[0]?.groups[0]?.done.map((r) => r.item.id)).toEqual(["c4"]);
     expect(m.tabs[0]?.where).toEqual({});
   });
