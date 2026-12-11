@@ -436,6 +436,7 @@ function SignInSteps({
   const id = s.id;
   const [big, setBig] = useState(false);
   const [onPage, setOnPage] = useState(false);
+  const [showPage, setShowPage] = useState(false);
   // After an answer: "Checking the page…" until the step changes (or 10 s).
   const [sent, setSent] = useState<string | null>(null);
   const key = stepKey(step);
@@ -485,23 +486,6 @@ function SignInSteps({
             <div className="signin-heading">{step.heading || `Sign in to ${site}`}</div>
             <div className="where">{step.url}</div>
           </div>
-          <button
-            type="button"
-            className={cx("signin-snap", big && "big", taps && "taps")}
-            aria-label={taps ? `The page on ${site}: tap a box or button in it to use it` : big ? "Show the page smaller" : "Show the whole page larger"}
-            aria-expanded={taps ? undefined : big}
-            onClick={tapPicture}
-          >
-            <img src={`data:image/jpeg;base64,${step.image}`} alt={`The page on ${site} as it looks now`} draggable={false} />
-          </button>
-          {taps ? (
-            <div className="signin-snap-bar">
-              <span>Tap a box or button in the picture to use it.</span>
-              <button type="button" className="linkish" onClick={() => setBig((b) => !b)} aria-expanded={big}>
-                {big ? "Smaller" : "Larger"}
-              </button>
-            </div>
-          ) : null}
           {sent !== null ? (
             <div className="signin-opening" role="status">
               <span className="signin-spin" aria-hidden="true" />
@@ -515,6 +499,27 @@ function SignInSteps({
               Nothing to fill in here: looking at the page…
             </div>
           )}
+          {/* The page itself, folded away: what signing in needs is above. */}
+          <details className="signin-page-fold" open={showPage} onToggle={(e) => setShowPage((e.target as HTMLDetailsElement).open)}>
+            <summary>See the page</summary>
+            <button
+              type="button"
+              className={cx("signin-snap", big && "big", taps && "taps")}
+              aria-label={taps ? `The page on ${site}: tap a box or button in it to use it` : big ? "Show the page smaller" : "Show the whole page larger"}
+              aria-expanded={taps ? undefined : big}
+              onClick={tapPicture}
+            >
+              <img src={`data:image/jpeg;base64,${step.image}`} alt={`The page on ${site} as it looks now`} draggable={false} />
+            </button>
+            {taps ? (
+              <div className="signin-snap-bar">
+                <span>Tap a box or button in the picture to use it.</span>
+                <button type="button" className="linkish" onClick={() => setBig((b) => !b)} aria-expanded={big}>
+                  {big ? "Smaller" : "Larger"}
+                </button>
+              </div>
+            ) : null}
+          </details>
         </>
       ) : (
         <div className="signin-opening" role="status">
@@ -707,7 +712,9 @@ export function Cards() {
   function signInCard(s: CardSignIn) {
     if (steps && s.window_open)
       return (
-        <Card className="signin" key={`s:${s.id}`} title={`${botName(s.bot)} needs you to sign in to ${s.site}${s.before ? ` before ${s.before}` : ""}`}>
+        // Signing in takes the whole screen: on a phone the card's form
+        // and the page don't fit beside the chat.
+        <Card className="signin full" key={`s:${s.id}`} title={`${botName(s.bot)} needs you to sign in to ${s.site}${s.before ? ` before ${s.before}` : ""}`}>
           <SignInSteps s={s} step={cards.signInSteps[s.id]} live={cards.signInFrames[s.id]} taps={taps} send={send} />
           <div className="btn-row btns">
             <Btn label="Cancel" kind="secondary" onClick={() => send({ type: "cancel_sign_in", id: s.id })} />

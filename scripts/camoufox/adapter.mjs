@@ -1173,7 +1173,7 @@ export async function signInStep(page) {
           if (type === "password") return "password";
           if (type === "checkbox") return /remember|keep me|stay signed|signed in|trust this|don.t ask again/.test(w + " " + (el.closest("label")?.innerText || "").toLowerCase()) ? "remember" : null;
           if (!TEXT.includes(type)) return null;
-          if (/postal|zip|promo|coupon|discount|gift|area code|country code/.test(w)) return null;
+          if (/postal|zip|promo|coupon|discount|gift|voucher|referral|donat|amount|area code|country code|flight|booking|tracking/.test(w)) return null;
           if (/one-time-code|one time|otp|verification|verify|captcha|security code|\bpin\b|passcode|\bcode\b|\btoken\b|\bmfa\b|2fa|authenticat/.test(w)) return "code";
           if (el.getAttribute("autocomplete") === "one-time-code") return "code";
           if (type === "email" || /user|email|e-mail|login|phone|mobile|account|identifier/.test(w)) return "username";
@@ -1334,41 +1334,71 @@ export async function signInStep(page) {
   // Not a sign-in page yet (a site's home page): none of its boxes or
   // buttons are asked for ("Choose a product" isn't signing in). Only its
   // way to the sign-in form, its own Sign in link, is offered.
-  // With no box to fill, a button is a sign-in step only if it sends or
-  // checks a code ("Text me", "Email me a code"), not "Book a call".
-  const sends = (x) => x.kind === "radio" || /\b(text|sms|e-?mail|code|verif\w*|send|call me|phone me)\b/i.test(x.label);
-  const asks = fields.some((x) => !x.loose && x.kind !== "remember") || choices.some((x) => !x.loose && sends(x));
-  if (!asks) {
+  // Only what signing in needs. A box is asked for only if it's a sign-in
+  // box (never a loose one), and a sign-up or newsletter form isn't a
+  // sign-in. A choice is a way to sign in or to get a code, never the
+  // page's others (a province, "Get the app", "Book a call").
+  const SIGNUP = /\b(sign[\s-]?up|register|create (an |your )?account|get started|subscribe|newsletter|join (now|free|us)|start (your )?free)\b/i;
+  const SIGNIN = /\b(sign[\s-]?(in|on)|log[\s-]?(in|on)|login)\b/i;
+  const SENDS = /\b(text|sms|e-?mail|call|phone)\s+(me|my|it)\b|\b(send|get|resend|email|text|receive)\b[^.]{0,24}\b(code|passcode)\b|\bverif(y|ication)\b|one[- ]time|passcode|authenticat|\bvia (text|sms|e-?mail|phone|call)\b|another way|different (way|method)|\b(have|enter|use|got) (a |the |my )?(code|passcode)\b/i;
+  const DELIVERY = /\b(text|sms|e-?mail|call|phone|voice|authenticator|app)\b/i;
+  const WAY = /sign|log|pass(key|code|word)|code|\btext\b|sms|e-?mail|call|phone|google|apple|facebook|microsoft|continue|next|send|verif|authent|another|different|remember/i;
+  let asked = fields.filter((x) => !x.loose);
+  const password = asked.some((x) => x.kind === "password");
+  if (!password && button && SIGNUP.test(button.label) && !SIGNIN.test(button.label)) {
+    asked = asked.filter((x) => x.kind === "code");
+    button = null;
+  }
+  const boxes = asked.some((x) => x.kind !== "remember");
+  const kept = choices.filter((x) => {
+    if (x.loose || (SIGNUP.test(x.label) && !SIGNIN.test(x.label))) return false;
+    if (x.kind === "radio") return boxes || DELIVERY.test(x.label) || DELIVERY.test(x.group);
+    return boxes ? WAY.test(x.label) && !/^(info|visibility|show|hide|help|get the app)$/i.test(x.label) : SENDS.test(x.label);
+  });
+  if (!boxes && !kept.length) {
     const way = await signInWay(page);
     return { fields: [], choices: way ? [way] : [], button: null, heading, notYet: true };
   }
-  // Known boxes first when there are too many; then page order again.
-  const kept = new Set([...fields.filter((x) => !x.loose), ...fields.filter((x) => x.loose)].slice(0, 8));
-  // Only the buttons that get the sign-in done (Send code, Text me, Next),
-  // never the page's others.
-  return { fields: fields.filter((x) => kept.has(x)), choices: choices.filter((x) => !x.loose).slice(0, 8), button, heading };
+  return { fields: asked.slice(0, 8), choices: kept.slice(0, 8), button, heading };
 }
 
-// The page's own way to its sign-in form: a visible link or button named
-// Sign in, Log in or the like (an exact name first), as a choice.
-const SIGN_IN_WAY = /^(client |member |customer )?(sign[\s-]?in|log[\s-]?in|login|sign in \/ register|sign in or register|my account)$/i;
+// The page's own way to its sign-in form: the visible link or button that
+// best reads as signing in ("Sign In", "Sign on to Online Banking", "Log In /
+// Account", "Login My TELUS"), never signing up or out, as a choice.
 async function signInWay(page) {
   const found = await page
-    .evaluate((source) => {
-      const way = new RegExp(source, "i");
+    .evaluate(() => {
+      const SIGN = /\b(sign[\s-]?(in|on)|log[\s-]?(in|on)|login|logon)\b/i;
+      const NOT = /\b(sign[\s-]?out|log[\s-]?out|forgot|trouble|reset|with (google|apple|facebook|microsoft)|signed)\b/i;
+      const HREF = /sign-?in|log-?in|signon|logon|\/auth|my-?account|youraccount|\/account\b/i;
       const shown = (el) => {
         const r = el.getBoundingClientRect();
         const st = getComputedStyle(el);
         return r.width > 4 && r.height > 4 && st.visibility !== "hidden" && st.display !== "none";
       };
-      const name = (el) => (el.getAttribute("aria-label") || el.innerText || el.value || "").replace(/\s+/g, " ").trim();
-      const all = [...document.querySelectorAll('a, button, [role="button"], [role="link"], input[type="button"], input[type="submit"]')]
-        .filter((el) => shown(el) && way.test(name(el)));
-      const el = all.find((x) => /^(sign[\s-]?in|log[\s-]?in|login)$/i.test(name(x))) || all[0];
-      if (!el) return null;
-      el.dataset.oxbotField = "9001";
-      return name(el);
-    }, SIGN_IN_WAY.source)
+      const tidy = (t) => (t || "").replace(/\s+/g, " ").trim();
+      let best = null;
+      for (const el of document.querySelectorAll('a, button, [role="button"], [role="link"], input[type="button"], input[type="submit"]')) {
+        if (!shown(el)) continue;
+        const text = tidy(el.innerText || el.value);
+        const names = [text, tidy(el.getAttribute("aria-label")), tidy(el.getAttribute("title"))].filter(Boolean);
+        if (!names.length || names.some((n) => NOT.test(n))) continue;
+        const href = el.getAttribute("href") || "";
+        let score = 0;
+        if (names.some((n) => SIGN.test(n))) score = 10;
+        else if (HREF.test(href) && names.some((n) => /\bmy\b|account/i.test(n))) score = 4;
+        else continue;
+        if (names.some((n) => /^(sign[\s-]?in|log[\s-]?in|login|sign on)$/i.test(n))) score += 5;
+        if (text && text.length <= 30) score += 2;
+        if (HREF.test(href)) score += 1;
+        if (el.getBoundingClientRect().top < 220) score += 2;
+        if (names.some((n) => /^(register|sign[\s-]?up)/i.test(n))) score -= 6;
+        if (!best || score > best.score) best = { el, score, label: text && text.length <= 40 ? text : names.find((n) => n.length <= 60) || text.slice(0, 40) };
+      }
+      if (!best) return null;
+      best.el.dataset.oxbotField = "9001";
+      return best.label;
+    })
     .catch(() => null);
   return found ? { id: "0:9001", kind: "button", label: found, group: "", checked: false, loose: false } : null;
 }
@@ -1437,13 +1467,25 @@ async function shownLinks(page, before) {
       const els = [...document.querySelectorAll('a, button, [role="button"], [role="link"], [role="menuitem"]')].filter((el) => shown(el) && name(el));
       if (!before) return els.map(name);
       const had = new Set(before);
-      return els
+      const fresh = els
         .filter((el) => !had.has(name(el)) && name(el).length <= 60)
-        .slice(0, 6)
-        .map((el, i) => {
-          el.dataset.oxbotField = String(9100 + i);
-          return { id: `0:${9100 + i}`, kind: "button", label: name(el), group: "", checked: false, loose: false };
-        });
+        .slice(0, 6);
+      // Entries named alike ("Log in" under each kind of account) say
+      // which: the nearest text around them that isn't their own name.
+      const count = {};
+      for (const el of fresh) count[name(el)] = (count[name(el)] || 0) + 1;
+      const which = (el) => {
+        let up = el.parentElement;
+        for (let i = 0; i < 4 && up; i++, up = up.parentElement) {
+          const line = (up.innerText || "").split("\n").map((l) => l.trim()).find((l) => l && l !== name(el));
+          if (line) return `${line.slice(0, 40)}: ${name(el)}`;
+        }
+        return name(el);
+      };
+      return fresh.map((el, i) => {
+        el.dataset.oxbotField = String(9100 + i);
+        return { id: `0:${9100 + i}`, kind: "button", label: count[name(el)] > 1 ? which(el) : name(el), group: "", checked: false, loose: false };
+      });
     }, before ?? null)
     .catch(() => []);
 }

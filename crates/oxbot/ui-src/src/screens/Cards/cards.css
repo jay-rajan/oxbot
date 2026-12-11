@@ -117,3 +117,9 @@
 .sending-row dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .sending-step { font-size: var(--text-sm); }
 @media (max-width: 420px) { .sending-row { grid-template-columns: minmax(0, 1fr); } .sending-row dd { padding-bottom: 4px; } }
+
+/* Signing in takes the whole screen, above the chat; it scrolls. */
+.cards .card.signin.full { position: fixed; inset: 0; z-index: 60; margin: 0; max-width: none; max-height: none; border: 0; border-radius: 0; overflow-y: auto; background: var(--bg); padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.cards .card.signin.full > * { max-width: 640px; margin-left: auto; margin-right: auto; }
+.signin-page-fold > summary { cursor: pointer; padding: 8px 0; color: var(--muted); font-size: var(--text-sm); }
+.signin-page-fold[open] > summary { margin-bottom: 6px; }
