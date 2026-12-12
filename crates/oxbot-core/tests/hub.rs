@@ -1998,21 +1998,24 @@ async fn usage_alerts_come_once_per_level_per_window_even_after_a_restart() {
     }
     let db = tmp.path().join("oxbot.db");
     let hub = counting_poster(tmp.path(), Store::open(&db).unwrap()).await;
-    // 1, 2, 3 (60%), 4 (80%), 5 (100%) of the bot's 5 requests today.
-    let alerts = alerts_over(&hub, 5).await;
+    // Alerts come at 90% and when used up (since Dec 7): 9 (90%) and 10
+    // (100%) of the bot's 10 requests today.
+    hub.set_bot_daily_limit("poster", Some(10), &Viewer::home_computer("Jay"))
+        .await
+        .unwrap();
+    let alerts = alerts_over(&hub, 10).await;
     let got: Vec<_> = alerts.iter().map(|a| (a.limit.as_str(), a.level)).collect();
     assert_eq!(
         got,
         [
-            ("openrouter_bot_daily:poster", 50),
-            ("openrouter_bot_daily:poster", 80),
+            ("openrouter_bot_daily:poster", 90),
             ("openrouter_bot_daily:poster", 100)
         ]
     );
     assert!(
         alerts[0]
             .message
-            .starts_with("poster's AI questions today are at 60%. Resets in "),
+            .starts_with("poster's AI questions today are at 90%. Resets in "),
         "{}",
         alerts[0].message
     );

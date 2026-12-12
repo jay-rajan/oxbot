@@ -402,7 +402,7 @@ impl FakeBots {
             )),
             Tool::SignIn => calls.push(call(
                 "mcp__oxbot__request_sign_in",
-                json!({"url": "https://mail.example.com/login", "why": "to read your mail"}),
+                json!({"url": "https://mail.example.com/login", "why": "to read your mail", "for_them": true}),
             )),
             Tool::CreateBot => calls.push(call("mcp__oxbot__create_bot", create)),
             Tool::Task => calls.push(call(
