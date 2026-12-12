@@ -253,3 +253,40 @@
 /* Groceries' list keeps its own padding: its box lines up with it. */
 .groceries-view .page-add { width: calc(100% - 2 * var(--s-4)); max-width: calc(720px - 2 * var(--s-4)); margin: var(--s-3) var(--s-4) 0; }
 
+
+/* A phone's page/chat switch floats near the bottom,
+   above the message bar, centred (see HomeMode's floatSwitch). A dark pill
+   with the open side lit, so it reads as a switch; the page and the chat
+   get room at their end, so the last line scrolls clear of it. */
+.home-mode.home-mode-float {
+  position: fixed; z-index: 4; left: 50%; transform: translateX(-50%);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+  display: grid; grid-auto-flow: column; grid-auto-columns: 1fr;
+  background: var(--ink); border-radius: 999px; padding: 4px; gap: 0;
+  box-shadow: 0 6px 20px rgb(0 0 0 / .28);
+}
+/* The lit side is a thumb that slides to the side tapped. */
+.home-mode.home-mode-float::before {
+  content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px);
+  border-radius: 999px; background: var(--bg); transition: transform 220ms var(--ease);
+}
+.home-mode.home-mode-float:has(.seg-option:last-child input:checked)::before { transform: translateX(100%); }
+.home-mode.home-mode-float .seg-option span {
+  position: relative; z-index: 1; justify-content: center;
+  min-height: 40px; padding: 0 var(--s-4); border-radius: 999px; background: none;
+  color: color-mix(in srgb, var(--bg) 72%, transparent); font-weight: var(--weight-bold);
+  transition: color 220ms var(--ease);
+}
+.home-mode.home-mode-float .seg-option:hover span { color: var(--bg); }
+.home-mode.home-mode-float .seg-option input:checked + span { background: none; color: var(--ink); box-shadow: none; }
+/* And what shows eases in: the page or the chat. */
+@keyframes switch-in { from { opacity: 0; transform: translateY(8px); } }
+.app.home.mode-full:has(.home-mode-float) > .cal,
+.app.home.mode-chat:has(.home-mode-float) > .chat > .log { animation: switch-in 200ms var(--ease); }
+@media (prefers-reduced-motion: reduce) {
+  .home-mode.home-mode-float::before, .home-mode.home-mode-float .seg-option span { transition: none; }
+  .app.home:has(.home-mode-float) > .cal, .app.home:has(.home-mode-float) > .chat > .log { animation: none; }
+}
+.app:has(.home-mode-float) .botpage-body,
+.app:has(.home-mode-float) .cal-body,
+.app:has(.home-mode-float) .log { padding-bottom: 76px; }

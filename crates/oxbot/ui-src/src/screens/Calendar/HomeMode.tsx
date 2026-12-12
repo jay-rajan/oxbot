@@ -89,5 +89,17 @@ export function HomeMode({ where, view }: { where: string; view: string }) {
     ["full", view],
     ["chat", "Chat"],
   ];
-  return <Segmented className={aiOff ? "home-mode ai-off" : "home-mode"} name={`homeMode-${where}`} label="Show" options={options} value={mode} onChange={choose} />;
+  // On a phone the switch floats near the bottom, in reach of a thumb
+  // (Dec 12; localStorage oxbot.floatSwitch = 0 puts it back in the header).
+  const floating = narrow && floatSwitch();
+  return <Segmented className={`${aiOff ? "home-mode ai-off" : "home-mode"}${floating ? " home-mode-float" : ""}`} name={`homeMode-${where}`} label="Show" options={options} value={mode} onChange={choose} />;
+}
+
+/** Whether the switch floats on this device (unless turned off). */
+function floatSwitch(): boolean {
+  try {
+    return localStorage.getItem("oxbot.floatSwitch") !== "0";
+  } catch {
+    return true;
+  }
 }
