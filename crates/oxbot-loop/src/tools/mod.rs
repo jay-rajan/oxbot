@@ -249,11 +249,10 @@ impl ToolRegistry {
                     side_effect: false,
                 });
             }
-            entries.push(ToolEntry {
-                spec: read_pages::spec(),
-                kind: ToolKind::Drive,
-                side_effect: false,
-            });
+            // read_pages isn't offered: its script reads need sealed copies,
+            // which oxbot's browser (Camoufox) doesn't have yet, so every
+            // call failed (Dec 12). A lighter read_pages (fetch, no browser)
+            // takes its place later.
             entries.push(ToolEntry {
                 spec: steps::spec(),
                 kind: ToolKind::Drive,

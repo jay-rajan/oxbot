@@ -348,6 +348,13 @@ pub fn calendar(page: &BotPage, entries: &[LogEntry], today: &str) -> Value {
     out
 }
 
+/// A trip's days in the order the family added them (`extra.days`), kept
+/// even before a day has a stop.
+#[must_use]
+pub fn trip_days_kept(page: &BotPage) -> Vec<&str> {
+    page.extra.get("days").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default()
+}
+
 /// One plan step as the app draws it.
 fn step_item(step: &PlanStep) -> Value {
     let mut out = json!({ "id": step.id, "title": step.title });
@@ -380,7 +387,8 @@ pub fn plan(page: &BotPage, steps: &[PlanStep], items: &[ListItem], today: &str)
     let trail = page.layout == "trail";
     let mut out = heading(page, if trail { "trail" } else { "plan" });
     if trail {
-        let mut days: Vec<(&str, Vec<Value>)> = Vec::new();
+        // Days added by hand before they have stops come first, in order.
+        let mut days: Vec<(&str, Vec<Value>)> = trip_days_kept(page).into_iter().map(|d| (d, Vec::new())).collect();
         for s in steps {
             match days.iter_mut().find(|(d, _)| *d == s.day) {
                 Some((_, v)) => v.push(step_item(s)),

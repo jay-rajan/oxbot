@@ -6,9 +6,13 @@ covers = ["crates/oxbot-core/src/view.rs", "crates/oxbot-core/src/hub/access.rs"
 expect_js = "(send({ type: 'create_bot', name: 'Japan Trip', instructions: 'You plan a family trip to Japan. Your Itinerary page uses the trail layout (view.json).', private: false, engine: null, models: [], view: 'Itinerary', ready: null }), true)"
 note = "A bot with an Itinerary page, as Explore's Trip Planner"
 [[step]]
+expect_js = "(() => { const i = [...document.querySelectorAll('.home-mode input[value=full]')].find((x) => x.closest('.home-mode').offsetParent !== null); if (!i) return false; i.click(); return true; })()"
+timeout_ms = 10000
+note = "A new bot opens by itself, on its chat (its first message is there, Dec 12): over to its page"
+[[step]]
 wait_for = "No days planned yet."
 timeout_ms = 10000
-note = "A new bot opens by itself: its empty page"
+note = "Its empty page"
 [[step]]
 expect_js = "!!document.querySelector('#botPage .home-mode')"
 note = "The page has the same switch as every page (Split, page, Chat), not a header of its own"
@@ -24,7 +28,8 @@ wait_for = "Senso-ji at 9"
 timeout_ms = 10000
 note = "The first stop starts the page, on Day 1"
 [[step]]
-expect = "Day 1"
+expect_js = "document.body.innerText.toLowerCase().includes('day 1')"
+note = "Day names show in capitals: matched without case"
 [[step]]
 click = "＋ Add a day"
 [[step]]
@@ -32,7 +37,7 @@ type = { into = "The new day", text = "Day 2 · Kyoto" }
 [[step]]
 key = "Enter"
 [[step]]
-wait_for = "Day 2 · Kyoto"
+expect_js = "document.body.innerText.toLowerCase().includes('day 2 · kyoto')"
 timeout_ms = 10000
 [[step]]
 expect_js = "document.querySelector('.vw-day-name[aria-current=step]')?.textContent === 'Day 2 · Kyoto'"
@@ -60,6 +65,6 @@ note = "The chat shows at once: no fade"
 [[step]]
 click = "Itinerary"
 [[step]]
-expect_js = "getComputedStyle(document.querySelector('.app.home > .cal')).animationName === 'none' && document.body.innerText.includes('Day 2 · Kyoto') && document.body.innerText.includes('Fushimi Inari')"
+expect_js = "getComputedStyle(document.querySelector('.app.home > .cal')).animationName === 'none' && document.body.innerText.toLowerCase().includes('day 2 · kyoto') && document.body.innerText.includes('Fushimi Inari')"
 note = "Back on the page at once, as it was"
 shot = "back-on-the-page"

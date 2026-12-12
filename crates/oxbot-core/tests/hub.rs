@@ -180,10 +180,10 @@ async fn a_message_becomes_a_stored_conversation() {
             },
         ]
     );
-    assert!(matches!(
-        hub.history("assistant", 4).unwrap()[0].kind,
-        EventKind::TurnDone { ok: true, .. }
-    ));
+    // The turn ends well, after the file the bot made is handed over.
+    let rest: Vec<_> = hub.history("assistant", 4).unwrap().into_iter().map(|e| e.kind).collect();
+    assert!(matches!(rest.last(), Some(EventKind::TurnDone { ok: true, .. })), "{rest:?}");
+    assert!(rest.iter().any(|k| matches!(k, EventKind::BotFiles { files } if files.iter().any(|f| f.name == "notes.md"))), "{rest:?}");
     assert_eq!(
         std::fs::read_to_string(tmp.path().join("assistant/work/notes.md")).unwrap(),
         "Rust day one",

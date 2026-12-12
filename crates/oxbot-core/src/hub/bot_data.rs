@@ -760,9 +760,24 @@ impl Hub {
         }
     }
 
+    /// A trip's days in order: those added by hand (kept before they have
+    /// stops), then any other day its stops are on.
+    fn trip_days(&self, id: &str) -> Result<Vec<String>, super::HubError> {
+        let mut days: Vec<String> = match self.store.bot_page(id)? {
+            Some(page) => crate::bot_pages::trip_days_kept(&page).into_iter().map(str::to_owned).collect(),
+            None => Vec::new(),
+        };
+        for s in self.store.plan_steps(id)? {
+            if !days.contains(&s.day) {
+                days.push(s.day);
+            }
+        }
+        Ok(days)
+    }
+
     /// A hand edit on a page kept as a plan: tick a step, clear the done
-    /// ones, add one on a day (or a trip's step), remove one (a step, or an
-    /// item on a list beside it).
+    /// ones, add one on a day (or a trip's step), add a trip's day, remove one (a step,
+    /// or an item on a list beside it).
     pub(super) fn edit_plan(&self, bot: &BotId, edit: &oxbot_protocol::ViewEdit) -> Result<(), super::HubError> {
         use oxbot_protocol::ViewEdit;
         let id = bot.as_str();
@@ -786,29 +801,40 @@ impl Hub {
                 self.store.remove_plan_steps(id, &gone)?;
             }
             ViewEdit::Add { title, day, step, tab: None, .. } => {
-                let days: Vec<String> = {
-                    let mut seen: Vec<String> = Vec::new();
-                    for s in self.store.plan_steps(id)? {
-                        if !seen.contains(&s.day) {
-                            seen.push(s.day);
-                        }
-                    }
-                    seen
-                };
+                let days = self.trip_days(id)?;
+                // An empty trip's first stop starts Day 1.
                 let day = day
                     .clone()
                     .or_else(|| step.and_then(|n| days.get(usize::try_from(n).ok()?).cloned()))
                     .or_else(|| days.first().cloned())
-                    .ok_or_else(|| super::HubError::NotAllowed("Ask the bot to start the plan.".into()))?;
+                    .unwrap_or_else(|| "Day 1".to_owned());
                 self.store.put_plan_step(id, &PlanStep { day, title: title.clone(), done: Some(false), ..PlanStep::default() })?;
             }
             ViewEdit::Add { .. } => return self.edit_lists(bot, edit),
+            // A day added by hand: kept on the page (`extra.days`) until it
+            // has stops, after the days there are.
+            ViewEdit::AddStep { label } => {
+                let label = label.trim();
+                if label.is_empty() {
+                    return Err(super::HubError::NotAllowed("Give the day a name.".into()));
+                }
+                let mut days = self.trip_days(id)?;
+                if !days.iter().any(|d| d == label) {
+                    days.push(label.to_owned());
+                }
+                if let Some(mut page) = self.store.bot_page(id)? {
+                    let mut extra = if page.extra.is_object() { page.extra.clone() } else { serde_json::json!({}) };
+                    extra["days"] = serde_json::json!(days);
+                    page.extra = extra;
+                    self.store.set_bot_page(id, &page)?;
+                }
+            }
             ViewEdit::Remove { item } => {
                 if self.store.remove_plan_steps(id, std::slice::from_ref(item))? == 0 {
                     return self.edit_lists(bot, edit);
                 }
             }
-            _ => return Err(super::HubError::NotAllowed("Ask the bot to change this page.".into())),
+            ViewEdit::RemovePage { .. } => return Err(super::HubError::NotAllowed("Ask the bot to change this page.".into())),
         }
         Ok(())
     }
