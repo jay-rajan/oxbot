@@ -2823,10 +2823,11 @@ async fn create_bot(
     // From Explore: the ready-made bot's own instructions stay in the
     // catalog; the bot keeps only what the family added (an older app sends
     // the catalog's text, which isn't theirs).
-    let builtin = ready
+    let template = ready
         .as_deref()
-        .and_then(|key| state.hub.ready_bots().into_iter().find(|r| r.key == key))
-        .map(|r| r.instructions);
+        .and_then(|key| state.hub.ready_bots().into_iter().find(|r| r.key == key));
+    let template_name = template.as_ref().map(|r| r.name.clone());
+    let builtin = template.map(|r| r.instructions);
     let instructions = match &builtin {
         Some(b) if b.trim() == instructions.trim() => String::new(),
         _ => instructions,
@@ -2901,14 +2902,19 @@ async fn create_bot(
         Ok(list) => list.into_iter().find(|b| b.id == info.id).unwrap_or(info),
         Err(_) => info,
     };
-    // A bot made with a description, or from Explore, starts right away,
-    // as its maker.
+    // A bot made with a description starts right away, as its maker. One
+    // from a template first says what it thinks it's for (from the name it
+    // was given) and asks, before doing anything.
     if !instructions.trim().is_empty() || builtin.is_some() {
+        let text = match &template_name {
+            Some(t) => first_from_template(t, &info.name),
+            None => FIRST_TASK.to_owned(),
+        };
         tokio::spawn(send_as(
             Arc::clone(&state.hub),
             Outgoing {
                 bot: info.id.clone(),
-                text: FIRST_TASK.to_owned(),
+                text,
                 files: Vec::new(),
                 ai_files: Vec::new(),
                 notes: Vec::new(),
@@ -2929,6 +2935,22 @@ async fn create_bot(
 
 /// The first message a new bot gets from its maker, so it starts working
 /// instead of waiting to be asked.
+/// The first message to a bot just added from a template: the name the
+/// family gave it says what they want (a "Goa Trip Planner" from the Trip
+/// Planner template plans Goa), so it says what it understood and asks
+/// before working, instead of doing a job it guessed (Dec 12: a Goa bot
+/// planned the family's Japan trip from their notes).
+fn first_from_template(template: &str, name: &str) -> String {
+    format!(
+        "You were just added from the \"{template}\" template and named \"{name}\". Don't start the work yet. \
+         First, in one or two lines, say what you think you're here for, judging by your name: the name is what \
+         this family wants (a \"Goa Trip Planner\" plans a trip to Goa, not another trip in your notes). Then ask \
+         what you need to know before you start, all in one message, short and numbered, suggesting an answer \
+         where you can guess one from your name or what you know about the family. Don't browse, fill your page \
+         or set a schedule until they've answered."
+    )
+}
+
 const FIRST_TASK: &str = "Get started: do your job once now if you can. If you need something \
 from me first, ask. If it should repeat (like every morning), offer a schedule.";
 
@@ -3334,6 +3356,14 @@ where
 mod tests {
     use super::*;
     use oxbot_protocol::{BotEvent, EventKind};
+
+    #[test]
+    fn a_bot_from_a_template_asks_what_its_name_means_before_working() {
+        let text = super::first_from_template("Trip Planner", "Goa Trip Planner");
+        assert!(text.contains("\"Trip Planner\" template") && text.contains("named \"Goa Trip Planner\""), "{text}");
+        assert!(text.contains("Don't start the work yet") && text.contains("numbered"), "{text}");
+        assert!(!text.contains("do your job once now"), "{text}");
+    }
 
     #[test]
     fn a_sent_file_opens_as_a_document_or_only_shows_in_finder() {
