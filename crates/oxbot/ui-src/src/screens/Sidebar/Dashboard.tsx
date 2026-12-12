@@ -24,7 +24,7 @@ import { BrandMark } from "./BrandMark";
 import type { MenuFor } from "./BotMenu";
 import { HomeIcon } from "./HomeIcon";
 import { GearIcon, initial } from "./SideButton";
-import { chosenGroups, groupBots, kindClass, templateKinds, withTemplateKinds } from "../../state/groups";
+import { chosenGroups, groupBots, kindClass, kindOfReady, templateKinds, withTemplateKinds } from "../../state/groups";
 import { getTilesAcross, onTilesChange } from "../../theme/theme";
 import "./dashboard.css";
 
@@ -230,7 +230,13 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
   // have, each with its +, until they have three (not a few picked bots).
   const own = botList(s.bots).filter((b) => !b.central && !isHome(b.id)).length;
   const made = groupBots(botList(s.bots).filter((b) => usable(b.id) && !pinned.includes(b.id)), templateKinds(s.home.readyBots), chosenGroups(s.home.sections, s.home.placed));
-  const groups = own < 3 ? withTemplateKinds(made, s.home.readyBots) : made;
+  const fresh = own < 3;
+  const groups = fresh ? withTemplateKinds(made, s.home.readyBots) : made;
+  // Under each section, a few templates to start from (not ones added; on
+  // the free plan only those that work without AI); tapping one opens it.
+  const ideasFor = (kind: string) =>
+    fresh ? (s.home.readyBots ?? []).filter((t) => kindOfReady(t.kind) === kind && !t.added?.length && (!aiOff || t.manual)).slice(0, 3) : [];
+  const openTemplate = (key: string) => dispatch(local("ui/open", { dialog: "explore", arg: key }));
 
   // A long press opens the bot's menu (a phone's right click).
   const press = useRef<{ t: ReturnType<typeof setTimeout>; fired: boolean } | null>(null);
@@ -369,9 +375,16 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
           <h2 className="dash-group-title">{g.title}</h2>
           <div className={`tiles across-${across}`}>
             {g.ids.map((id) => botTile(id, false))}
+            {ideasFor(g.title).map((t) => (
+              <button key={t.key} type="button" className="tile tile-template" data-template={t.key} onClick={() => openTemplate(t.key)}>
+                <b className="tile-template-name">{t.name}</b>
+                <span className="tile-template-blurb">{t.blurb}</span>
+              </button>
+            ))}
             {/* The end of each kind: make another bot, where the last row has
                 room (never a row of its own; the header's + is always there). */}
-            {g.ids.length && g.ids.length % across === 0 ? null : (
+            {/* A new family always sees each section's + after its ideas. */}
+            {!fresh && g.ids.length % across === 0 ? null : (
             <button type="button" className="tile tile-add" aria-label={`New bot (${g.title})`} aria-haspopup="menu" onClick={(ev) => openAdd(ev, g.title)}>
               <span className="tile-add-plus" aria-hidden="true">
                 <PlusIcon />
