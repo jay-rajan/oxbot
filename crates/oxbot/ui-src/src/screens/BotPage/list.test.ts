@@ -15,7 +15,7 @@ describe("the List page", () => {
 
   it("makes a study plan one chronological to-do list, each row with its date, done ones ticked in place", () => {
     const m = listModel(mathStudy, TODAY);
-    expect(m.tabs.map((t) => t.label)).toEqual(["Plan", "Resources"]);
+    expect(m.tabs.map((t) => t.label)).toEqual(["To-do", "Resources"]);
     expect(m.tabs[0]?.groups).toHaveLength(1);
     // No date headings: one list, soonest first.
     expect(titles(m)).toEqual([undefined]);
@@ -71,7 +71,7 @@ describe("the List page", () => {
 
   it("keeps a plan's named weeks as lists of their own", () => {
     const m = listModel(divitStudy, TODAY);
-    expect(m.tabs.map((t) => t.label)).toEqual(["Plan"]);
+    expect(m.tabs.map((t) => t.label)).toEqual(["To-do"]);
     expect(m.tabs[0]?.groups.map((g) => g.title)).toEqual(["Week 1", "Week 2"]);
     expect(m.tabs[0]?.where).toEqual({});
   });

@@ -153,7 +153,7 @@ export function listModel(page: Page, today: string): ListModel {
   if (main.length || !homeTabs.length) {
     const datedPlan = page.layout === "plan" && (datedRows.length > 0 || !days.length);
     tabs.push({
-      label: page.layout === "plan" ? "Plan" : "To-do",
+      label: "To-do",
       groups: main,
       where: datedPlan ? { day: today, label: "today" } : {},
     });
