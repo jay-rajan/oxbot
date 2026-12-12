@@ -232,10 +232,10 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
   const made = groupBots(botList(s.bots).filter((b) => usable(b.id) && !pinned.includes(b.id)), templateKinds(s.home.readyBots), chosenGroups(s.home.sections, s.home.placed));
   const fresh = own < 3;
   const groups = fresh ? withTemplateKinds(made, s.home.readyBots) : made;
-  // Under each section, a few templates to start from (not ones added; on
+  // Under each section, two templates to start from (not ones added; on
   // the free plan only those that work without AI); tapping one opens it.
   const ideasFor = (kind: string) =>
-    fresh ? (s.home.readyBots ?? []).filter((t) => kindOfReady(t.kind) === kind && !t.added?.length && (!aiOff || t.manual)).slice(0, 3) : [];
+    fresh ? (s.home.readyBots ?? []).filter((t) => kindOfReady(t.kind) === kind && !t.added?.length && (!aiOff || t.manual)).slice(0, 2) : [];
   const openTemplate = (key: string) => dispatch(local("ui/open", { dialog: "explore", arg: key }));
 
   // A long press opens the bot's menu (a phone's right click).
