@@ -133,52 +133,132 @@ fn sections(items: &[&ListItem], today: &str) -> Vec<Value> {
         .collect()
 }
 
-/// Lists as a checklist (each list a section) or as cards (each list a
-/// tab, its groups as sections).
+/// A To-do's groups as the bot set them (`page_set`'s `group`): by
+/// list (each list, or each item's `extra.group`, a section; the
+/// default), by week or by day.
+fn grouping(page: &BotPage) -> &str {
+    match page.extra.get("group").and_then(Value::as_str) {
+        Some(g @ ("week" | "day")) => g,
+        _ => "list",
+    }
+}
+
+/// An item's section by name: its group, else its list.
+fn name_of(item: &ListItem) -> &str {
+    item.extra.get("group").and_then(Value::as_str).map(str::trim).filter(|g| !g.is_empty()).unwrap_or(&item.list)
+}
+
+/// Sections by name, in order: lists to tick first, then dated ones,
+/// then the rest (a list of emails read); in each, dated items soonest
+/// first (done ones in their place), undated after in their order.
+fn named_sections(items: &[&ListItem], today: &str) -> Vec<Value> {
+    let mut groups: Vec<(&str, Vec<&ListItem>)> = Vec::new();
+    for item in items {
+        match groups.iter_mut().find(|(n, _)| *n == name_of(item)) {
+            Some((_, v)) => v.push(item),
+            None => groups.push((name_of(item), vec![item])),
+        }
+    }
+    groups.sort_by_key(|(_, items)| {
+        let ticks = items.iter().any(|i| matches!(i.status.as_str(), "todo" | "done"));
+        let dated = items.iter().any(|i| i.due.is_some());
+        match (ticks, dated) {
+            (true, _) => 0,
+            (false, true) => 1,
+            (false, false) => 2,
+        }
+    });
+    groups
+        .into_iter()
+        .map(|(name, mut items)| {
+            items.sort_by(|a, b| (a.due.is_none(), &a.due).cmp(&(b.due.is_none(), &b.due)));
+            section(name, &items, today)
+        })
+        .collect()
+}
+
+fn section(title: &str, items: &[&ListItem], today: &str) -> Value {
+    let mut s = json!({ "items": items.iter().map(|i| list_item(i, today)).collect::<Vec<_>>() });
+    if !title.trim().is_empty() {
+        s["title"] = json!(title);
+    }
+    s
+}
+
+/// The week (from Monday) or the day a date is in, as a key and in words:
+/// "This week", "Next week", "Week of Mon, Dec 28"; "Today", "Tomorrow",
+/// "Wed, Dec 16".
+fn period(due: &str, today: &str, week: bool) -> Option<(chrono::NaiveDate, String)> {
+    use chrono::{Datelike as _, Duration, NaiveDate};
+    let date = NaiveDate::parse_from_str(due.get(..10)?, "%Y-%m-%d").ok()?;
+    let now = NaiveDate::parse_from_str(today.get(..10).unwrap_or(today), "%Y-%m-%d").ok()?;
+    if !week {
+        let words = match (date - now).num_days() {
+            0 => "Today".to_owned(),
+            1 => "Tomorrow".to_owned(),
+            -1 => "Yesterday".to_owned(),
+            _ => when(&date.to_string(), today),
+        };
+        return Some((date, words));
+    }
+    let monday = |d: NaiveDate| d - Duration::days(i64::from(d.weekday().num_days_from_monday()));
+    let (start, this) = (monday(date), monday(now));
+    let words = match (start - this).num_days() {
+        0 => "This week".to_owned(),
+        7 => "Next week".to_owned(),
+        -7 => "Last week".to_owned(),
+        _ => format!("Week of {}", when(&start.to_string(), today)),
+    };
+    Some((start, words))
+}
+
+/// Dated items by week or day, soonest first (done ones in their place);
+/// the undated after, by name.
+fn dated_sections(items: &[&ListItem], today: &str, week: bool) -> Vec<Value> {
+    let mut dated: Vec<(chrono::NaiveDate, String, &ListItem)> = Vec::new();
+    let mut rest: Vec<&ListItem> = Vec::new();
+    for item in items {
+        match item.due.as_deref().and_then(|d| period(d, today, week)) {
+            Some((key, words)) => dated.push((key, words, item)),
+            None => rest.push(item),
+        }
+    }
+    dated.sort_by(|a, b| (a.0, &a.2.due).cmp(&(b.0, &b.2.due)));
+    let mut out: Vec<(String, Vec<&ListItem>)> = Vec::new();
+    for (_, words, item) in dated {
+        match out.last_mut() {
+            Some((w, v)) if *w == words => v.push(item),
+            _ => out.push((words, vec![item])),
+        }
+    }
+    let mut sections: Vec<Value> = out.iter().map(|(w, v)| section(w, v, today)).collect();
+    let mut undated = named_sections(&rest, today);
+    // Undated items under no name, after dated groups: "Anytime".
+    for s in &mut undated {
+        if s.get("title").is_none() && !sections.is_empty() {
+            s["title"] = json!("Anytime");
+        }
+    }
+    sections.extend(undated);
+    sections
+}
+
+/// A bot's lists as its To-do: one page, in sections by list, by week or
+/// by day (`grouping`), with progress when things can be ticked. Shown as
+/// a checklist (every app draws it); no tabs, no badge, so every To-do
+/// looks the same.
 #[must_use]
 pub fn lists(page: &BotPage, items: &[ListItem], today: &str) -> Value {
-    let cards = page.layout == "cards";
-    let mut out = heading(page, if cards { "cards" } else { "checklist" });
-    let lists = by_list(items);
-    if cards && lists.len() > 1 {
-        out["tabs"] = json!(lists
-            .iter()
-            .map(|(name, items)| json!({ "label": if name.is_empty() { "To-do" } else { name }, "sections": sections(items, today) }))
-            .collect::<Vec<_>>());
-    } else if cards {
-        out["sections"] = json!(lists.first().map(|(_, items)| sections(items, today)).unwrap_or_default());
-    } else {
-        // A checklist: lists to tick first, then dated ones, then the rest
-        // (a list of emails read); in each, what's open and soonest first.
-        let mut lists = lists;
-        lists.sort_by_key(|(_, items)| {
-            let ticks = items.iter().any(|i| matches!(i.status.as_str(), "todo" | "done"));
-            let dated = items.iter().any(|i| i.due.is_some());
-            match (ticks, dated) {
-                (true, _) => 0,
-                (false, true) => 1,
-                (false, false) => 2,
-            }
-        });
-        for (_, items) in &mut lists {
-            if items.iter().any(|i| i.due.is_some()) {
-                items.sort_by(|a, b| {
-                    let key = |i: &ListItem| (i.status == "done", i.due.is_none(), i.due.clone());
-                    key(a).cmp(&key(b))
-                });
-            }
-        }
-        out["sections"] = json!(lists
-            .iter()
-            .map(|(name, items)| {
-                let mut s = json!({ "items": items.iter().map(|i| list_item(i, today)).collect::<Vec<_>>() });
-                if !name.is_empty() {
-                    s["title"] = json!(name);
-                }
-                s
-            })
-            .collect::<Vec<_>>());
+    let mut out = heading(page, "checklist");
+    if let Some(m) = out.as_object_mut() {
+        m.remove("badge");
     }
+    let all: Vec<&ListItem> = items.iter().collect();
+    out["sections"] = json!(match grouping(page) {
+        "week" => dated_sections(&all, today, true),
+        "day" => dated_sections(&all, today, false),
+        _ => named_sections(&all, today),
+    });
     let ticks: Vec<&ListItem> = items.iter().filter(|i| matches!(i.status.as_str(), "todo" | "done")).collect();
     if !ticks.is_empty() && page.extra.get("progress").is_none_or(|p| p != &Value::Bool(false)) {
         let done = ticks.iter().filter(|i| i.status == "done").count();
@@ -428,7 +508,7 @@ mod tests {
     }
 
     #[test]
-    fn a_checklist_puts_what_to_do_first_soonest_first_with_dates_as_people_read_them() {
+    fn a_to_do_puts_lists_to_tick_first_in_date_order_with_dates_as_people_read_them() {
         let (page, _) = films("checklist");
         let item = |id: &str, list: &str, status: &str, due: Option<&str>| ListItem {
             id: id.into(),
@@ -448,33 +528,67 @@ mod tests {
         assert_eq!(v["sections"][0]["title"], "To do");
         assert_eq!(v["sections"][1]["title"], "Emails");
         let ids: Vec<&str> = v["sections"][0]["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap()).collect();
-        assert_eq!(ids, ["dec", "feb", "ticked"]);
-        assert_eq!(v["sections"][0]["items"][0]["time"], "Thu, Dec 17, 9:00 AM");
-        assert_eq!(v["sections"][0]["items"][0]["due"], "2026-12-17T09:00", "kept as is too, for the List page");
+        assert_eq!(ids, ["ticked", "dec", "feb"], "in date order, done ones in their place");
+        assert_eq!(v["sections"][0]["items"][1]["time"], "Thu, Dec 17, 9:00 AM");
+        assert_eq!(v["sections"][0]["items"][1]["due"], "2026-12-17T09:00", "kept as is too, for the List page");
         assert_eq!(v["sections"][1]["items"][0].get("due"), None);
-        assert_eq!(v["sections"][0]["items"][1]["time"], "Fri, Feb 5");
+        assert_eq!(v["sections"][0]["items"][2]["time"], "Fri, Feb 5");
         assert_eq!(when("2028-03-01", "2026-12-10"), "Wed, Mar 1, 2028");
         assert_eq!(when("next week", "2026-12-10"), "next week");
     }
 
     #[test]
-    fn lists_show_as_a_checklist_or_as_cards() {
-        let (page, items) = films("checklist");
+    fn every_list_is_one_to_do_without_tabs_or_badge() {
+        for layout in ["checklist", "cards"] {
+            let (mut page, mut items) = films(layout);
+            page.extra["badge"] = json!({ "text": "Organizer" });
+            items[0].extra = json!({ "image": "https://img.example/paddington.jpg" });
+            items[1].extra = json!({ "image": "javascript:alert(1)" });
+            let v = lists(&page, &items, "2026-12-10");
+            assert_eq!(v["layout"], "checklist");
+            assert_eq!(v.get("tabs"), None);
+            assert_eq!(v.get("badge"), None);
+            assert_eq!(v["sections"][0]["title"], "Watch list");
+            assert_eq!(v["sections"][1]["title"], "Watched");
+            assert_eq!(v["sections"][0]["items"][0]["image"], "https://img.example/paddington.jpg");
+            assert_eq!(v["sections"][0]["items"][1].get("image"), None, "only an https picture");
+            assert_eq!(v["sections"][0]["items"][1]["done"], true);
+            assert_eq!(v["sections"][1]["items"][0].get("check"), None, "no status: no tick box");
+            assert_eq!(v["progress"], json!({ "label": "Done", "done": 1, "total": 2 }));
+            assert_eq!(v["note"], "Picked for Friday");
+        }
+    }
+
+    #[test]
+    fn a_to_do_groups_by_week_or_day_when_set() {
+        let (mut page, _) = films("checklist");
+        let item = |id: &str, due: Option<&str>| ListItem {
+            id: id.into(),
+            list: "Maths".into(),
+            title: id.into(),
+            status: "todo".into(),
+            due: due.map(Into::into),
+            ..ListItem::default()
+        };
+        // Thu Dec 10, 2026.
+        let items = vec![
+            item("later", Some("2027-01-05")),
+            item("fri", Some("2026-12-11")),
+            item("mon", Some("2026-12-14")),
+            item("thu", Some("2026-12-10T16:00")),
+            item("past", Some("2026-12-02")),
+            item("free", None),
+        ];
+        page.extra["group"] = json!("week");
         let v = lists(&page, &items, "2026-12-10");
-        assert_eq!(v["layout"], "checklist");
-        assert_eq!(v["sections"][0]["title"], "Watch list");
-        assert_eq!(v["sections"][0]["items"][1]["done"], true);
-        assert_eq!(v["sections"][1]["items"][0].get("check"), None, "no status: no tick box");
-        assert_eq!(v["progress"], json!({ "label": "Done", "done": 1, "total": 2 }));
-        assert_eq!(v["note"], "Picked for Friday");
-        let (page, mut items) = films("cards");
-        items[0].extra = json!({ "image": "https://img.example/paddington.jpg" });
-        items[1].extra = json!({ "image": "javascript:alert(1)" });
+        let titles: Vec<&str> = v["sections"].as_array().unwrap().iter().map(|s| s["title"].as_str().unwrap()).collect();
+        assert_eq!(titles, ["Last week", "This week", "Next week", "Week of Mon, Jan 4", "Maths"]);
+        let ids: Vec<&str> = v["sections"][1]["items"].as_array().unwrap().iter().map(|i| i["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["thu", "fri"]);
+        page.extra["group"] = json!("day");
         let v = lists(&page, &items, "2026-12-10");
-        assert_eq!(v["tabs"][0]["sections"][0]["items"][0]["image"], "https://img.example/paddington.jpg");
-        assert_eq!(v["tabs"][0]["sections"][0]["items"][1].get("image"), None, "only an https picture");
-        assert_eq!(v["tabs"][1]["label"], "Watched");
-        assert_eq!(v["tabs"][0]["sections"][0]["items"][0]["link"], "https://www.imdb.com/title/tt1/");
+        let titles: Vec<&str> = v["sections"].as_array().unwrap().iter().map(|s| s["title"].as_str().unwrap()).collect();
+        assert_eq!(titles, ["Wed, Dec 2", "Today", "Tomorrow", "Mon, Dec 14", "Tue, Jan 5", "Maths"]);
     }
 
     #[test]

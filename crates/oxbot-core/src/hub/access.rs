@@ -1148,9 +1148,9 @@ mod tests {
 /// or a name the person chose, keeps its own.
 fn shown_view(view: Option<&str>, page: Option<&crate::store::BotPage>) -> Option<String> {
     let view = view?;
+    // Every list-like page is a To-do, whatever it was named.
     let to_do = page.is_some_and(|p| p.kind == "list" || (p.kind == "plan" && p.layout != "trail"));
-    let generic = ["plan", "list", "checklist", "cards", "to-do", "todo"].contains(&view.trim().to_lowercase().as_str());
-    Some(if to_do && generic { "To-do".to_owned() } else { view.to_owned() })
+    Some(if to_do { "To-do".to_owned() } else { view.to_owned() })
 }
 
 #[cfg(test)]
@@ -1177,7 +1177,7 @@ mod shown_view_tests {
         assert_eq!(shown_view(Some("List"), Some(&page("list", "checklist"))).as_deref(), Some("To-do"));
         assert_eq!(shown_view(Some("Itinerary"), Some(&page("plan", "trail"))).as_deref(), Some("Itinerary"));
         assert_eq!(shown_view(Some("Plan"), Some(&page("plan", "trail"))).as_deref(), Some("Plan"), "a trip keeps its name");
-        assert_eq!(shown_view(Some("Goals"), Some(&page("plan", "plan"))).as_deref(), Some("Goals"), "a name they chose");
+        assert_eq!(shown_view(Some("Claims"), Some(&page("list", "checklist"))).as_deref(), Some("To-do"), "one name for every To-do");
         assert_eq!(shown_view(Some("Calories"), Some(&page("log", "calendar"))).as_deref(), Some("Calories"));
         assert_eq!(shown_view(Some("Plan"), None).as_deref(), Some("Plan"), "a page still in its file");
         assert_eq!(shown_view(None, Some(&page("list", "cards"))), None);

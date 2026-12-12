@@ -581,6 +581,8 @@ impl Hub {
         hub.sweep_incoming();
         // Practice runs an earlier oxbot left are stopped and deleted.
         hub.start_trials();
+        // Checklists, cards and plans are one To-do page now.
+        hub.all_to_dos();
         tokio::spawn(stop_idle_bots(Arc::downgrade(&hub)));
         // Scheduled runs cut short when oxbot last stopped didn't finish.
         match hub.store.end_unfinished_runs() {

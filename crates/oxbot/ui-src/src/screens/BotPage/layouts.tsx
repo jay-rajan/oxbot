@@ -96,13 +96,13 @@ function Pill({ text, tone }: { text: string; tone?: Tone | undefined }) {
   return <span className={cx("vw-pill", toneClass(tone))}>{text}</span>;
 }
 
-function Head({ page }: { page: Page }) {
+function Head({ page, badge = true }: { page: Page; badge?: boolean }) {
   if (!page.title && !page.subtitle) return null;
   return (
     <div className="vw-card vw-head">
       <div className="vw-row">
         {page.title ? <b className="vw-grow">{page.title}</b> : <span className="vw-grow" />}
-        {page.badge ? <Pill text={page.badge.text} tone={page.badge.tone} /> : null}
+        {badge && page.badge ? <Pill text={page.badge.text} tone={page.badge.tone} /> : null}
       </div>
       {page.subtitle ? <div className="vw-sub">{page.subtitle}</div> : null}
     </div>
@@ -473,7 +473,8 @@ function ListLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
   const empty = !open?.groups.some((g) => g.buckets.length || g.done.length || g.text);
   return (
     <>
-      <Head page={page} />
+      {/* Every To-do looks the same: no badge. */}
+      <Head page={page} badge={false} />
       {model.tabs.length > 1 ? (
         <Chips label="Show" options={model.tabs.map((t, i) => ({ id: String(i), label: t.label }))} value={String(at)} onChange={(v) => setTab(Number(v))} />
       ) : null}
@@ -533,16 +534,8 @@ function ListLayout({ page, ctx }: { page: Page; ctx: Ctx }) {
 
 function ListGroup({ group, ctx, now }: { group: Group; ctx: Ctx; now: string }) {
   const [showDone, setShowDone] = useState(false);
-  const rows = (list: Row[], dated: boolean) =>
-    group.cards ? (
-      <div className="vw-tiles">
-        {list.map((r, j) => (
-          <ListCard key={r.item.id ?? `${r.item.title}${j}`} row={r} dated={dated} ctx={ctx} now={now} />
-        ))}
-      </div>
-    ) : (
-      list.map((r, j) => <ListRow key={r.item.id ?? `${r.item.title}${j}`} row={r} dated={dated} ctx={ctx} now={now} />)
-    );
+  // Every item as the same row (a picture, if any, small beside it).
+  const rows = (list: Row[], dated: boolean) => list.map((r, j) => <ListRow key={r.item.id ?? `${r.item.title}${j}`} row={r} dated={dated} ctx={ctx} now={now} />);
   return (
     <section className="vw-section vw-group">
       {group.title ? <h3 className="vw-h">{group.title}</h3> : null}
@@ -591,6 +584,13 @@ function RemoveButton({ item, ctx }: { item: Item; ctx: Ctx }) {
   ) : null;
 }
 
+/** An item's picture (a film's poster), small at the row's start. */
+function Thumb({ item }: { item: Item }) {
+  const [broken, setBroken] = useState(false);
+  if (!item.image || broken || !/^(https:\/\/|data:image\/)/.test(item.image)) return null;
+  return <img className="vw-thumb" src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} />;
+}
+
 function ListRow({ row, dated, ctx, now }: { row: Row; dated: boolean; ctx: Ctx; now: string }) {
   const { item } = row;
   const when = rowWhen(row, dated, now);
@@ -599,6 +599,7 @@ function ListRow({ row, dated, ctx, now }: { row: Row; dated: boolean; ctx: Ctx;
     <div className={cx("vw-card", "vw-item", item.done && "vw-done")}>
       <div className="vw-row">
         {item.check ? <TickBox item={item} ctx={ctx} /> : null}
+        <Thumb item={item} />
         {item.pages?.length && ctx.openWithPages ? (
           <button type="button" className="vw-grow vw-main vw-open" onClick={() => ctx.openWithPages?.(item)}>
             <div className="vw-title">{item.title}</div>
@@ -617,35 +618,6 @@ function ListRow({ row, dated, ctx, now }: { row: Row; dated: boolean; ctx: Ctx;
         {item.tag ? <Pill text={item.tag} tone={item.tone} /> : null}
         <RemoveButton item={item} ctx={ctx} />
       </div>
-      {item.actions?.length ? <Acts acts={item.actions} ctx={ctx} /> : null}
-    </div>
-  );
-}
-
-/** An item with a picture (a film's poster), big. */
-function ListCard({ row, dated, ctx, now }: { row: Row; dated: boolean; ctx: Ctx; now: string }) {
-  const { item } = row;
-  const [broken, setBroken] = useState(false);
-  const when = rowWhen(row, dated, now);
-  const pic = item.image && /^(https:\/\/|data:image\/)/.test(item.image) && !broken;
-  return (
-    <div className={cx("vw-card", "vw-item", "vw-tile", item.done && "vw-done")}>
-      {pic ? <img className="vw-pic" src={item.image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setBroken(true)} /> : <div className="vw-pic vw-nopic" aria-hidden="true">{item.title.trim().charAt(0)}</div>}
-      <div className="vw-row vw-tile-top">
-        {item.check ? <TickBox item={item} ctx={ctx} /> : null}
-        <div className="vw-grow vw-title">
-          <Link href={item.link}>{item.title}</Link>
-        </div>
-        <RemoveButton item={item} ctx={ctx} />
-      </div>
-      {when ? <div className="vw-when">{when}</div> : null}
-      {item.sub ? <div className="vw-sub">{item.sub}</div> : null}
-      {item.tag || item.value !== undefined ? (
-        <div className="vw-row">
-          {item.value !== undefined ? <b className="vw-value">{fmt(item.value)}</b> : null}
-          {item.tag ? <Pill text={item.tag} tone={item.tone} /> : null}
-        </div>
-      ) : null}
       {item.actions?.length ? <Acts acts={item.actions} ctx={ctx} /> : null}
     </div>
   );

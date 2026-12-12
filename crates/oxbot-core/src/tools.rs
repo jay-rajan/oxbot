@@ -907,6 +907,7 @@ fn document_schemas() -> Vec<Value> {
                     "title": { "type": "string" },
                     "subtitle": { "type": "string" },
                     "badge": { "type": "string", "description": "A short label; empty to remove it." },
+                    "group": { "type": "string", "enum": ["list", "week", "day"], "description": "How a To-do groups its items: by list name (each list, or an item's group, a heading; the default), by week or by day of their dates." },
                     "target": { "type": "number", "description": "A log's goal for a day (1900): the ring shows today against it." },
                     "unit": { "type": "string", "description": "What a log's numbers count (kcal)." },
                     "bars": { "type": "array", "description": "A log's named numbers to show for today, e.g. [{\"label\": \"Protein\", \"key\": \"protein\", \"max\": 151, \"unit\": \"g\"}]: each sums that key of today's entries' values.", "items": { "type": "object" } }

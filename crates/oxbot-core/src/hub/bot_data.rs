@@ -517,7 +517,7 @@ impl Hub {
         }
     }
 
-    /// `page_set`: the page's heading, its badge, and a log's target,
+    /// `page_set`: the page's heading, its badge, a To-do's grouping, and a log's target,
     /// unit and bars.
     fn page_set_tool(&self, bot: &BotId, args: &Value) -> (bool, String) {
         let text = |k: &str| tools::text_arg(args, k).trim().to_owned();
@@ -540,6 +540,16 @@ impl Hub {
         if let Some(bars) = args.get("bars").filter(|b| b.is_array()) {
             let mut extra = if page.extra.is_object() { page.extra.clone() } else { serde_json::json!({}) };
             extra["bars"] = bars.clone();
+            page.extra = extra;
+        }
+        if let Some(g) = args.get("group").and_then(serde_json::Value::as_str) {
+            let mut extra = if page.extra.is_object() { page.extra.clone() } else { serde_json::json!({}) };
+            match g.trim() {
+                "week" | "day" => extra["group"] = serde_json::json!(g.trim()),
+                _ => {
+                    extra.as_object_mut().map(|m| m.remove("group"));
+                }
+            }
             page.extra = extra;
         }
         if args.get("badge").is_some() {
@@ -976,9 +986,11 @@ impl Hub {
             // No page yet, and its instructions name the reader: it starts
             // on documents, never writing a file.
             let job = self.job_text(bot);
-            let named = [("reader", "documents"), ("checklist", "list"), ("cards", "list"), ("calendar", "log"), ("trail", "plan"), ("plan", "plan")]
+            // Cards and plans start as the one To-do (a checklist).
+            let named = [("reader", "documents"), ("checklist", "list"), ("cards", "list"), ("calendar", "log"), ("trail", "plan"), ("plan", "list")]
                 .into_iter()
-                .find(|(l, _)| job.contains(&format!("the {l} layout")));
+                .find(|(l, _)| job.contains(&format!("the {l} layout")))
+                .map(|(l, k)| (if matches!(l, "cards" | "plan") { "checklist" } else { l }, k));
             if let Some((layout, kind)) = named {
                 let start = crate::store::BotPage {
                     kind: kind.into(),
@@ -1005,6 +1017,7 @@ impl Hub {
         let Ok(page) = serde_json::from_str::<Value>(&text) else { return };
         if matches!(page["layout"].as_str(), Some("checklist" | "cards")) {
             self.import_lists(bot, &page);
+            self.one_to_do(&bot.id);
             return;
         }
         if page["layout"] == "calendar" {
@@ -1013,6 +1026,7 @@ impl Hub {
         }
         if matches!(page["layout"].as_str(), Some("trail" | "plan")) {
             self.import_plan(bot, &page);
+            self.one_to_do(&bot.id);
             return;
         }
         if page["layout"] != "reader" {

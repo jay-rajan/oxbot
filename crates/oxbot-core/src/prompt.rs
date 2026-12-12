@@ -62,8 +62,10 @@ pub const DOCUMENTS_PAGE: &str = "[oxbot] Your page is kept as documents: add or
 pub const LISTS_PAGE: &str = "[oxbot] Your page is kept as lists: add or change an item with list_add \
      (its list, title, details, status todo/done for a tick box, link, tags), see every item and \
      its id with list_get (the family ticks and removes items too: read before you change), take \
-     items off with list_remove, and set the heading with page_set. Never write view.json or any \
-     page file: it isn't read any more.";
+     items off with list_remove, and set the heading with page_set. Your page is a To-do: one list in \
+     date order, under headings by list name, or by week or day when page_set's group says so (a plan \
+     with dates: give each item its due date and group by week). Never write view.json or any page \
+     file: it isn't read any more.";
 
 /// For a bot whose page is kept as a log (a calendar): the tools.
 pub const LOG_PAGE: &str = "[oxbot] Your page is kept as a log: add or change an entry with log_add \

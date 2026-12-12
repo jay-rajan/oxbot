@@ -42,14 +42,10 @@ describe("the List page", () => {
     expect(m.tabs[0]?.where).toEqual({});
   });
 
-  it("shows films with pictures as big cards, each list a group", () => {
+  it("shows films with pictures as the same rows, each list a group", () => {
     const m = listModel(movies, TODAY);
     const groups = m.tabs[0]?.groups ?? [];
-    expect(groups.map((g) => [g.title, g.cards])).toEqual([
-      ["To watch", true],
-      ["Watched", true],
-      ["Passed", false],
-    ]);
+    expect(groups.map((g) => g.title)).toEqual(["To watch", "Watched", "Passed"]);
     // No dates: one list, in the bot's order; what's watched folded away.
     expect(groups[0]?.buckets.map((b) => [b.title, b.rows.length])).toEqual([[undefined, 3]]);
     // What's watched stays in its list, ticked.

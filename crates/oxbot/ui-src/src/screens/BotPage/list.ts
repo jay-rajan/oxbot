@@ -2,8 +2,9 @@
 // home names it (checklist, cards or plan, from a home old or new). It
 // adapts to what's on it, so nobody picks a style: a progress line when
 // things can be ticked, to-dos in date order (each row with its date,
-// undated last), done ones ticked in their place, big cards when
-// items have pictures, and tabs only
+// undated last), done ones ticked in their place, the same row for
+// every item (a picture small beside it), under the home's headings (a
+// list's name, a week, a day), and tabs only
 // when the home gives several lists. A trip (trail), a tracker
 // (calendar) and a reader keep their own pages.
 
@@ -38,8 +39,6 @@ export interface Group {
   actions?: Act[];
   buckets: Bucket[];
   done: Row[];
-  /** Its items have pictures: shown as big cards. */
-  cards: boolean;
 }
 
 export interface ListTab {
@@ -109,7 +108,7 @@ const byDate = (a: Row, b: Row) => (a.day ?? "").localeCompare(b.day ?? "") || (
  *  its date; undated last, in the order given), done ones ticked in their
  *  place, not set apart. No date headings (Dec 11: the owner wants one
  *  plain list). */
-export function groupOf(rows: Row[], today: string, head: Omit<Group, "buckets" | "done" | "cards"> = {}): Group {
+export function groupOf(rows: Row[], today: string, head: Omit<Group, "buckets" | "done"> = {}): Group {
   const done: Row[] = [];
   const dated = rows.filter((r) => r.day).sort(byDate);
   const undated = rows.filter((r) => !r.day);
@@ -121,7 +120,6 @@ export function groupOf(rows: Row[], today: string, head: Omit<Group, "buckets" 
     ...head,
     buckets: buckets.map(({ key: _, ...b }) => b),
     done: [...done].sort(byDate),
-    cards: rows.some((r) => !!r.item.image),
   };
 }
 

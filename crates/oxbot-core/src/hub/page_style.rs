@@ -43,7 +43,7 @@ fn style_of(asked: &str) -> Option<&'static str> {
 
 /// Whether a page kept as `kind` and shown as `layout` is the List page.
 fn is_list(kind: &str, layout: &str) -> bool {
-    kind == "list" || (kind == "plan" && layout != "trail")
+    kind == "list" && layout == "checklist"
 }
 
 /// A layout as the chat says it: "a list", "a trip".
@@ -100,6 +100,57 @@ fn tools_of(kind: &str) -> &'static str {
 }
 
 impl Hub {
+    /// Every list-like page is one To-do: a plan (not a trip) or cards
+    /// page moves into list items shown as a checklist, keeping days,
+    /// times and ticks (`Store::restyle_page`). A plan with dates groups
+    /// by week. Runs at start and when a page moves into rows; does
+    /// nothing once a page is a To-do. The bot hears it with its next
+    /// message, in a session with the list tools.
+    pub(super) fn one_to_do(&self, bot: &BotId) {
+        let Ok(Some(page)) = self.store.bot_page(bot.as_str()) else { return };
+        let plan = page.kind == "plan" && page.layout != "trail";
+        let cards = page.kind == "list" && page.layout != "checklist";
+        if !plan && !cards {
+            return;
+        }
+        let done = match self.store.restyle_page(bot.as_str(), "checklist") {
+            Ok(done) => done,
+            Err(err) => {
+                tracing::warn!(%bot, %err, "couldn't make the page a To-do");
+                return;
+            }
+        };
+        tracing::info!(%bot, from = %done.from, moved = done.moved, "page is now a To-do");
+        if plan {
+            let dated = self.store.list_items(bot.as_str(), None).is_ok_and(|items| items.iter().any(|i| i.due.is_some()));
+            if dated && let Ok(Some(mut page)) = self.store.bot_page(bot.as_str()) {
+                let mut extra = if page.extra.is_object() { page.extra.clone() } else { serde_json::json!({}) };
+                if extra.get("group").is_none() {
+                    extra["group"] = serde_json::json!("week");
+                    page.extra = extra;
+                    let _ = self.store.set_bot_page(bot.as_str(), &page);
+                }
+            }
+        }
+        if done.kind != done.from_kind {
+            let note = "[oxbot] Your page is now a To-do (kept as a list): everything on it was moved over, \
+                 with its dates, times and ticks, so read it again with list_get. Keep it with list_add, list_get \
+                 and list_remove from now on; if your instructions name a plan, cards or other page tools, these \
+                 take their place."
+                .to_owned();
+            style_notes().lock().unwrap_or_else(PoisonError::into_inner).insert(bot.to_string(), note);
+        }
+        self.page_rows_changed(bot);
+    }
+
+    /// [`Hub::one_to_do`] for every bot, at start.
+    pub(super) fn all_to_dos(&self) {
+        let ids: Vec<BotId> = self.bots.read().unwrap_or_else(PoisonError::into_inner).keys().cloned().collect();
+        for id in ids {
+            self.one_to_do(&id);
+        }
+    }
+
     /// Shows bot `id`'s page as `layout` (a style: `list`, `trip`,
     /// `tracker`, `reader`, or an older layout's name), moving its rows
     /// when that's another type. Whoever may manage the bot.
@@ -206,7 +257,6 @@ impl Hub {
         };
         Ok(match style {
             "list" if is_list(&page.kind, &page.layout) => None,
-            "list" if page.kind == "plan" => Some("plan"),
             "list" => Some("checklist"),
             other if page.layout == other => None,
             other => Some(other),
@@ -304,6 +354,9 @@ mod tests {
             let step = PlanStep { day: "2026-12-14".into(), title: title.into(), done, ..PlanStep::default() };
             hub.store.put_plan_step(id.as_str(), &step).unwrap();
         }
+        // As at the next start: the plan is a To-do now.
+        hub.one_to_do(&id);
+        let _ = Hub::take_page_style_note(&id);
         (tmp, hub, id, [jay.id, sam.id, ann.id])
     }
 
@@ -326,6 +379,32 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn plans_and_cards_become_one_to_do_and_trips_stay() {
+        let (_tmp, hub, id, _) = study("study-migrate");
+        // study() made its plan a To-do: steps to dated to-dos, by week.
+        let page = hub.store.bot_page(id.as_str()).unwrap().unwrap();
+        assert_eq!((page.kind.as_str(), page.layout.as_str()), ("list", "checklist"));
+        assert_eq!(page.extra["group"], "week");
+        let items = hub.store.list_items(id.as_str(), None).unwrap();
+        let got: Vec<(&str, &str, Option<&str>)> = items.iter().map(|i| (i.title.as_str(), i.status.as_str(), i.due.as_deref())).collect();
+        assert_eq!(got, [("Fractions", "done", Some("2026-12-14")), ("Decimals", "todo", Some("2026-12-14"))]);
+        // Again: nothing to do.
+        hub.one_to_do(&id);
+        assert!(!Hub::page_style_pending(&id));
+
+        // Cards become a checklist (rows stay); a trip stays a trip.
+        let mut page = hub.store.bot_page(id.as_str()).unwrap().unwrap();
+        page.layout = "cards".into();
+        hub.store.set_bot_page(id.as_str(), &page).unwrap();
+        hub.one_to_do(&id);
+        assert_eq!(layout(&hub, &id), "checklist");
+        assert!(!Hub::page_style_pending(&id), "still a list: the tools stay");
+        hub.store.restyle_page(id.as_str(), "trail").unwrap();
+        hub.one_to_do(&id);
+        assert_eq!(layout(&hub, &id), "trail");
+    }
+
+    #[tokio::test]
     async fn a_named_page_keeps_its_name_and_the_setting_asks_the_bot() {
         let (_tmp, hub, id, [jay, _, ann]) = study("study-named");
         hub.update_bot(&id, |b| b.view = Some("Goals".into())).unwrap();
@@ -343,7 +422,7 @@ mod tests {
         // On a list, checklist, cards and plan are the same page: the
         // person is told so, and the bot isn't asked.
         hub.set_page_style(id.as_str(), "list", &jay).await.unwrap();
-        assert_eq!((hub.page_kind(&id).as_deref(), layout(&hub, &id).as_str()), (Some("plan"), "plan"), "the steps stay steps");
+        assert_eq!((hub.page_kind(&id).as_deref(), layout(&hub, &id).as_str()), (Some("list"), "checklist"), "the trip's steps are to-dos");
         for old in ["checklist", "cards", "plan", "list"] {
             let err = hub.page_style_request(id.as_str(), old, &jay).await.unwrap_err();
             assert!(err.shown().contains("already shows as a list"), "{old}: {}", err.shown());
@@ -360,14 +439,14 @@ mod tests {
         let ann = Viewer::person(ann, "Ann", false);
         let err = hub.set_page_style(id.as_str(), "tracker", &ann).await.unwrap_err();
         assert!(matches!(err, HubError::NotAllowed(_)), "{err:?}");
-        assert_eq!(hub.page_kind(&id).as_deref(), Some("plan"), "nothing changed");
+        assert_eq!(hub.page_kind(&id).as_deref(), Some("list"), "nothing changed");
 
-        // A plan is already a list: a checklist or cards changes nothing.
+        // A To-do is already a list: a checklist or cards changes nothing.
         let sam = Viewer::person(sam, "Sam", false);
         for old in ["checklist", "cards"] {
             hub.set_page_style(id.as_str(), old, &sam).await.unwrap();
         }
-        assert_eq!((hub.page_kind(&id).as_deref(), layout(&hub, &id).as_str()), (Some("plan"), "plan"));
+        assert_eq!((hub.page_kind(&id).as_deref(), layout(&hub, &id).as_str()), (Some("list"), "checklist"));
         assert!(notes(&hub, &id).is_empty() && !Hub::page_style_pending(&id));
 
         // A tracker is a real change: dated steps become a log.
@@ -409,14 +488,14 @@ mod tests {
         assert!(!ok, "a scheduled turn has nobody asking: {said}");
         let (ok, said) = hub.page_style_tool(&id, Some(&ann), &to("trip")).await;
         assert!(!ok && said.contains("nothing was changed"), "{said}");
-        assert_eq!(layout(&hub, &id), "plan");
+        assert_eq!(layout(&hub, &id), "checklist");
 
-        // Checklist, cards or a list on a plan: the same List page.
+        // Checklist, cards or a list on a To-do: the same page.
         for old in ["checklist", "cards", "list"] {
             let (ok, said) = hub.page_style_tool(&id, Some(&jay), &to(old)).await;
             assert!(ok && said.contains("already shows as a list") && said.contains("Nothing changed"), "{old}: {said}");
         }
-        assert_eq!((hub.page_kind(&id).as_deref(), layout(&hub, &id).as_str()), (Some("plan"), "plan"));
+        assert_eq!((hub.page_kind(&id).as_deref(), layout(&hub, &id).as_str()), (Some("list"), "checklist"));
         assert_eq!(notes(&hub, &id), Vec::<String>::new());
 
         // A trip is a real change, and back to a list again.
@@ -425,14 +504,15 @@ mod tests {
         assert_eq!(layout(&hub, &id), "trail");
         let (ok, said) = hub.page_style_tool(&id, Some(&jay), &to("list")).await;
         assert!(ok && said.contains("now a list"), "{said}");
-        assert_eq!(layout(&hub, &id), "plan");
-        assert!(!Hub::page_style_pending(&id), "steps all along: the tools stay");
+        assert_eq!(layout(&hub, &id), "checklist");
+        assert!(Hub::page_style_pending(&id), "steps to to-dos: the list tools");
+        let _ = Hub::take_page_style_note(&id);
 
-        // An undated step can't be on a tracker: said plainly, nothing moved.
-        hub.store.put_plan_step(id.as_str(), &PlanStep { day: "Week 2".into(), title: "Read ch. 3".into(), ..PlanStep::default() }).unwrap();
+        // An undated to-do can't be on a tracker: said plainly, nothing moved.
+        hub.store.put_list_item(id.as_str(), &crate::store::ListItem { title: "Read ch. 3".into(), status: "todo".into(), ..Default::default() }).unwrap();
         let (ok, said) = hub.page_style_tool(&id, Some(&jay), &to("tracker")).await;
         assert!(!ok && said.contains("no date"), "{said}");
-        assert_eq!(hub.store.plan_steps(id.as_str()).unwrap().len(), 3);
+        assert_eq!(hub.store.list_items(id.as_str(), None).unwrap().len(), 3);
 
         // The bot is given the tool with its page's tools, and only then,
         // with the four styles.

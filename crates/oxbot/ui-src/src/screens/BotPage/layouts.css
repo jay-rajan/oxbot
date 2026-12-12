@@ -144,3 +144,6 @@
 .vw-remove { all: unset; cursor: pointer; flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: var(--r-sm, 6px); color: var(--muted); font-size: 14px; }
 .vw-remove:hover { background: var(--sunken); color: var(--ink); }
 .vw-remove:focus-visible { outline: 2px solid var(--focus); }
+
+/* A To-do item's picture, small beside its title. */
+.vw-thumb { width: 40px; height: 56px; object-fit: cover; border-radius: 6px; flex: none; }
