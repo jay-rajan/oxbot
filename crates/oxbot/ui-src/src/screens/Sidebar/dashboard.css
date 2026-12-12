@@ -189,7 +189,8 @@
 /* The last group keeps the room at the bottom. */
 .dash-scroll > .dash-group:last-child .tiles { padding-bottom: calc(var(--s-6) + env(safe-area-inset-bottom)); }
 /* + → Bot templates or Create your own, over a clear scrim that closes it. */
-.add-scrim { all: unset; position: fixed; inset: 0; z-index: 6; }
+/* The page dims behind the + menu, as behind a bot's long-press menu: the menu stands out. */
+.add-scrim { all: unset; position: fixed; inset: 0; z-index: 6; background: var(--scrim); animation: fade-in var(--page) var(--ease); }
 .add-menu { min-width: 240px; }
 .add-menu .menu-item { padding-left: var(--s-3); min-height: 48px; }
 
