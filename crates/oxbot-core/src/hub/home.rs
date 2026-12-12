@@ -550,6 +550,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_item_linked_to_chat_points_at_the_reply_of_its_turn() {
+        use serde_json::json;
+        let tmp = tempfile::tempdir().unwrap();
+        let hub = plain_hub(tmp.path());
+        let bot = BotId::new("math-study-planner").unwrap();
+        let list = |args: serde_json::Value| hub.lists_tool(&bot, tools::LIST_ADD_TOOL, &args);
+        assert!(list(json!({"title": "AMC 8 papers", "link": "chat"})).0);
+        assert!(list(json!({"title": "Gauss 2021", "link": "https://cemc.uwaterloo.ca/gauss"})).0);
+        // Mid-turn it's held; the reply comes, the turn ends, it points there.
+        let held = hub.store.list_items(bot.as_str(), None).unwrap();
+        assert_eq!(held[0].link, "oxbot://chat/math-study-planner/this-turn");
+        let reply = hub.record(&bot, oxbot_protocol::EventKind::AssistantMessage { text: "Saved downloads/amc8.pdf".into() }).unwrap().seq;
+        hub.link_items_to_reply(&bot);
+        let items = hub.store.list_items(bot.as_str(), None).unwrap();
+        assert_eq!(items[0].link, format!("oxbot://chat/math-study-planner/{reply}"));
+        assert_eq!(items[1].link, "https://cemc.uwaterloo.ca/gauss", "a web link stays");
+    }
+
+    #[tokio::test]
     async fn a_bot_checks_the_events_it_added_and_sees_no_others() {
         use serde_json::json;
         let tmp = tempfile::tempdir().unwrap();

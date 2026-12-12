@@ -19,6 +19,31 @@ pub(super) const LIST_PAGE_LINK: &str = "Not saved: that link is a search or lis
     preview of this item. Open the item itself (click it, not its checkbox), read all of it, and \
     give the address it opened at as its link.";
 
+/// An item's link as the bot gave it, with "chat" (its reply in this turn,
+/// where the item's files, details or answer are) held as a placeholder
+/// that [`Hub::link_items_to_reply`] turns into that reply once the turn ends.
+fn chat_link(bot: &str, link: &str) -> String {
+    if link.trim().eq_ignore_ascii_case("chat") { format!("oxbot://chat/{bot}/{CHAT_TURN}") } else { link.to_owned() }
+}
+
+/// The placeholder in a chat link until the turn's reply is known.
+const CHAT_TURN: &str = "this-turn";
+
+impl Hub {
+    /// Points the items `bot` linked to "chat" this turn at its last reply
+    /// (`oxbot://chat/<bot>/<seq>`); the app opens the chat there.
+    pub(super) fn link_items_to_reply(&self, bot: &BotId) {
+        let id = bot.as_str();
+        let pending = format!("oxbot://chat/{id}/{CHAT_TURN}");
+        let Ok(seq) = self.store.last_reply_seq(bot) else { return };
+        let link = if seq > 0 { format!("oxbot://chat/{id}/{seq}") } else { String::new() };
+        match self.store.relink(id, &pending, &link) {
+            Ok(0) | Err(_) => {}
+            Ok(_) => self.page_rows_changed(bot),
+        }
+    }
+}
+
 impl Hub {
     /// What `bot`'s page keeps as rows (`documents`, `list`, …); `None`:
     /// a page file, or no page.
@@ -67,7 +92,7 @@ impl Hub {
                     item.due = Some(text("due")).filter(|d| !d.is_empty());
                 }
                 if set("link") {
-                    item.link = text("link");
+                    item.link = chat_link(id, &text("link"));
                     // An item links its own page: a search or a list (an
                     // inbox, results) shows only previews of it.
                     if oxbot_loop::is_list_page(&item.link) {
@@ -668,6 +693,7 @@ impl Hub {
                         *field = text(k);
                     }
                 }
+                st.link = chat_link(id, &st.link);
                 if args.get("tick").and_then(Value::as_bool) == Some(true) || args.get("done").is_some() {
                     st.done = Some(args.get("done").and_then(Value::as_bool).unwrap_or(false));
                 }

@@ -948,7 +948,7 @@ fn list_schemas() -> Vec<Value> {
                     "details": { "type": "string", "description": "A line or two more." },
                     "status": { "type": "string", "description": "todo, done, another word, or empty." },
                     "due": { "type": "string", "description": "YYYY-MM-DD." },
-                    "link": { "type": "string", "description": "A page you opened and saw load." },
+                    "link": { "type": "string", "description": "A page you opened and saw load; or \"chat\" when its files, details or answer are in your reply this turn (tapping it opens your chat there)." },
                     "tags": { "type": "string", "description": "Comma-separated, e.g. \"family, animated\"." },
                     "group": { "type": "string", "description": "A heading inside the list (cards), e.g. a date." }
                 },
@@ -1037,7 +1037,7 @@ fn plan_schemas() -> Vec<Value> {
                     "title": { "type": "string" },
                     "place": { "type": "string" },
                     "details": { "type": "string" },
-                    "link": { "type": "string", "description": "A page you opened and saw load (a booking, a recipe)." },
+                    "link": { "type": "string", "description": "A page you opened and saw load (a booking, a recipe); or \"chat\" when its files, details or answer are in your reply this turn (tapping it opens your chat there)." },
                     "travel": { "type": "string", "description": "Getting to the next step, e.g. \"8 min walk\"." },
                     "meal": { "type": "boolean", "description": "A meal stop." },
                     "tick": { "type": "boolean", "description": "Give it a tick box." },

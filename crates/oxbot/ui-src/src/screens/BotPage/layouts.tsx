@@ -6,6 +6,9 @@
 // bot in its chat, as the person, so anything that sends, submits or
 // spends still goes through oxbot's confirm card.
 import { type ReactNode, useEffect, useMemo, useState } from "react";
+import { useApp } from "../../app/context";
+import { openChatAt } from "../Chat/actions";
+import { PHONE } from "../Calendar/HomeMode";
 import { weekLetters } from "../../state/calendar";
 import { Button } from "../../components/ui";
 import { cx } from "../../components/ui/cx";
@@ -158,6 +161,17 @@ function Acts({ acts, ctx }: { acts: Act[]; ctx: Ctx }) {
 }
 
 function Link({ href, children }: { href?: string | undefined; children: ReactNode }) {
+  const app = useApp();
+  // A reply in a bot's chat (oxbot://chat/<bot>/<seq>): opens the chat there.
+  const chat = /^oxbot:\/\/chat\/([a-z0-9_-]+)\/(\d+)$/i.exec(href ?? "");
+  if (chat?.[1] && chat[2]) {
+    const [, bot, seq] = chat;
+    return (
+      <button type="button" className="vw-chatlink" title="Open in the chat" onClick={() => openChatAt(app, bot, Number(seq), !!globalThis.matchMedia?.(PHONE).matches)}>
+        {children}
+      </button>
+    );
+  }
   if (!href || !/^https?:\/\//.test(href)) return <>{children}</>;
   return (
     <a href={href} target="_blank" rel="noreferrer">

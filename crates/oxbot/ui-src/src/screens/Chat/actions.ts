@@ -317,6 +317,10 @@ export function openChatAt(app: Pick<App, "store" | "dispatch">, bot: string, se
   if (lead) {
     const mode = s.ui.homeMode[lead.page] ?? "split";
     if (phone || mode === "full") app.dispatch(local("ui/homeMode", { page: lead.page, mode: phone ? "chat" : "split" }));
+  } else if (s.bots.byId[bot]?.view) {
+    // A bot with its own page: its chat, where the reply is.
+    const mode = s.ui.homeMode.view ?? "split";
+    if (phone || mode === "full") app.dispatch(local("ui/homeMode", { page: "view", mode: phone ? "chat" : "split" }));
   }
   app.dispatch(local("ui/jump", { bot, seq }));
 }

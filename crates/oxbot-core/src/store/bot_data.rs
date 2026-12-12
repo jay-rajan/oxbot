@@ -269,6 +269,25 @@ impl Store {
             .optional()?)
     }
 
+    /// Changes every list item and plan step of `bot` linked to `from` to
+    /// link `to` (a chat link once its reply is known). How many changed.
+    ///
+    /// # Errors
+    /// SQLite fails.
+    pub fn relink(&self, bot: &str, from: &str, to: &str) -> Result<usize, StoreError> {
+        let conn = self.conn();
+        let now = now_ms();
+        let items = conn.execute(
+            "UPDATE list_items SET link = ?3, updated_ms = ?4 WHERE bot = ?1 AND link = ?2",
+            params![bot, from, to, now],
+        )?;
+        let steps = conn.execute(
+            "UPDATE plan_steps SET link = ?3, updated_ms = ?4 WHERE bot = ?1 AND link = ?2",
+            params![bot, from, to, now],
+        )?;
+        Ok(items + steps)
+    }
+
     /// Sets how `bot`'s page shows its data.
     ///
     /// # Errors

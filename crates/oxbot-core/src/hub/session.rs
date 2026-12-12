@@ -464,6 +464,8 @@ impl Hub {
                 if !ok {
                     self.record(bot, EventKind::Error { message: text })?;
                 }
+                // Items it linked to "chat" this turn now point at its reply.
+                self.link_items_to_reply(bot);
                 if ok {
                     self.page_shot(bot).await;
                     let origin = self
