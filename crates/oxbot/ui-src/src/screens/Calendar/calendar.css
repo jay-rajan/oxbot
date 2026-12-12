@@ -268,8 +268,11 @@
 /* The lit side is a thumb that slides to the side tapped. */
 .home-mode.home-mode-float::before {
   content: ""; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px);
-  border-radius: 999px; background: var(--bg); transition: transform 220ms var(--ease);
+  border-radius: 999px; background: var(--bg);
 }
+/* It slides only when tapped (the tapped option has focus): a bot opened
+   on its chat shows the thumb there at once, without a jump. */
+.home-mode.home-mode-float:focus-within::before { transition: transform 220ms var(--ease); }
 .home-mode.home-mode-float:has(.seg-option:last-child input:checked)::before { transform: translateX(100%); }
 .home-mode.home-mode-float .seg-option span {
   position: relative; z-index: 1; justify-content: center;
@@ -279,12 +282,13 @@
 }
 .home-mode.home-mode-float .seg-option:hover span { color: var(--bg); }
 .home-mode.home-mode-float .seg-option input:checked + span { background: none; color: var(--ink); box-shadow: none; }
-/* And what shows eases in: the page or the chat. */
-@keyframes switch-in { from { opacity: 0; transform: translateY(8px); } }
+/* And what shows fades in: the page or the chat. Opacity only: a moving
+   page would carry the floating switch with it (it sits in the page). */
+@keyframes switch-in { from { opacity: 0; } }
 .app.home.mode-full:has(.home-mode-float) > .cal,
 .app.home.mode-chat:has(.home-mode-float) > .chat > .log { animation: switch-in 200ms var(--ease); }
 @media (prefers-reduced-motion: reduce) {
-  .home-mode.home-mode-float::before, .home-mode.home-mode-float .seg-option span { transition: none; }
+  .home-mode.home-mode-float:focus-within::before, .home-mode.home-mode-float .seg-option span { transition: none; }
   .app.home:has(.home-mode-float) > .cal, .app.home:has(.home-mode-float) > .chat > .log { animation: none; }
 }
 .app:has(.home-mode-float) .botpage-body,
