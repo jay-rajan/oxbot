@@ -3461,3 +3461,26 @@ async fn a_trip_moves_into_a_plan_with_its_stays_beside_it() {
     assert!(page.get("tabs").is_none(), "{page}");
     hub.shutdown().await;
 }
+
+#[tokio::test]
+async fn a_new_bots_first_message_is_unseen_and_its_reply_comes_first() {
+    let tmp = tempfile::tempdir().unwrap();
+    if codex().await.is_none() {
+        return;
+    }
+    let hub = fake_hub(tmp.path()).await;
+    let jay = hub.owner_person("Jay").unwrap();
+    let jay = oxbot_core::bot::Viewer::person(jay.id, jay.name, false);
+    let mut updates = hub.subscribe();
+    hub.send_unseen("assistant", "Say what you think you're for, then ask.", &jay)
+        .await
+        .unwrap();
+    let reply = reply_of(&hub, &mut updates, "assistant").await;
+    assert!(!reply.is_empty());
+    let history = hub.history("assistant", 0).unwrap();
+    assert!(
+        !history.iter().any(|e| matches!(e.kind, EventKind::UserMessage { .. })),
+        "the kickoff isn't in the chat: {history:?}"
+    );
+    hub.shutdown().await;
+}

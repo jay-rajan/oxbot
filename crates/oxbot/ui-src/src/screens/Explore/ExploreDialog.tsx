@@ -3,8 +3,8 @@
 // change its name, then add it (made as New bot does; its instructions are
 // oxbot's and never shown,
 // shared with the family; its settings can change who sees it). One the
-// family already has says what it's called now, opens it, offers the
-// ready-made bot's update when it changed, and can be added again.
+// family already has isn't marked (this is for adding); one whose copy has
+// an update offers it.
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useApp, useSel } from "../../app/context";
 import { BackIcon, Button, Dialog, DialogForm, DialogFrame, Field, IconButton, Input } from "../../components/ui";
@@ -12,7 +12,7 @@ import type { ReadyBot } from "../../net/protocol";
 import { local } from "../../state/store";
 import { PREMIUM_BOTS, premiumNote } from "../Chat/actions";
 import { KINDS, kindClass, kindOfReady } from "../../state/groups";
-import { addedText, CAPS } from "./catalog";
+import { CAPS } from "./catalog";
 import "./explore.css";
 
 
@@ -43,7 +43,6 @@ function Explore({ close }: { close: () => void }) {
   const ready = useSel((s) => s.home.readyBots);
   // Before any early return: hooks run the same every time.
   const aiOff = useSel((s) => !!s.home.profile?.ai_off);
-  const [just, setJust] = useState<string[]>([]);
   const [open, setOpen] = useState<ReadyBot | null>(null);
   // A bot's details slide in from the right; Back slides the list in from the left.
   const [move, setMove] = useState<"push" | "pop" | null>(null);
@@ -55,6 +54,13 @@ function Explore({ close }: { close: () => void }) {
   // first, once the list is here; Back shows them all.
   const arg = useSel((s) => s.ui.dialogArg);
   const opened = useRef(false);
+  // Opened from a section's + ("kind:Fun"): straight to that section.
+  useEffect(() => {
+    if (opened.current || !arg?.startsWith("kind:") || !ready) return;
+    opened.current = true;
+    const kind = arg.slice(5);
+    requestAnimationFrame(() => document.querySelector(`#exploreFrame [data-kind="${CSS.escape(kind)}"]`)?.scrollIntoView({ block: "start" }));
+  }, [arg, ready]);
   useEffect(() => {
     if (opened.current || !arg || !ready) return;
     const t = ready.find((b) => b.key === arg);
@@ -79,7 +85,6 @@ function Explore({ close }: { close: () => void }) {
         back={() => show(null)}
         close={close}
         onAdded={() => {
-          setJust((j) => [...j, open.key]);
           show(null);
           // The home answers with it among the added.
           send({ type: "list_ready_bots" });
@@ -107,13 +112,12 @@ function Explore({ close }: { close: () => void }) {
         <p className="explore-lead">{slow ? "The home computer needs oxbot's latest update to show ready-made bots." : "Getting the bots…"}</p>
       ) : null}
       {sections.map(([kind, bots]) => (
-      <section key={kind} className={`explore-section ${kindClass(kind)}`} aria-label={kind}>
+      <section key={kind} className={`explore-section ${kindClass(kind)}`} aria-label={kind} data-kind={kind}>
       <h3 className="explore-section-title">{kind}</h3>
       <ul className="explore-grid">
         {bots.map((b) => {
-          const added = b.added ?? [];
-          const have = added.length > 0 || just.includes(b.key);
-          const update = added.some((a) => a.update);
+          // What's already added isn't shown here: this is for adding.
+          const update = (b.added ?? []).some((a) => a.update);
           return (
             <li key={b.key}>
               <button type="button" className="explore-card" data-bot={b.key} onClick={() => show(b)}>
@@ -122,7 +126,7 @@ function Explore({ close }: { close: () => void }) {
                 {b.view ? <span className="explore-has">{b.view} page</span> : null}
                 {aiOff ? <span className={b.manual ? "explore-free" : "explore-premium"}>{b.manual ? "Works without AI" : "Needs Pro"}</span> : null}
                 {update ? <span className="explore-update">Update available</span> : null}
-                <span className={have ? "explore-go have" : "explore-go"}>{have ? `${addedText(added.map((a) => a.name)) || "Added"} ✓` : "See more ›"}</span>
+                <span className="explore-go">See more ›</span>
               </button>
             </li>
           );
@@ -198,7 +202,7 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
             Back
           </Button>
           <Button kind="primary" type="submit" id="exAdd" disabled={locked}>
-            {locked ? "Needs Pro" : added.length ? "Add another" : "Add to my bots"}
+            {locked ? "Needs Pro" : "Add to my bots"}
           </Button>
         </>
       }
@@ -213,11 +217,11 @@ function Details({ bot, back, close, onAdded }: { bot: ReadyBot; back: () => voi
       ) : aiOff ? (
         <p className="explore-note">Works without AI: you fill in its {bot.view ?? "page"} yourself, and it syncs to everyone in the family.</p>
       ) : null}
-      {added.length ? (
+      {added.some((a) => a.update) ? (
         <section className="explore-part explore-added" id="exAdded">
-          <h3>Already added</h3>
+          <h3>Update available</h3>
           <ul className="explore-added-list">
-            {added.map((a) => (
+            {added.filter((a) => a.update).map((a) => (
               <li key={a.bot}>
                 <b>{a.name}</b>
                 {a.update ? <span className="explore-update">Update available</span> : null}

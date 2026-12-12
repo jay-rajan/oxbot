@@ -95,6 +95,26 @@ export function chosenGroups(sections: readonly { id: string; name: string }[], 
   return out;
 }
 
+/** The sections with bots, plus an empty one for each kind the templates
+ *  have (in the usual order), so a new family sees where bots go, each
+ *  with its +. Before the templates arrive: every kind but Other. */
+export function withTemplateKinds(groups: readonly Group[], ready: readonly { kind: string }[] | null | undefined): Group[] {
+  const kinds = new Set<string>(ready ? ready.map((t) => kindOfReady(t.kind)) : KINDS.filter((k) => k !== "Other"));
+  const have = new Map(groups.map((g) => [g.title, g]));
+  const out: Group[] = [];
+  for (const k of KINDS) {
+    if (k === "Other") continue;
+    const g = have.get(k);
+    if (g) out.push(g);
+    else if (kinds.has(k)) out.push({ title: k, ids: [] });
+  }
+  // The person's own sections, then Other, as before.
+  for (const g of groups) if (!(KINDS as readonly string[]).includes(g.title)) out.push(g);
+  const other = have.get("Other");
+  if (other) out.push(other);
+  return out;
+}
+
 /** Templates suggested to a family with few bots ("Get started"): for a
  *  family with a kid, school ones first; on the free plan (no AI) only those
  *  that work without it; never one they already added. At most `most`. */

@@ -96,7 +96,7 @@ export function Sidebar() {
     if (want && want !== s.ui.current && (!pending || want === pending)) {
       // The app's own pick: a phone stays on its tiles (a bot just made,
       // `pending`, opens).
-      dispatch(local("ui/select", { bot: want, quiet: !pending }));
+      dispatch(local("ui/select", { bot: want, quiet: !pending, ...(pending ? { mode: "chat" } : {}) }));
       // A Home view open last time, with its bot, opens again.
       const home = HOME_LEADS.find((h) => h.page === lastPage.current && h.id === want);
       if (home && !pending) dispatch(local("ui/page", { page: home.page, quiet: true }));
@@ -109,7 +109,9 @@ export function Sidebar() {
   // A bot made from this page opens now if it's listed, else once it is.
   useEffect(() => {
     if (!created) return;
-    if (created.id in store.getState().sidebar.busy) dispatch(local("ui/select", { bot: created.id }));
+    // A new bot opens on its chat: its first message (what it thinks it's
+    // for, and its questions) is there, not on its empty page.
+    if (created.id in store.getState().sidebar.busy) dispatch(local("ui/select", { bot: created.id, mode: "chat" }));
     else dispatch(local("ui/pendingSelect", { bot: created.id }));
   }, [created, store, dispatch]);
 

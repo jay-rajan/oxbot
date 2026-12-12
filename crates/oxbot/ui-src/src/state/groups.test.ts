@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BotInfo } from "../net/protocol/BotInfo";
-import { chosenGroups, groupBots, kindOf, startTemplates, templateKinds } from "./groups";
+import { chosenGroups, groupBots, kindOf, startTemplates, templateKinds, withTemplateKinds } from "./groups";
 
 const bot = (id: string, name: string, more: Partial<BotInfo> = {}): BotInfo =>
   ({ id, name, instructions: "", sharing: "everyone", members: [], created_by: "Jayadev Rajan", ...more }) as BotInfo;
@@ -66,5 +66,24 @@ describe("startTemplates", () => {
   });
   it("on the free plan, only templates that work without AI", () => {
     expect(startTemplates(ready, { kids: false, aiOff: true }).map((x) => x.key)).toEqual(["home-organizer"]);
+  });
+});
+
+describe("withTemplateKinds", () => {
+  it("adds an empty section for each kind the templates have, in order, own sections and Other after", () => {
+    const groups = [
+      { title: "Fun", ids: ["movies"] },
+      { title: "Trips", ids: ["goa"] },
+      { title: "Other", ids: ["misc"] },
+    ];
+    const ready = [{ kind: "School" }, { kind: "Fun" }, { kind: "Health" }];
+    expect(withTemplateKinds(groups, ready).map((g) => [g.title, g.ids.length])).toEqual([
+      ["School", 0],
+      ["Health", 0],
+      ["Fun", 1],
+      ["Trips", 1],
+      ["Other", 1],
+    ]);
+    expect(withTemplateKinds([], null).map((g) => g.title)).toEqual(["School", "Home", "Health", "Fun", "Work"]);
   });
 });

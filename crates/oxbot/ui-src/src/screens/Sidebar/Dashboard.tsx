@@ -24,7 +24,7 @@ import { BrandMark } from "./BrandMark";
 import type { MenuFor } from "./BotMenu";
 import { HomeIcon } from "./HomeIcon";
 import { GearIcon, initial } from "./SideButton";
-import { chosenGroups, groupBots, kindClass, startTemplates, templateKinds } from "../../state/groups";
+import { chosenGroups, groupBots, kindClass, templateKinds, withTemplateKinds } from "../../state/groups";
 import { getTilesAcross, onTilesChange } from "../../theme/theme";
 import "./dashboard.css";
 
@@ -213,24 +213,24 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
   const newBot = () => (aiOff ? premiumNote(app, PREMIUM_BOTS) : dispatch(local("ui/open", { dialog: "newBot" })));
   // Templates open on every plan: on the free one they say which work
   // without AI.
-  const templates = () => dispatch(local("ui/open", { dialog: "explore" }));
+  // From a section's +: the templates open at that section (Fun's + at Fun's).
+  const templates = (kind?: string) => dispatch(local("ui/open", { dialog: "explore", ...(kind ? { arg: `kind:${kind}` } : {}) }));
   // Every + offers the two ways to a new bot: a template, or your own.
-  const [addAt, setAddAt] = useState<{ x: number; y: number } | null>(null);
+  const [addAt, setAddAt] = useState<{ x: number; y: number; kind?: string } | null>(null);
   useBackCloses(!!addAt, () => setAddAt(null), "add");
-  const openAdd = (ev: { currentTarget: HTMLElement }) => {
+  const openAdd = (ev: { currentTarget: HTMLElement }, kind?: string) => {
     const r = ev.currentTarget.getBoundingClientRect();
     const w = 240;
     const h = 108;
     const x = Math.max(8, Math.min(r.right - w, innerWidth - w - 8));
     const below = r.bottom + 6;
-    setAddAt({ x, y: below + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : below });
+    setAddAt({ x, y: below + h > innerHeight - 8 ? Math.max(8, r.top - h - 6) : below, ...(kind ? { kind } : {}) });
   };
-  // A family with few bots of its own: templates to start from, under
-  // Favourites, until they have three.
+  // A family with few bots of its own sees every section the templates
+  // have, each with its +, until they have three (not a few picked bots).
   const own = botList(s.bots).filter((b) => !b.central && !isHome(b.id)).length;
-  const starters = own < 3 ? startTemplates(s.home.readyBots, { kids: s.home.people.some((p) => p.role === "kid"), aiOff, most: own === 0 ? 5 : 2 }) : [];
-  const openTemplate = (key: string) => dispatch(local("ui/open", { dialog: "explore", arg: key }));
-  const groups = groupBots(botList(s.bots).filter((b) => usable(b.id) && !pinned.includes(b.id)), templateKinds(s.home.readyBots), chosenGroups(s.home.sections, s.home.placed));
+  const made = groupBots(botList(s.bots).filter((b) => usable(b.id) && !pinned.includes(b.id)), templateKinds(s.home.readyBots), chosenGroups(s.home.sections, s.home.placed));
+  const groups = own < 3 ? withTemplateKinds(made, s.home.readyBots) : made;
 
   // A long press opens the bot's menu (a phone's right click).
   const press = useRef<{ t: ReturnType<typeof setTimeout>; fired: boolean } | null>(null);
@@ -248,9 +248,10 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
   // again after that, it's the page again.
   const onPage = (page: string) => dispatch(local("ui/homeMode", { page, mode: "split" }));
   const openBot = (id: string) => {
+    // A new reply or a card waiting: its chat. Else its page. (Said with
+    // the select: opening another bot resets the mode.)
     const look = isUnread(s.sidebar, id) || waiting.has(id);
-    dispatch(local("ui/homeMode", { page: "view", mode: look ? "chat" : "split" }));
-    dispatch(local("ui/select", { bot: id }));
+    dispatch(local("ui/select", { bot: id, mode: look ? "chat" : "split" }));
   };
 
   const botTile = (id: string, pin: boolean) => {
@@ -363,26 +364,6 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
         {pinned.map((id) => botTile(id, true))}
       </div>
       </section>
-      {starters.length ? (
-        <section className="dash-group dash-start" aria-label="Get started">
-          <h2 className="dash-group-title">Get started</h2>
-          <p className="dash-start-lead">Bots do the family's busywork. Start from one of these, or make your own.</p>
-          <div className={`tiles across-${across}`}>
-            {starters.map((t) => (
-              <button key={t.key} type="button" className="tile tile-template" data-template={t.key} onClick={() => openTemplate(t.key)}>
-                <b className="tile-template-name">{t.name}</b>
-                <span className="tile-template-blurb">{t.blurb}</span>
-              </button>
-            ))}
-            <button type="button" className="tile tile-add tile-add-own" id="startOwn" onClick={newBot}>
-              <span className="tile-add-plus" aria-hidden="true">
-                <PlusIcon />
-              </span>
-              <span className="tile-add-label">Create your own</span>
-            </button>
-          </div>
-        </section>
-      ) : null}
       {groups.map((g) => (
         <section key={g.title} className={`dash-group dash-kind ${kindClass(g.title)}`} aria-label={g.title}>
           <h2 className="dash-group-title">{g.title}</h2>
@@ -390,8 +371,8 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
             {g.ids.map((id) => botTile(id, false))}
             {/* The end of each kind: make another bot, where the last row has
                 room (never a row of its own; the header's + is always there). */}
-            {g.ids.length % across === 0 ? null : (
-            <button type="button" className="tile tile-add" aria-label={`New bot (${g.title})`} aria-haspopup="menu" onClick={openAdd}>
+            {g.ids.length && g.ids.length % across === 0 ? null : (
+            <button type="button" className="tile tile-add" aria-label={`New bot (${g.title})`} aria-haspopup="menu" onClick={(ev) => openAdd(ev, g.title)}>
               <span className="tile-add-plus" aria-hidden="true">
                 <PlusIcon />
               </span>
@@ -405,7 +386,7 @@ export function Dashboard({ openMenu, openHome, toSettings }: {
         <>
           <button type="button" className="add-scrim" aria-label="Close" onClick={() => setAddAt(null)} />
           <div className="menu-pop add-menu" id="addMenu" role="menu" aria-label="New bot" style={{ left: addAt.x, top: addAt.y }}>
-            <button type="button" className="menu-item" role="menuitem" id="addTemplates" onClick={() => { setAddAt(null); templates(); }}>
+            <button type="button" className="menu-item" role="menuitem" id="addTemplates" onClick={() => { setAddAt(null); templates(addAt.kind); }}>
               Bot templates
             </button>
             <button type="button" className="menu-item" role="menuitem" id="addOwn" onClick={() => { setAddAt(null); newBot(); }}>

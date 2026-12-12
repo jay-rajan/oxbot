@@ -2910,18 +2910,13 @@ async fn create_bot(
             Some(t) => first_from_template(t, &info.name),
             None => FIRST_TASK.to_owned(),
         };
-        tokio::spawn(send_as(
-            Arc::clone(&state.hub),
-            Outgoing {
-                bot: info.id.clone(),
-                text,
-                files: Vec::new(),
-                ai_files: Vec::new(),
-                notes: Vec::new(),
-            },
-            viewer.clone(),
-            out_tx.clone(),
-        ));
+        // Not shown in the chat: the bot's reply is the first message there.
+        let (hub, bot, from, out) = (Arc::clone(&state.hub), info.id.clone(), viewer.clone(), out_tx.clone());
+        tokio::spawn(async move {
+            if let Err(e) = hub.send_unseen(&bot, &text, &from).await {
+                let _ = out.send(ServerMsg::Error { message: e.to_string() }).await;
+            }
+        });
     }
     out.splice(
         0..0,

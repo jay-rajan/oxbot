@@ -159,6 +159,36 @@ impl Hub {
             .await
     }
 
+    /// Starts a turn of `bot` with `text` from `viewer`, shown in no chat:
+    /// the bot's reply is the first thing there. For a bot just made, whose
+    /// first message is oxbot's (what it thinks it's for, and its
+    /// questions), not something the person said.
+    ///
+    /// # Errors
+    /// As [`Hub::send_for`]: the bot is missing or busy, or its engine can't run.
+    pub async fn send_unseen(self: &Arc<Self>, bot: &str, text: &str, viewer: &Viewer) -> Result<(), HubError> {
+        let viewer = self.resolve(viewer).into_owned();
+        let origin = ChainOrigin::from_viewer(&viewer, entry_of(&viewer));
+        let target = self.bot_for(bot, &viewer)?;
+        may_task(&origin)?;
+        self.engine(self.engine_of(&target))?;
+        let from = Some(viewer.name.as_str()).filter(|n| !n.is_empty());
+        let sent = Sent { text, files: &[], from, origin: &origin, relayed: false };
+        let permit = Arc::clone(&self.turns)
+            .acquire_owned()
+            .await
+            .map_err(|_| HubError::Busy(target.id.clone()))?;
+        self.claim(&target.id).await?;
+        // Nothing recorded: the turn hangs on the chat's last event.
+        let seq = self.store.last_seq(&target.id).unwrap_or(0);
+        let result = self.deliver_claimed(&target.id, &sent, permit, Some(seq)).await;
+        lock(&self.starting).remove(&target.id);
+        if result.is_err() {
+            self.run_queued(&target.id);
+        }
+        result.map(drop)
+    }
+
     /// The rest of [`Hub::send_with_notes`] once its files are claimed:
     /// puts them where the bot (or only the person) can read them, files
     /// them on Records, and sends.

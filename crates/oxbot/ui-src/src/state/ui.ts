@@ -90,7 +90,10 @@ export function uiReducer(state: UiState, action: Action): UiState {
       // Another bot opens on its own page (a tracker's Today), not on the
       // chat the last one was left on: bots with a page share one mode.
       const fresh = !action.keepPage && bot !== state.current && state.homeMode.view === "chat";
-      const homeMode = fresh ? Object.fromEntries(Object.entries(state.homeMode).filter(([k]) => k !== "view")) : state.homeMode;
+      const kept = fresh ? Object.fromEntries(Object.entries(state.homeMode).filter(([k]) => k !== "view")) : state.homeMode;
+      // `mode`: how it opens, said by whoever opens it (its chat, for a
+      // new reply or a new bot), after the reset above.
+      const homeMode = action.mode ? { ...kept, view: action.mode as HomeMode } : kept;
       // `quiet`: picked by the app (the list came, or the open bot was
       // deleted), not by a tap: a phone stays where it is (its tiles).
       const sideOpen = action.quiet ? state.sideOpen : false;
